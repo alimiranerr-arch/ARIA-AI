@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 REQUIRED_METADATA = (
     "language", "source", "source_url", "dataset_version", "license",
-    "license_url", "reviewed_by", "review_date",
+    "license_url", "training_permission_basis", "reviewed_by", "review_date",
 )
 VALID_LANGUAGES = {"tr", "en", "mixed"}
 MIN_RECOMMENDED_DOCUMENT_CHARACTERS = 20
@@ -67,6 +67,10 @@ def load_approved_documents(path: Path) -> list[dict[str, str]]:
             )
         if record.get("decision") != "approved":
             raise ValueError(f"Line {line_number}: decision must be exactly 'approved'")
+        if record.get("upstream_sources_reviewed") is not True:
+            raise ValueError(
+                f"Line {line_number}: upstream_sources_reviewed must be true"
+            )
         if record.get("approved_for_training") is not True:
             raise ValueError(
                 f"Line {line_number}: record must be reviewed and set "
