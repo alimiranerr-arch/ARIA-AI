@@ -6,15 +6,23 @@ approved_for_training=true. These fields record a human review; this script
 does not determine whether a license permits model training.
 """
 import argparse
+from datetime import date
 import hashlib
 import json
 import random
 from pathlib import Path
+from urllib.parse import urlparse
 
 REQUIRED_METADATA = (
     "source", "source_url", "dataset_version", "license", "license_url",
     "reviewed_by", "review_date",
 )
+
+
+def _validate_https_url(value: str, field: str, line_number: int) -> None:
+    parsed = urlparse(value)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError(f"Line {line_number}: {field} must be a valid HTTPS URL")
 
 
 def load_approved_documents(path: Path) -> list[dict[str, str]]:
@@ -39,6 +47,21 @@ def load_approved_documents(path: Path) -> list[dict[str, str]]:
             value = record.get(field)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"Line {line_number}: {field} is required")
+
+        _validate_https_url(record["source_url"].strip(), "source_url", line_number)
+        _validate_https_url(record["license_url"].strip(), "license_url", line_number)
+        try:
+            date.fromisoformat(record["review_date"].strip())
+        except ValueError as exc:
+            raise ValueError(
+                f"Line {line_number}: review_date must use YYYY-MM-DD format"
+            ) from exc
+
+        version = record["dataset_version"].strip().lower()
+        if version in {"main", "latest", "not pinned", "unknown", "n/a"}:
+            raise ValueError(
+                f"Line {line_number}: dataset_version must identify a fixed version"
+            )
 
         if record.get("decision") != "approved":
             raise ValueError(
