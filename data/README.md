@@ -26,3 +26,6 @@ Do not start training until the dataset has been checked for licensing, quality,
 3. Split it into train/validation/test files.
 4. Inspect the quality manifest and evaluate the corpus manually.
 5. Record model configuration, random seed, and experiment results.
+
+
+The manifest also includes an exact-duplicate report: input record count, unique text count, duplicate record count, and duplicate percentage. Matching trims whitespace at the beginning and end only; it does not detect paraphrases, near-duplicates, or copied passages with edits. A low exact-duplicate percentage is not proof that a corpus is original or high quality.
