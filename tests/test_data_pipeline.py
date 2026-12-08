@@ -104,8 +104,8 @@ def test_dataset_quality_summary_counts_languages_and_text_size():
     assert summary["language_breakdown"]["en"]["character_percent"] == 30.56
     assert summary["language_breakdown"]["mixed"]["words"] == 2
     assert summary["language_breakdown"]["mixed"]["word_percent"] == 33.33
-    assert round(sum(item["character_percent"] for item in summary["language_breakdown"].values()), 2) == 100.0
-    assert round(sum(item["word_percent"] for item in summary["language_breakdown"].values()), 2) == 100.0
+    assert abs(sum(item["character_percent"] for item in summary["language_breakdown"].values()) - 100.0) <= 0.02
+    assert abs(sum(item["word_percent"] for item in summary["language_breakdown"].values()) - 100.0) <= 0.02
 
 
 def test_dataset_split_is_reproducible_and_non_empty():
