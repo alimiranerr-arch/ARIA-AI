@@ -61,8 +61,9 @@ def load_approved_image_records(
         if not image_path.is_file():
             raise ValueError(f"Line {line_number}: image file not found: {image}")
 
+        image_sha256 = hashlib.sha256(image_path.read_bytes()).hexdigest()
         digest = hashlib.sha256(
-            (str(relative_path) + "\0" + caption.strip()).encode("utf-8")
+            (image_sha256 + "\0" + caption.strip()).encode("utf-8")
         ).hexdigest()
         if digest in seen:
             continue
@@ -73,6 +74,7 @@ def load_approved_image_records(
                 "caption": caption.strip(),
                 "source": source,
                 "license": license_name,
+                "image_sha256": image_sha256,
             }
         )
 
