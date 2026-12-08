@@ -10,6 +10,7 @@ from datetime import date
 import hashlib
 import json
 import random
+import re
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -94,7 +95,7 @@ def summarize_dataset(documents: list[dict[str, str]]) -> dict:
     for document in documents:
         language = document["language"]
         characters = len(document["text"])
-        words = len(document["text"].split())
+        words = len(re.findall(r"\b\w+\b", document["text"], flags=re.UNICODE))
         language_breakdown[language]["documents"] += 1
         language_breakdown[language]["characters"] += characters
         language_breakdown[language]["words"] += words
