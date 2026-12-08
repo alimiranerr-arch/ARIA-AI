@@ -85,6 +85,34 @@ def load_approved_documents(path: Path) -> list[dict[str, str]]:
     return documents
 
 
+def summarize_duplicates(path: Path) -> dict:
+    """Measure exact duplicate text records after trimming outer whitespace."""
+    seen = set()
+    total_records = 0
+    duplicate_records = 0
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        record = json.loads(line)
+        clean_text = record["text"].strip()
+        digest = hashlib.sha256(clean_text.encode("utf-8")).hexdigest()
+        total_records += 1
+        if digest in seen:
+            duplicate_records += 1
+        else:
+            seen.add(digest)
+    unique_records = total_records - duplicate_records
+    return {
+        "input_record_count": total_records,
+        "unique_text_count": unique_records,
+        "duplicate_record_count": duplicate_records,
+        "duplicate_percent": round(
+            duplicate_records * 100 / total_records, 2
+        ) if total_records else 0.0,
+        "method": "exact text match after trimming outer whitespace",
+    }
+
+
 def summarize_dataset(documents: list[dict[str, str]]) -> dict:
     language_breakdown = {
         language: {"documents": 0, "characters": 0, "words": 0, "document_percent": 0.0, "character_percent": 0.0, "word_percent": 0.0}
@@ -153,6 +181,7 @@ def main() -> None:
     manifest = {
         "seed": args.seed,
         "dataset_quality": summarize_dataset(documents),
+        "duplicate_analysis": summarize_duplicates(args.input),
         "document_counts": {name: len(items) for name, items in splits.items()},
         "documents": [],
     }
