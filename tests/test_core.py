@@ -96,3 +96,28 @@ def test_validation_evaluation_rejects_too_short_data():
     )
     with pytest.raises(ValueError, match="at least two"):
         evaluate_tokens(model, torch.tensor([65]), seq_len=8)
+
+
+
+def test_tokenizer_benchmark_reports_byte_level_sequence_length():
+    from training.benchmark_tokenizer import benchmark_text
+
+    text = "Merhaba ARIA! Hello!"
+    report = benchmark_text(text, ByteTokenizer())
+
+    assert report["character_count"] == len(text)
+    assert report["utf8_byte_count"] == len(text.encode("utf-8"))
+    assert report["token_count"] == len(text.encode("utf-8"))
+    assert report["tokens_per_utf8_byte"] == 1.0
+
+
+def test_tokenizer_benchmark_handles_empty_text():
+    from training.benchmark_tokenizer import benchmark_text
+
+    report = benchmark_text("", ByteTokenizer())
+
+    assert report["character_count"] == 0
+    assert report["utf8_byte_count"] == 0
+    assert report["token_count"] == 0
+    assert report["tokens_per_character"] == 0.0
+    assert report["tokens_per_utf8_byte"] == 0.0
