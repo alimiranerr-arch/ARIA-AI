@@ -13,9 +13,9 @@ This directory is reserved for datasets used in ARIA experiments.
 
 ## First experiment format
 
-The preparation script accepts JSONL records with text, language, source, source_url, dataset_version, license, license_url, reviewed_by, review_date, decision="approved", and approved_for_training=true.
+The preparation script accepts JSONL records with text, language, source, source_url, dataset_version, license, license_url, training_permission_basis, reviewed_by, review_date, decision="approved", approved_for_training=true, and upstream_sources_reviewed=true.
 
-It validates required provenance, HTTPS source/license links, ISO review dates, fixed dataset versions, and explicit approval. It also writes a manifest with document, character, word, and language-label counts. Language counts depend on human-provided labels and are not proof of linguistic quality.
+It validates required provenance, HTTPS source/license links, ISO review dates, fixed dataset versions, a written training-permission basis, explicit approval, and a true upstream-source review flag. The upstream flag must be preserved in the output manifest. It also writes a manifest with document, character, word, and language-label counts. Language counts depend on human-provided labels and are not proof of linguistic quality.
 
 Do not start training until the dataset has been checked for licensing, quality, duplication, and personal information. A tiny sample can verify that the pipeline runs, but it cannot produce a capable assistant.
 
