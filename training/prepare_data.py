@@ -1,19 +1,20 @@
 """Prepare a document-level, license-reviewed ARIA text dataset.
 
-Input is JSONL with one object per document:
-{"text": "...", "source": "...", "license": "...", "approved_for_training": true}
-
-Only explicitly reviewed records are accepted. This script does not determine
-whether a license permits model training; a human must verify that first.
-Generated dataset files and manifests should be kept out of public Git repos
-unless their licenses and redistribution terms explicitly permit publication.
+Each JSONL record must include text, source, source_url, dataset_version,
+license, license_url, reviewed_by, review_date, decision="approved", and
+approved_for_training=true. These fields record a human review; this script
+does not determine whether a license permits model training.
 """
-
 import argparse
 import hashlib
 import json
 import random
 from pathlib import Path
+
+REQUIRED_METADATA = (
+    "source", "source_url", "dataset_version", "license", "license_url",
+    "reviewed_by", "review_date",
+)
 
 
 def load_approved_documents(path: Path) -> list[dict[str, str]]:
@@ -27,15 +28,22 @@ def load_approved_documents(path: Path) -> list[dict[str, str]]:
         except json.JSONDecodeError as exc:
             raise ValueError(f"Invalid JSON on line {line_number}: {exc}") from exc
 
+        if not isinstance(record, dict):
+            raise ValueError(f"Line {line_number}: each record must be a JSON object")
+
         text = record.get("text")
-        source = record.get("source")
-        license_name = record.get("license")
         if not isinstance(text, str) or not text.strip():
             raise ValueError(f"Line {line_number}: text must be a non-empty string")
-        if not isinstance(source, str) or not source.strip():
-            raise ValueError(f"Line {line_number}: source is required")
-        if not isinstance(license_name, str) or not license_name.strip():
-            raise ValueError(f"Line {line_number}: license is required")
+
+        for field in REQUIRED_METADATA:
+            value = record.get(field)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"Line {line_number}: {field} is required")
+
+        if record.get("decision") != "approved":
+            raise ValueError(
+                f"Line {line_number}: decision must be exactly 'approved'"
+            )
         if record.get("approved_for_training") is not True:
             raise ValueError(
                 f"Line {line_number}: record must be reviewed and set "
@@ -47,9 +55,10 @@ def load_approved_documents(path: Path) -> list[dict[str, str]]:
         if digest in seen:
             continue
         seen.add(digest)
-        documents.append(
-            {"text": clean_text, "source": source, "license": license_name}
-        )
+        documents.append({
+            "text": clean_text,
+            **{field: record[field].strip() for field in REQUIRED_METADATA},
+        })
 
     if not documents:
         raise ValueError("No approved documents were found")
@@ -99,16 +108,11 @@ def main() -> None:
         output_text = "\n\n".join(item["text"] for item in items) + "\n"
         output_path.write_text(output_text, encoding="utf-8")
         for item in items:
-            manifest["documents"].append(
-                {
-                    "split": split_name,
-                    "source": item["source"],
-                    "license": item["license"],
-                    "sha256": hashlib.sha256(
-                        item["text"].encode("utf-8")
-                    ).hexdigest(),
-                }
-            )
+            manifest["documents"].append({
+                "split": split_name,
+                **{field: item[field] for field in REQUIRED_METADATA},
+                "sha256": hashlib.sha256(item["text"].encode("utf-8")).hexdigest(),
+            })
 
     manifest_path = args.output_dir / "manifest.json"
     manifest_path.write_text(
@@ -117,7 +121,7 @@ def main() -> None:
     )
     print(f"Prepared dataset in {args.output_dir}")
     print(f"Document counts: {manifest['document_counts']}")
-    print("Review every source/license before training or redistribution.")
+    print("Human review is recorded, but legal permission must still be verified.")
 
 
 if __name__ == "__main__":
