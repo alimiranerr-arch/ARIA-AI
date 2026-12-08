@@ -23,6 +23,22 @@ These are discovery starting points, not blanket approvals:
 | Open Images | Annotated images | Dataset terms, image-level rights, attribution and permitted use |
 | Public-domain collections | Historical books and documents | Public-domain status in relevant countries, edition/translation rights, scans and metadata rights |
 
+## Initial candidate review (8 December 2026)
+
+No candidate below is approved for ARIA training yet. These are research leads only.
+
+| Candidate | What its published page says | Current ARIA decision |
+|---|---|---|
+| [afkfatih/turkish-cpt-dataset](https://huggingface.co/datasets/afkfatih/turkish-cpt-dataset) | Turkish-English corpus; card declares CC BY 4.0 and lists Wikipedia, C4, FineWeb and FineWeb-2 as upstream sources. It also says components inherit their original licenses. | **Needs clarification.** Review every upstream source's terms and attribution requirements before use. The top-level CC BY label alone is not enough. |
+| [dcx514ai/corpus_dataset_en_tr](https://huggingface.co/datasets/dcx514ai/corpus_dataset_en_tr) | Turkish-English corpus; card declares MIT and describes a large text collection. | **Needs clarification.** The visible card does not establish sufficiently clear provenance and rights for every underlying text. Do not treat the MIT label as proof that all included works were relicensed by their owners. |
+| [ezfiez/Neru-66K-Bilingual-SFT](https://huggingface.co/datasets/ezfiez/Neru-66K-Bilingual-SFT) | 66K Turkish-English translation/instruction examples; card declares CC BY 4.0. | **Needs clarification.** Potentially useful later for translation/instruction experiments, not a general pretraining corpus. Verify the source and rights of the translated content and attribution obligations. |
+| [Wikimedia Foundation Terms of Use](https://foundation.wikimedia.org/wiki/Terms_of_Use) | Reuse is allowed under the underlying content licenses; text attribution and license conditions apply. | **Potential source family, not blanket approval.** Track page-level attribution and license conditions; exclude content with exceptions or unclear rights. |
+| [Open Images dataset repository](https://github.com/openimages/dataset) | The repository publishes an Apache 2.0 license for the repository work. | **Not yet approved for image training.** A repository license is not automatically a license for every depicted image. Check image-level rights and attribution. |
+
+### Important interpretation
+
+A dataset card is a statement by its publisher, not an independent legal audit. Aggregated datasets can contain material under different upstream licenses. Keep upstream provenance and obligations with every record. If the terms are unclear, do not download or train on that material until an adult reviewer has resolved the question.
+
 ## Review record template
 
 Create one record per dataset or source:
