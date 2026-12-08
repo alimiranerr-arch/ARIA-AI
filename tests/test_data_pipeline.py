@@ -2,12 +2,17 @@ import json
 
 import pytest
 
-from training.prepare_data import load_approved_documents, split_documents
+from training.prepare_data import (
+    load_approved_documents,
+    split_documents,
+    summarize_dataset,
+)
 
 
-def approved_record(text="Merhaba ARIA"):
+def approved_record(text="Merhaba ARIA", language="tr"):
     return {
         "text": text,
+        "language": language,
         "source": "author-created",
         "source_url": "https://example.org/original-work",
         "dataset_version": "v1.0",
@@ -32,7 +37,6 @@ def test_dataset_loader_deduplicates_identical_documents(tmp_path):
     second = approved_record()
     second["source"] = "duplicate-copy"
     write_records(source, [first, second])
-
     documents = load_approved_documents(source)
     assert len(documents) == 1
     assert documents[0]["source_url"] == first["source_url"]
@@ -43,7 +47,6 @@ def test_dataset_loader_rejects_unreviewed_records(tmp_path):
     record = approved_record("Hello ARIA")
     record["approved_for_training"] = False
     write_records(source, [record])
-
     with pytest.raises(ValueError, match="approved_for_training=true"):
         load_approved_documents(source)
 
@@ -53,7 +56,6 @@ def test_dataset_loader_rejects_missing_provenance(tmp_path):
     record = approved_record("Hello ARIA")
     del record["source_url"]
     write_records(source, [record])
-
     with pytest.raises(ValueError, match="source_url is required"):
         load_approved_documents(source)
 
@@ -63,7 +65,6 @@ def test_dataset_loader_rejects_unapproved_decision(tmp_path):
     record = approved_record("Hello ARIA")
     record["decision"] = "needs_clarification"
     write_records(source, [record])
-
     with pytest.raises(ValueError, match="decision must be exactly 'approved'"):
         load_approved_documents(source)
 
@@ -73,15 +74,28 @@ def test_dataset_loader_rejects_unapproved_decision(tmp_path):
     ("license_url", "not-a-url", "valid HTTPS URL"),
     ("review_date", "08/12/2026", "YYYY-MM-DD"),
     ("dataset_version", "not pinned", "fixed version"),
+    ("language", "de", "language must be tr, en, or mixed"),
 ])
 def test_dataset_loader_rejects_invalid_review_metadata(tmp_path, field, value, error):
     source = tmp_path / "records.jsonl"
     record = approved_record("Metadata validation test")
     record[field] = value
     write_records(source, [record])
-
     with pytest.raises(ValueError, match=error):
         load_approved_documents(source)
+
+
+def test_dataset_quality_summary_counts_languages_and_text_size():
+    documents = [
+        {"text": "Merhaba ARIA", "language": "tr"},
+        {"text": "Hello ARIA!", "language": "en"},
+        {"text": "Merhaba hello", "language": "mixed"},
+    ]
+    summary = summarize_dataset(documents)
+    assert summary["document_count"] == 3
+    assert summary["character_count"] == 36
+    assert summary["word_count"] == 6
+    assert summary["language_document_counts"] == {"en": 1, "mixed": 1, "tr": 1}
 
 
 def test_dataset_split_is_reproducible_and_non_empty():
@@ -89,10 +103,8 @@ def test_dataset_split_is_reproducible_and_non_empty():
         {"text": f"Document {index}", "source": "test", "license": "CC0"}
         for index in range(3)
     ]
-
     first = split_documents(documents, seed=7)
     second = split_documents(documents, seed=7)
-
     assert first == second
     assert all(first[name] for name in ("train", "validation", "test"))
     assert sum(len(items) for items in first.values()) == 3
