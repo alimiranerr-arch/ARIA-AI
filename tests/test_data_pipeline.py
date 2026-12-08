@@ -10,7 +10,7 @@ def approved_record(text="Merhaba ARIA"):
         "text": text,
         "source": "author-created",
         "source_url": "https://example.org/original-work",
-        "dataset_version": "v1",
+        "dataset_version": "v1.0",
         "license": "CC0",
         "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
         "reviewed_by": "adult-reviewer",
@@ -65,6 +65,22 @@ def test_dataset_loader_rejects_unapproved_decision(tmp_path):
     write_records(source, [record])
 
     with pytest.raises(ValueError, match="decision must be exactly 'approved'"):
+        load_approved_documents(source)
+
+
+@pytest.mark.parametrize("field,value,error", [
+    ("source_url", "http://example.org/source", "valid HTTPS URL"),
+    ("license_url", "not-a-url", "valid HTTPS URL"),
+    ("review_date", "08/12/2026", "YYYY-MM-DD"),
+    ("dataset_version", "not pinned", "fixed version"),
+])
+def test_dataset_loader_rejects_invalid_review_metadata(tmp_path, field, value, error):
+    source = tmp_path / "records.jsonl"
+    record = approved_record("Metadata validation test")
+    record[field] = value
+    write_records(source, [record])
+
+    with pytest.raises(ValueError, match=error):
         load_approved_documents(source)
 
 
