@@ -19,6 +19,7 @@ REQUIRED_METADATA = (
     "license_url", "reviewed_by", "review_date",
 )
 VALID_LANGUAGES = {"tr", "en", "mixed"}
+MIN_RECOMMENDED_DOCUMENT_CHARACTERS = 20
 
 
 def _validate_https_url(value: str, field: str, line_number: int) -> None:
@@ -120,6 +121,7 @@ def summarize_dataset(documents: list[dict[str, str]]) -> dict:
     }
     total_characters = 0
     total_words = 0
+    short_document_count = 0
     for document in documents:
         language = document["language"]
         characters = len(document["text"])
@@ -129,6 +131,8 @@ def summarize_dataset(documents: list[dict[str, str]]) -> dict:
         language_breakdown[language]["words"] += words
         total_characters += characters
         total_words += words
+        if characters < MIN_RECOMMENDED_DOCUMENT_CHARACTERS:
+            short_document_count += 1
     count = len(documents)
     for stats in language_breakdown.values():
         stats["document_percent"] = round(stats["documents"] * 100 / count, 2)
@@ -141,6 +145,8 @@ def summarize_dataset(documents: list[dict[str, str]]) -> dict:
         "character_count": total_characters,
         "word_count": total_words,
         "average_characters_per_document": round(total_characters / count, 2),
+        "short_document_count": short_document_count,
+        "short_document_threshold_characters": MIN_RECOMMENDED_DOCUMENT_CHARACTERS,
         "language_document_counts": {
             language: stats["documents"]
             for language, stats in language_breakdown.items()
