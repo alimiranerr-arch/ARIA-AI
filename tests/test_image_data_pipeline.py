@@ -63,7 +63,6 @@ def test_image_split_is_reproducible_and_non_empty():
     assert all(first[name] for name in ("train", "validation", "test"))
 
 
-
 def test_duplicate_image_content_and_caption_is_removed(tmp_path):
     (tmp_path / "first.jpg").write_bytes(b"same image bytes")
     (tmp_path / "second.jpg").write_bytes(b"same image bytes")
@@ -79,7 +78,7 @@ def test_duplicate_image_content_and_caption_is_removed(tmp_path):
         for name in ("first.jpg", "second.jpg")
     ]
     metadata.write_text(
-        "".join(json.dumps(record) + "\\n" for record in records),
+        "".join(json.dumps(record) + "\n" for record in records),
         encoding="utf-8",
     )
 
