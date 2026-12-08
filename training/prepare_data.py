@@ -49,8 +49,11 @@ def load_approved_documents(path: Path) -> list[dict[str, str]]:
             raise ValueError(f"Line {line_number}: language must be tr, en, or mixed")
         _validate_https_url(record["source_url"].strip(), "source_url", line_number)
         _validate_https_url(record["license_url"].strip(), "license_url", line_number)
+        review_date = record["review_date"].strip()
         try:
-            date.fromisoformat(record["review_date"].strip())
+            parsed_review_date = date.fromisoformat(review_date)
+            if parsed_review_date.isoformat() != review_date:
+                raise ValueError("Date must use the exact YYYY-MM-DD format")
         except ValueError as exc:
             raise ValueError(
                 f"Line {line_number}: review_date must use YYYY-MM-DD format"
@@ -101,7 +104,9 @@ def summarize_dataset(documents: list[dict[str, str]]) -> dict:
     for stats in language_breakdown.values():
         stats["document_percent"] = round(stats["documents"] * 100 / count, 2)
         stats["character_percent"] = round(stats["characters"] * 100 / total_characters, 2)
-        stats["word_percent"] = round(stats["words"] * 100 / total_words, 2)
+        stats["word_percent"] = (
+            round(stats["words"] * 100 / total_words, 2) if total_words else 0.0
+        )
     return {
         "document_count": count,
         "character_count": total_characters,
