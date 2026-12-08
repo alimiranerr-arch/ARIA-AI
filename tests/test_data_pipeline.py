@@ -73,6 +73,7 @@ def test_dataset_loader_rejects_unapproved_decision(tmp_path):
     ("source_url", "http://example.org/source", "valid HTTPS URL"),
     ("license_url", "not-a-url", "valid HTTPS URL"),
     ("review_date", "08/12/2026", "YYYY-MM-DD"),
+    ("review_date", "20261208", "YYYY-MM-DD"),
     ("dataset_version", "not pinned", "fixed version"),
     ("language", "de", "language must be tr, en, or mixed"),
 ])
@@ -118,3 +119,18 @@ def test_dataset_split_is_reproducible_and_non_empty():
     assert first == second
     assert all(first[name] for name in ("train", "validation", "test"))
     assert sum(len(items) for items in first.values()) == 3
+
+
+
+def test_dataset_quality_summary_handles_documents_without_words():
+    documents = [
+        {"text": "!!!", "language": "tr"},
+        {"text": "...", "language": "en"},
+        {"text": "—", "language": "mixed"},
+    ]
+    summary = summarize_dataset(documents)
+    assert summary["word_count"] == 0
+    assert all(
+        stats["word_percent"] == 0.0
+        for stats in summary["language_breakdown"].values()
+    )
