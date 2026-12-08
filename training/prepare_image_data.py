@@ -1,0 +1,128 @@
+"""Validate and split reviewed image-caption metadata for ARIA.
+
+Input JSONL records use:
+{"image": "images/cat01.jpg", "caption": "A cat sitting on a chair",
+ "source": "author-created", "license": "CC0", "approved_for_training": true}
+
+Image files remain in the local dataset folder and are not copied into this
+repository. A human must verify image rights and the license's training terms.
+"""
+
+import argparse
+import hashlib
+import json
+import random
+from pathlib import Path
+
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def load_approved_image_records(
+    metadata_path: Path, dataset_root: Path
+) -> list[dict[str, str]]:
+    records = []
+    seen = set()
+    root = dataset_root.resolve()
+
+    for line_number, line in enumerate(
+        metadata_path.read_text(encoding="utf-8").splitlines(), 1
+    ):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Invalid JSON on line {line_number}: {exc}") from exc
+
+        image = record.get("image")
+        caption = record.get("caption")
+        source = record.get("source")
+        license_name = record.get("license")
+
+        if record.get("approved_for_training") is not True:
+            raise ValueError(f"Line {line_number}: image record is not approved")
+        for field, value in (
+            ("image", image),
+            ("caption", caption),
+            ("source", source),
+            ("license", license_name),
+        ):
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"Line {line_number}: {field} is required")
+
+        relative_path = Path(image)
+        if relative_path.is_absolute():
+            raise ValueError(f"Line {line_number}: image path must be relative")
+        image_path = (root / relative_path).resolve()
+        if root not in image_path.parents:
+            raise ValueError(f"Line {line_number}: image path escapes dataset folder")
+        if image_path.suffix.lower() not in IMAGE_SUFFIXES:
+            raise ValueError(f"Line {line_number}: unsupported image format")
+        if not image_path.is_file():
+            raise ValueError(f"Line {line_number}: image file not found: {image}")
+
+        digest = hashlib.sha256(
+            (str(relative_path) + "\0" + caption.strip()).encode("utf-8")
+        ).hexdigest()
+        if digest in seen:
+            continue
+        seen.add(digest)
+        records.append(
+            {
+                "image": relative_path.as_posix(),
+                "caption": caption.strip(),
+                "source": source,
+                "license": license_name,
+            }
+        )
+
+    if not records:
+        raise ValueError("No approved image-caption records were found")
+    return records
+
+
+def split_image_records(
+    records: list[dict[str, str]], seed: int = 42
+) -> dict[str, list[dict[str, str]]]:
+    if len(records) < 3:
+        raise ValueError("At least three unique image-caption records are required")
+    shuffled = list(records)
+    random.Random(seed).shuffle(shuffled)
+    count = len(shuffled)
+    train_count = max(1, int(count * 0.8))
+    validation_count = max(1, int(count * 0.1))
+    if train_count + validation_count >= count:
+        train_count = count - 2
+        validation_count = 1
+    return {
+        "train": shuffled[:train_count],
+        "validation": shuffled[train_count : train_count + validation_count],
+        "test": shuffled[train_count + validation_count :],
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--metadata", type=Path, required=True)
+    parser.add_argument("--dataset-root", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, default=Path("data/image_splits"))
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args()
+
+    records = load_approved_image_records(args.metadata, args.dataset_root)
+    splits = split_image_records(records, args.seed)
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+
+    for name, items in splits.items():
+        output = args.output_dir / f"{name}.jsonl"
+        output.write_text(
+            "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in items),
+            encoding="utf-8",
+        )
+    print(f"Prepared image-caption metadata in {args.output_dir}")
+    print({name: len(items) for name, items in splits.items()})
+    print("Review image rights and training permissions before model training.")
+
+
+if __name__ == "__main__":
+    main()
