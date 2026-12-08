@@ -27,6 +27,23 @@ def benchmark_text(text: str, tokenizer) -> dict[str, int | float]:
     }
 
 
+def compare_tokenizers(text: str, tokenizers: dict[str, object]) -> dict[str, dict]:
+    """Compare tokenizer sequence lengths against the byte-level baseline."""
+    if "ByteTokenizer" not in tokenizers:
+        raise ValueError("tokenizers must include a ByteTokenizer baseline")
+    reports = {
+        name: benchmark_text(text, tokenizer)
+        for name, tokenizer in tokenizers.items()
+    }
+    baseline_count = reports["ByteTokenizer"]["token_count"]
+    for report in reports.values():
+        count = report["token_count"]
+        report["token_savings_percent_vs_byte"] = round(
+            (baseline_count - count) / baseline_count * 100, 4
+        ) if baseline_count else 0.0
+    return reports
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--text-file", type=Path, required=True)
