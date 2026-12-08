@@ -5,7 +5,7 @@ import pytest
 from training.prepare_data import load_approved_documents, split_documents
 
 
-def test_dataset_loader_requires_review_and_deduplicates(tmp_path):
+def test_dataset_loader_deduplicates_identical_documents(tmp_path):
     source = tmp_path / "records.jsonl"
     records = [
         {
@@ -20,16 +20,24 @@ def test_dataset_loader_requires_review_and_deduplicates(tmp_path):
             "license": "CC0",
             "approved_for_training": True,
         },
-        {
-            "text": "Hello ARIA",
-            "source": "author-created",
-            "license": "CC0",
-            "approved_for_training": False,
-        },
     ]
     source.write_text(
         "\n".join(json.dumps(record) for record in records), encoding="utf-8"
     )
+
+    documents = load_approved_documents(source)
+    assert len(documents) == 1
+
+
+def test_dataset_loader_rejects_unreviewed_records(tmp_path):
+    source = tmp_path / "records.jsonl"
+    record = {
+        "text": "Hello ARIA",
+        "source": "author-created",
+        "license": "CC0",
+        "approved_for_training": False,
+    }
+    source.write_text(json.dumps(record), encoding="utf-8")
 
     with pytest.raises(ValueError, match="approved_for_training=true"):
         load_approved_documents(source)
