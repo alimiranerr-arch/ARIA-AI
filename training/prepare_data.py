@@ -19,6 +19,7 @@ REQUIRED_METADATA = (
     "license_url", "training_permission_basis", "reviewed_by", "review_date",
 )
 VALID_LANGUAGES = {"tr", "en", "mixed"}
+REVIEW_FLAGS = ("upstream_sources_reviewed",)
 MIN_RECOMMENDED_DOCUMENT_CHARACTERS = 20
 
 
@@ -84,6 +85,7 @@ def load_approved_documents(path: Path) -> list[dict[str, str]]:
         documents.append({
             "text": clean_text,
             **{field: record[field].strip() for field in REQUIRED_METADATA},
+            **{field: record[field] for field in REVIEW_FLAGS},
         })
     if not documents:
         raise ValueError("No approved documents were found")
@@ -203,6 +205,7 @@ def main() -> None:
             manifest["documents"].append({
                 "split": split_name,
                 **{field: item[field] for field in REQUIRED_METADATA},
+                **{field: item[field] for field in REVIEW_FLAGS},
                 "sha256": hashlib.sha256(item["text"].encode("utf-8")).hexdigest(),
             })
     manifest_path = args.output_dir / "manifest.json"
