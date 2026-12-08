@@ -42,3 +42,30 @@ def test_model_supports_a_training_step():
 
     assert all(parameter.grad is None or torch.isfinite(parameter.grad).all()
                for parameter in model.parameters())
+
+
+
+def test_generation_returns_prompt_and_generated_bytes():
+    from aria.generation import generate
+
+    config = ARIAConfig(max_seq_len=8, d_model=32, n_heads=4, n_layers=1, dropout=0.0)
+    model = ARIAModel(config)
+    tokenizer = ByteTokenizer()
+
+    result = generate(
+        model, tokenizer, "Hi", max_new_tokens=3, temperature=1.0, top_k=1
+    )
+    assert result.startswith("Hi")
+    assert len(tokenizer.encode(result)) == len(tokenizer.encode("Hi")) + 3
+    assert model.training  # generation restores the caller's original mode
+
+
+def test_generation_rejects_empty_prompt():
+    import pytest
+    from aria.generation import generate
+
+    model = ARIAModel(
+        ARIAConfig(max_seq_len=8, d_model=32, n_heads=4, n_layers=1)
+    )
+    with pytest.raises(ValueError, match="prompt"):
+        generate(model, ByteTokenizer(), "")
