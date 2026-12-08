@@ -5,41 +5,66 @@ import pytest
 from training.prepare_data import load_approved_documents, split_documents
 
 
-def test_dataset_loader_deduplicates_identical_documents(tmp_path):
-    source = tmp_path / "records.jsonl"
-    records = [
-        {
-            "text": "Merhaba ARIA",
-            "source": "author-created",
-            "license": "CC0",
-            "approved_for_training": True,
-        },
-        {
-            "text": "Merhaba ARIA",
-            "source": "author-created-copy",
-            "license": "CC0",
-            "approved_for_training": True,
-        },
-    ]
-    source.write_text(
+def approved_record(text="Merhaba ARIA"):
+    return {
+        "text": text,
+        "source": "author-created",
+        "source_url": "https://example.org/original-work",
+        "dataset_version": "v1",
+        "license": "CC0",
+        "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "reviewed_by": "adult-reviewer",
+        "review_date": "2026-12-08",
+        "decision": "approved",
+        "approved_for_training": True,
+    }
+
+
+def write_records(path, records):
+    path.write_text(
         "\n".join(json.dumps(record) for record in records), encoding="utf-8"
     )
 
+
+def test_dataset_loader_deduplicates_identical_documents(tmp_path):
+    source = tmp_path / "records.jsonl"
+    first = approved_record()
+    second = approved_record()
+    second["source"] = "duplicate-copy"
+    write_records(source, [first, second])
+
     documents = load_approved_documents(source)
     assert len(documents) == 1
+    assert documents[0]["source_url"] == first["source_url"]
 
 
 def test_dataset_loader_rejects_unreviewed_records(tmp_path):
     source = tmp_path / "records.jsonl"
-    record = {
-        "text": "Hello ARIA",
-        "source": "author-created",
-        "license": "CC0",
-        "approved_for_training": False,
-    }
-    source.write_text(json.dumps(record), encoding="utf-8")
+    record = approved_record("Hello ARIA")
+    record["approved_for_training"] = False
+    write_records(source, [record])
 
     with pytest.raises(ValueError, match="approved_for_training=true"):
+        load_approved_documents(source)
+
+
+def test_dataset_loader_rejects_missing_provenance(tmp_path):
+    source = tmp_path / "records.jsonl"
+    record = approved_record("Hello ARIA")
+    del record["source_url"]
+    write_records(source, [record])
+
+    with pytest.raises(ValueError, match="source_url is required"):
+        load_approved_documents(source)
+
+
+def test_dataset_loader_rejects_unapproved_decision(tmp_path):
+    source = tmp_path / "records.jsonl"
+    record = approved_record("Hello ARIA")
+    record["decision"] = "needs_clarification"
+    write_records(source, [record])
+
+    with pytest.raises(ValueError, match="decision must be exactly 'approved'"):
         load_approved_documents(source)
 
 
