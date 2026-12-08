@@ -1,29 +1,53 @@
 # ARIA
 
-ARIA is an experimental Turkish-English AI assistant project.
+ARIA is an experimental Turkish-English AI assistant research project. The long-term product goal is an Android and Windows assistant with conversational reasoning, coding support, voice interaction, image understanding, and language-aware personality.
 
-## Project principles
+## Principles
 
-- Build and document our own small language model from random initialization.
-- Keep the system modular: language model, tokenizer, voice, vision, tools, and personality.
-- Treat capability percentages as goals, not measured performance.
-- Use only datasets and assets whose licenses permit the intended use.
-- Never commit API keys, passwords, private data, or unlicensed datasets.
+- Develop and document an original small model initialized from random weights.
+- Keep the system modular: language model, tokenizer, vision, voice, tools, and personality.
+- Treat capability targets as goals, not measured performance.
+- Use only data and assets whose licenses and terms permit the intended training use.
+- Never commit API keys, passwords, private user data, or datasets that are not approved for redistribution.
+- Do not store user conversations or use them for training by default.
 
-## First milestone
+## Current research status
 
-Create a small decoder-only Transformer in PyTorch, a byte-level tokenizer baseline, and a reproducible training/evaluation loop.
+This repository is an early research scaffold, not a finished assistant. No capable ARIA model has been trained yet, and no approved training corpus is included.
 
-## Current status
+| Area | Current state |
+|---|---|
+| Text model | Small decoder-only Transformer prototype in PyTorch |
+| Tokenizer | UTF-8 byte-level baseline; not yet an efficient Turkish-English subword tokenizer |
+| Text generation | Basic autoregressive sampler |
+| Text evaluation | Held-out next-byte loss; this is not a measure of assistant quality |
+| Data preparation | Reviewed text JSONL pipeline with deduplication, document-level splits, and manifest |
+| Vision | Randomly initialized image patch encoder prototype |
+| Image-text fusion | Experimental architecture that lets text positions attend to image tokens |
+| Image data preparation | Local image-caption metadata validation, content hashing, and splits |
+| Voice | Planned; not implemented |
+| Android / Windows apps | Planned; not implemented |
+| Cloud API and accounts | Planned; not implemented |
 
-This repository contains the initial research scaffold. It is not yet a capable conversational assistant.
+## Architecture direction
 
-## Layout
+The intended high-level system is:
 
-- `aria/`: model and tokenizer implementation
-- `training/`: training entry point
-- `tests/`: basic correctness tests
-- `data/`: local training text (not committed)
+1. Android or Windows client.
+2. Secure ARIA API for authentication, permissions, and requests.
+3. Shared model service for text and multimodal inference.
+4. Separate, optional services for voice input/output and approved tools.
+5. Minimal account and settings storage, with explicit controls for any conversation history.
+
+API keys and privileged credentials must stay on the server, never inside a distributed client app.
+
+## Repository layout
+
+- `aria/`: model, tokenizer, generation, vision, and multimodal prototypes
+- `training/`: text training/evaluation and reviewed dataset preparation
+- `tests/`: automated correctness and data-pipeline tests
+- `data/`: local datasets and generated splits; user data is not committed
+- `.github/workflows/`: automated test workflow
 
 ## Run tests
 
@@ -32,7 +56,7 @@ python -m pip install -r requirements.txt
 python -m pytest
 ```
 
-## Train
+## Text training baseline
 
 Prepare a UTF-8 plain-text file at `data/train.txt`, then run:
 
@@ -40,4 +64,24 @@ Prepare a UTF-8 plain-text file at `data/train.txt`, then run:
 python -m training.train --data data/train.txt
 ```
 
-Training from scratch requires a sufficiently large, legally usable dataset and compute. A tiny sample is only useful for checking that the pipeline runs; it will not create a useful general-purpose assistant.
+For curated text metadata, see `data/README.md` and `training/prepare_data.py`. The preparation script checks that records are marked as reviewed; it cannot determine whether a source's license legally permits model training. A person must verify the source terms before marking data approved.
+
+## Image data baseline
+
+See `training/prepare_image_data.py` for the image-caption metadata format and local-file checks. The vision encoder and image-text fusion module are architectural experiments only. They have not been trained to recognize images, and the repository does not yet contain a multimodal training loop.
+
+## Important limitations
+
+- A small model trained on a small dataset will not match a large general-purpose assistant.
+- Byte-level tokenization is a simple starting point and can be inefficient for Turkish and English.
+- Passing shape and gradient tests proves basic code behavior, not useful language or visual understanding.
+- Training requires a sufficiently large, carefully reviewed dataset and suitable compute. GitHub Actions is used for code tests, not serious model training.
+- Publicly accessible content is not automatically licensed for AI training or redistribution.
+
+## Next milestones
+
+1. Finish and verify the current automated test suite.
+2. Document and benchmark the text baseline on a reviewed held-out dataset.
+3. Design an efficient Turkish-English tokenizer and compare it experimentally.
+4. Build a real image-caption data loader and multimodal training/evaluation loop.
+5. Add voice, secure cloud inference, and client applications only after the core model has measurable results.
