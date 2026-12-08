@@ -30,26 +30,25 @@ def load_approved_documents(path: Path) -> list[dict[str, str]]:
         text = record.get("text")
         source = record.get("source")
         license_name = record.get("license")
-        approved = record.get("approved_for_training")
-
         if not isinstance(text, str) or not text.strip():
             raise ValueError(f"Line {line_number}: text must be a non-empty string")
         if not isinstance(source, str) or not source.strip():
             raise ValueError(f"Line {line_number}: source is required")
         if not isinstance(license_name, str) or not license_name.strip():
             raise ValueError(f"Line {line_number}: license is required")
-        if approved is not True:
+        if record.get("approved_for_training") is not True:
             raise ValueError(
                 f"Line {line_number}: record must be reviewed and set "
                 "approved_for_training=true"
             )
 
-        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        clean_text = text.strip()
+        digest = hashlib.sha256(clean_text.encode("utf-8")).hexdigest()
         if digest in seen:
             continue
         seen.add(digest)
         documents.append(
-            {"text": text.strip(), "source": source, "license": license_name}
+            {"text": clean_text, "source": source, "license": license_name}
         )
 
     if not documents:
@@ -66,14 +65,16 @@ def split_documents(
     shuffled = list(documents)
     random.Random(seed).shuffle(shuffled)
     count = len(shuffled)
-    train_end = max(1, int(count * 0.8))
-    validation_end = max(train_end + 1, int(count * 0.9))
-    validation_end = min(validation_end, count - 1)
+    train_count = max(1, int(count * 0.8))
+    validation_count = max(1, int(count * 0.1))
+    if train_count + validation_count >= count:
+        train_count = count - 2
+        validation_count = 1
 
     return {
-        "train": shuffled[:train_end],
-        "validation": shuffled[train_end:validation_end],
-        "test": shuffled[validation_end:],
+        "train": shuffled[:train_count],
+        "validation": shuffled[train_count : train_count + validation_count],
+        "test": shuffled[train_count + validation_count :],
     }
 
 
