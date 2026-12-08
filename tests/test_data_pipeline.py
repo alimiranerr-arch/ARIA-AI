@@ -5,6 +5,7 @@ import pytest
 from training.prepare_data import (
     load_approved_documents,
     split_documents,
+    summarize_duplicates,
     summarize_dataset,
 )
 
@@ -134,3 +135,31 @@ def test_dataset_quality_summary_handles_documents_without_words():
         stats["word_percent"] == 0.0
         for stats in summary["language_breakdown"].values()
     )
+
+
+
+def test_duplicate_summary_reports_exact_text_duplicates(tmp_path):
+    source = tmp_path / "records.jsonl"
+    first = approved_record("  Merhaba ARIA  ")
+    duplicate = approved_record("Merhaba ARIA")
+    third = approved_record("Hello ARIA", language="en")
+    write_records(source, [first, duplicate, third])
+
+    summary = summarize_duplicates(source)
+
+    assert summary["input_record_count"] == 3
+    assert summary["unique_text_count"] == 2
+    assert summary["duplicate_record_count"] == 1
+    assert summary["duplicate_percent"] == 33.33
+    assert summary["method"] == "exact text match after trimming outer whitespace"
+
+
+def test_duplicate_summary_handles_empty_input(tmp_path):
+    source = tmp_path / "empty.jsonl"
+    source.write_text("", encoding="utf-8")
+
+    summary = summarize_duplicates(source)
+
+    assert summary["input_record_count"] == 0
+    assert summary["duplicate_record_count"] == 0
+    assert summary["duplicate_percent"] == 0.0
