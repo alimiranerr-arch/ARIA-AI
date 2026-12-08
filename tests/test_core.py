@@ -121,3 +121,29 @@ def test_tokenizer_benchmark_handles_empty_text():
     assert report["token_count"] == 0
     assert report["tokens_per_character"] == 0.0
     assert report["tokens_per_utf8_byte"] == 0.0
+
+
+
+def test_tokenizer_comparison_reports_savings_against_byte_baseline():
+    from training.benchmark_tokenizer import compare_tokenizers
+
+    class PairTokenizer:
+        def encode(self, text):
+            return [0] * ((len(text) + 1) // 2)
+
+    reports = compare_tokenizers(
+        "abcdef",
+        {"ByteTokenizer": ByteTokenizer(), "PairTokenizer": PairTokenizer()},
+    )
+
+    assert reports["ByteTokenizer"]["token_savings_percent_vs_byte"] == 0.0
+    assert reports["PairTokenizer"]["token_count"] == 3
+    assert reports["PairTokenizer"]["token_savings_percent_vs_byte"] == 50.0
+
+
+def test_tokenizer_comparison_requires_byte_baseline():
+    import pytest
+    from training.benchmark_tokenizer import compare_tokenizers
+
+    with pytest.raises(ValueError, match="ByteTokenizer"):
+        compare_tokenizers("sample", {"Other": ByteTokenizer()})
