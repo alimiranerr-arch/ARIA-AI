@@ -82,20 +82,34 @@ def load_approved_documents(path: Path) -> list[dict[str, str]]:
 
 
 def summarize_dataset(documents: list[dict[str, str]]) -> dict:
-    language_counts = {language: 0 for language in sorted(VALID_LANGUAGES)}
+    language_breakdown = {
+        language: {"documents": 0, "characters": 0, "words": 0, "document_percent": 0.0}
+        for language in sorted(VALID_LANGUAGES)
+    }
     total_characters = 0
     total_words = 0
     for document in documents:
-        language_counts[document["language"]] += 1
-        total_characters += len(document["text"])
-        total_words += len(document["text"].split())
+        language = document["language"]
+        characters = len(document["text"])
+        words = len(document["text"].split())
+        language_breakdown[language]["documents"] += 1
+        language_breakdown[language]["characters"] += characters
+        language_breakdown[language]["words"] += words
+        total_characters += characters
+        total_words += words
     count = len(documents)
+    for stats in language_breakdown.values():
+        stats["document_percent"] = round(stats["documents"] * 100 / count, 2)
     return {
         "document_count": count,
         "character_count": total_characters,
         "word_count": total_words,
         "average_characters_per_document": round(total_characters / count, 2),
-        "language_document_counts": language_counts,
+        "language_document_counts": {
+            language: stats["documents"]
+            for language, stats in language_breakdown.items()
+        },
+        "language_breakdown": language_breakdown,
     }
 
 
