@@ -85,3 +85,13 @@ See `training/prepare_image_data.py` for the image-caption metadata format and l
 3. Design an efficient Turkish-English tokenizer and compare it experimentally.
 4. Build a real image-caption data loader and multimodal training/evaluation loop.
 5. Add voice, secure cloud inference, and client applications only after the core model has measurable results.
+
+
+## Tokenizer efficiency baseline
+
+Run `python -m training.benchmark_tokenizer --text-file path/to/sample.txt`
+to measure the current byte tokenizer's sequence length on a UTF-8 sample.
+The report includes characters, UTF-8 bytes, token count, and simple ratios.
+Use the same reviewed sample when comparing a future Turkish-English subword
+tokenizer. Do not include private or unlicensed text. These metrics measure
+sequence length only; they do not measure tokenization quality or model ability.
