@@ -1,3 +1,4 @@
+import hashlib
 import json
 
 import pytest
@@ -24,6 +25,7 @@ def test_image_records_require_existing_local_image_and_approval(tmp_path):
     records = load_approved_image_records(metadata, tmp_path)
     assert len(records) == 1
     assert records[0]["image"] == "cat.jpg"
+    assert records[0]["image_sha256"] == hashlib.sha256(b"test image placeholder").hexdigest()
 
 
 def test_image_records_reject_unapproved_data(tmp_path):
@@ -59,3 +61,28 @@ def test_image_split_is_reproducible_and_non_empty():
 
     assert first == second
     assert all(first[name] for name in ("train", "validation", "test"))
+
+
+
+def test_duplicate_image_content_and_caption_is_removed(tmp_path):
+    (tmp_path / "first.jpg").write_bytes(b"same image bytes")
+    (tmp_path / "second.jpg").write_bytes(b"same image bytes")
+    metadata = tmp_path / "images.jsonl"
+    records = [
+        {
+            "image": name,
+            "caption": "A cat",
+            "source": "author-created",
+            "license": "CC0",
+            "approved_for_training": True,
+        }
+        for name in ("first.jpg", "second.jpg")
+    ]
+    metadata.write_text(
+        "".join(json.dumps(record) + "\\n" for record in records),
+        encoding="utf-8",
+    )
+
+    loaded = load_approved_image_records(metadata, tmp_path)
+
+    assert len(loaded) == 1
