@@ -5,20 +5,24 @@ This directory is reserved for datasets used in ARIA experiments.
 ## Before adding data
 
 - Use text you wrote yourself, public-domain material, or datasets whose license explicitly permits the intended use.
-- Keep the source URL, author/creator, license name, and access date in a dataset manifest.
+- Keep source URL, dataset version, license URL, reviewer, review date, and language label with every document.
+- Language labels are manually reviewed values: `tr`, `en`, or `mixed`; they are not automatic language detection.
 - Do not add private conversations, classmates' work, personal information, passwords, or other sensitive data.
 - Do not assume that publicly viewable text is automatically licensed for model training.
 - Keep training, validation, and test sets separate. Never evaluate on examples the model trained on.
 
 ## First experiment format
 
-For the initial byte-level language-model experiment, the training script expects a UTF-8 plain-text file at `data/train.txt`.
+The preparation script accepts JSONL records with text, language, source, source_url, dataset_version, license, license_url, reviewed_by, review_date, decision="approved", and approved_for_training=true.
+
+It validates required provenance, HTTPS source/license links, ISO review dates, fixed dataset versions, and explicit approval. It also writes a manifest with document, character, word, and language-label counts. Language counts depend on human-provided labels and are not proof of linguistic quality.
 
 Do not start training until the dataset has been checked for licensing, quality, duplication, and personal information. A tiny sample can verify that the pipeline runs, but it cannot produce a capable assistant.
 
 ## Planned next steps
 
 1. Create a documented, legally usable Turkish-English corpus.
-2. Split it into train/validation/test files.
-3. Add a reproducible dataset manifest and evaluation script.
-4. Record model configuration, random seed, and experiment results.
+2. Review and label each document's language.
+3. Split it into train/validation/test files.
+4. Inspect the quality manifest and evaluate the corpus manually.
+5. Record model configuration, random seed, and experiment results.
