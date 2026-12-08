@@ -163,3 +163,17 @@ def test_duplicate_summary_handles_empty_input(tmp_path):
     assert summary["input_record_count"] == 0
     assert summary["duplicate_record_count"] == 0
     assert summary["duplicate_percent"] == 0.0
+
+
+
+def test_dataset_quality_summary_flags_short_documents_without_rejecting_them():
+    documents = [
+        {"text": "Short", "language": "tr"},
+        {"text": "This document is long enough.", "language": "en"},
+    ]
+
+    summary = summarize_dataset(documents)
+
+    assert summary["short_document_threshold_characters"] == 20
+    assert summary["short_document_count"] == 1
+    assert summary["document_count"] == 2
