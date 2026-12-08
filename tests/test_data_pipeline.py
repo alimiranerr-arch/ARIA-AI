@@ -19,6 +19,8 @@ def approved_record(text="Merhaba ARIA", language="tr"):
         "dataset_version": "v1.0",
         "license": "CC0",
         "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "training_permission_basis": "Original text created by the author; CC0 dedication confirmed.",
+        "upstream_sources_reviewed": True,
         "reviewed_by": "adult-reviewer",
         "review_date": "2026-12-08",
         "decision": "approved",
@@ -177,3 +179,24 @@ def test_dataset_quality_summary_flags_short_documents_without_rejecting_them():
     assert summary["short_document_threshold_characters"] == 20
     assert summary["short_document_count"] == 1
     assert summary["document_count"] == 2
+
+
+
+def test_dataset_loader_rejects_missing_training_permission_basis(tmp_path):
+    source = tmp_path / "records.jsonl"
+    record = approved_record("Permission basis test")
+    del record["training_permission_basis"]
+    write_records(source, [record])
+
+    with pytest.raises(ValueError, match="training_permission_basis is required"):
+        load_approved_documents(source)
+
+
+def test_dataset_loader_rejects_unreviewed_upstream_sources(tmp_path):
+    source = tmp_path / "records.jsonl"
+    record = approved_record("Upstream review test")
+    record["upstream_sources_reviewed"] = False
+    write_records(source, [record])
+
+    with pytest.raises(ValueError, match="upstream_sources_reviewed must be true"):
+        load_approved_documents(source)
