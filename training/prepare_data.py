@@ -1,9 +1,9 @@
 """Prepare a document-level, license-reviewed ARIA text dataset.
 
-Each JSONL record must include text, source, source_url, dataset_version,
-license, license_url, reviewed_by, review_date, decision="approved", and
-approved_for_training=true. These fields record a human review; this script
-does not determine whether a license permits model training.
+Each JSONL record must include text, language (tr/en/mixed), source, source_url,
+dataset_version, license, license_url, reviewed_by, review_date,
+decision="approved", and approved_for_training=true. These fields record a
+human review; this script does not determine whether a license permits training.
 """
 import argparse
 from datetime import date
@@ -14,9 +14,10 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 REQUIRED_METADATA = (
-    "source", "source_url", "dataset_version", "license", "license_url",
-    "reviewed_by", "review_date",
+    "language", "source", "source_url", "dataset_version", "license",
+    "license_url", "reviewed_by", "review_date",
 )
+VALID_LANGUAGES = {"tr", "en", "mixed"}
 
 
 def _validate_https_url(value: str, field: str, line_number: int) -> None:
@@ -35,19 +36,17 @@ def load_approved_documents(path: Path) -> list[dict[str, str]]:
             record = json.loads(line)
         except json.JSONDecodeError as exc:
             raise ValueError(f"Invalid JSON on line {line_number}: {exc}") from exc
-
         if not isinstance(record, dict):
             raise ValueError(f"Line {line_number}: each record must be a JSON object")
-
         text = record.get("text")
         if not isinstance(text, str) or not text.strip():
             raise ValueError(f"Line {line_number}: text must be a non-empty string")
-
         for field in REQUIRED_METADATA:
             value = record.get(field)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"Line {line_number}: {field} is required")
-
+        if record["language"].strip() not in VALID_LANGUAGES:
+            raise ValueError(f"Line {line_number}: language must be tr, en, or mixed")
         _validate_https_url(record["source_url"].strip(), "source_url", line_number)
         _validate_https_url(record["license_url"].strip(), "license_url", line_number)
         try:
@@ -56,23 +55,18 @@ def load_approved_documents(path: Path) -> list[dict[str, str]]:
             raise ValueError(
                 f"Line {line_number}: review_date must use YYYY-MM-DD format"
             ) from exc
-
         version = record["dataset_version"].strip().lower()
         if version in {"main", "latest", "not pinned", "unknown", "n/a"}:
             raise ValueError(
                 f"Line {line_number}: dataset_version must identify a fixed version"
             )
-
         if record.get("decision") != "approved":
-            raise ValueError(
-                f"Line {line_number}: decision must be exactly 'approved'"
-            )
+            raise ValueError(f"Line {line_number}: decision must be exactly 'approved'")
         if record.get("approved_for_training") is not True:
             raise ValueError(
                 f"Line {line_number}: record must be reviewed and set "
                 "approved_for_training=true"
             )
-
         clean_text = text.strip()
         digest = hashlib.sha256(clean_text.encode("utf-8")).hexdigest()
         if digest in seen:
@@ -82,10 +76,27 @@ def load_approved_documents(path: Path) -> list[dict[str, str]]:
             "text": clean_text,
             **{field: record[field].strip() for field in REQUIRED_METADATA},
         })
-
     if not documents:
         raise ValueError("No approved documents were found")
     return documents
+
+
+def summarize_dataset(documents: list[dict[str, str]]) -> dict:
+    language_counts = {language: 0 for language in sorted(VALID_LANGUAGES)}
+    total_characters = 0
+    total_words = 0
+    for document in documents:
+        language_counts[document["language"]] += 1
+        total_characters += len(document["text"])
+        total_words += len(document["text"].split())
+    count = len(documents)
+    return {
+        "document_count": count,
+        "character_count": total_characters,
+        "word_count": total_words,
+        "average_characters_per_document": round(total_characters / count, 2),
+        "language_document_counts": language_counts,
+    }
 
 
 def split_documents(
@@ -93,7 +104,6 @@ def split_documents(
 ) -> dict[str, list[dict[str, str]]]:
     if len(documents) < 3:
         raise ValueError("At least three unique documents are required for 3 splits")
-
     shuffled = list(documents)
     random.Random(seed).shuffle(shuffled)
     count = len(shuffled)
@@ -102,7 +112,6 @@ def split_documents(
     if train_count + validation_count >= count:
         train_count = count - 2
         validation_count = 1
-
     return {
         "train": shuffled[:train_count],
         "validation": shuffled[train_count : train_count + validation_count],
@@ -116,13 +125,12 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, default=Path("data/prepared"))
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
-
     documents = load_approved_documents(args.input)
     splits = split_documents(documents, args.seed)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-
     manifest = {
         "seed": args.seed,
+        "dataset_quality": summarize_dataset(documents),
         "document_counts": {name: len(items) for name, items in splits.items()},
         "documents": [],
     }
@@ -136,13 +144,12 @@ def main() -> None:
                 **{field: item[field] for field in REQUIRED_METADATA},
                 "sha256": hashlib.sha256(item["text"].encode("utf-8")).hexdigest(),
             })
-
     manifest_path = args.output_dir / "manifest.json"
     manifest_path.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(f"Prepared dataset in {args.output_dir}")
+    print(f"Dataset quality: {manifest['dataset_quality']}")
     print(f"Document counts: {manifest['document_counts']}")
     print("Human review is recorded, but legal permission must still be verified.")
 
