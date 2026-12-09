@@ -86,7 +86,6 @@ See `training/prepare_image_data.py` for the image-caption metadata format and l
 4. Build a real image-caption data loader and multimodal training/evaluation loop.
 5. Add voice, secure cloud inference, and client applications only after the core model has measurable results.
 
-
 ## Tokenizer efficiency baseline
 
 Run `python -m training.benchmark_tokenizer --text-file path/to/sample.txt`
@@ -95,3 +94,7 @@ The report includes characters, UTF-8 bytes, token count, and simple ratios.
 Use the same reviewed sample when comparing a future Turkish-English subword
 tokenizer. Do not include private or unlicensed text. These metrics measure
 sequence length only; they do not measure tokenization quality or model ability.
+
+For a fair future comparison—including language-separated reporting,
+held-out evaluation rules, and quality checks—see
+[`docs/tokenizer-evaluation.md`](docs/tokenizer-evaluation.md).
