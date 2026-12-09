@@ -22,8 +22,9 @@ These are discovery starting points, not blanket approvals:
 | Hugging Face Datasets | Curated text and image-caption datasets | Dataset card, underlying source licenses, model-training permission, personal-data risks |
 | Open Images | Annotated images | Dataset terms, image-level rights, attribution and permitted use |
 | Public-domain collections | Historical books and documents | Public-domain status in relevant countries, edition/translation rights, scans and metadata rights |
+| Tatoeba | Short sentences and linked translations, including Turkish and English | Sentence-level author attribution, translation relationships, current export terms, and whether the intended model-training use is permitted |
 
-## Initial candidate review (8 December 2026)
+## Initial candidate review (9 December 2026)
 
 No candidate below is approved for ARIA training yet. These are research leads only.
 
@@ -33,11 +34,14 @@ No candidate below is approved for ARIA training yet. These are research leads o
 | [dcx514ai/corpus_dataset_en_tr](https://huggingface.co/datasets/dcx514ai/corpus_dataset_en_tr) | Turkish-English corpus; card declares MIT and describes a large text collection. | **Needs clarification.** The visible card does not establish sufficiently clear provenance and rights for every underlying text. Do not treat the MIT label as proof that all included works were relicensed by their owners. |
 | [ezfiez/Neru-66K-Bilingual-SFT](https://huggingface.co/datasets/ezfiez/Neru-66K-Bilingual-SFT) | 66K Turkish-English translation/instruction examples; card declares CC BY 4.0. | **Needs clarification.** Potentially useful later for translation/instruction experiments, not a general pretraining corpus. Verify the source and rights of the translated content and attribution obligations. |
 | [Wikimedia Foundation Terms of Use](https://foundation.wikimedia.org/wiki/Terms_of_Use) | Reuse is allowed under the underlying content licenses; text attribution and license conditions apply. | **Potential source family, not blanket approval.** Track page-level attribution and license conditions; exclude content with exceptions or unclear rights. |
-| [Open Images dataset repository](https://github.com/openimages/dataset) | The repository publishes an Apache 2.0 license for the repository work. | **Not yet approved for image training.** A repository license is not automatically a license for every depicted image. Check image-level rights and attribution. |
+| [Open Images dataset repository](https://github.com/openimages/dataset) | The repository publishes an Apache 2.0 license for the repository work. | **Not yet approved for image training.** A repository license is not automatically a license for every depicted image. Check image-level rights. |
+| [Tatoeba downloads](https://tatoeba.org/en/downloads) | Official download page says sentence files are released under CC BY 2.0 FR, with a separate subset under CC0 1.0. It provides sentence records, translation links, and language selection including Turkish and English. | **Needs clarification.** CC BY requires attribution; preserve sentence IDs, author attribution, and translation links. The CC0 subset does not list Turkish. Confirm model-training use, exact export/version, and any applicable obligations before use. |
 
 ### Important interpretation
 
 A dataset card is a statement by its publisher, not an independent legal audit. Aggregated datasets can contain material under different upstream licenses. Keep upstream provenance and obligations with every record. If the terms are unclear, do not download or train on that material until an adult reviewer has resolved the question.
+
+Tatoeba's official downloads and terms pages describe the sentence-text license and attribution requirements. Its audio has separate contributor-selected licensing, so this text review does not approve audio. The CC0 option is restricted to eligible original sentences; translations cannot simply be relabeled CC0. Keep audio out of scope unless separately reviewed.
 
 ## Review record template
 
