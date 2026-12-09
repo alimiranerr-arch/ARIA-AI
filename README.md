@@ -109,3 +109,11 @@ The broader tool and integration roadmap—including web, files, code execution,
 vision, image/audio creation, Blender, app builds, documents, browser automation,
 connectors, and security controls—is documented in
 [`docs/integration-capability-roadmap.md`](docs/integration-capability-roadmap.md).
+
+
+## ARIA subscription plans
+
+The proposed four-tier catalogue (Free, Plus, Pro, Ultra), entitlement rules,
+usage-metering categories, and cost safeguards are documented in
+[`docs/subscription-plans.md`](docs/subscription-plans.md). This is a product
+proposal only: billing and payment collection are not enabled.
