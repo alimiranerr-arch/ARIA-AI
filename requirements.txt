@@ -1,3 +1,1 @@
-torch>=2.1
-numpy>=1.24
-pytest>=7.0
+torch>=2.1\nnumpy>=1.24\npytest>=7.0\nPyJWT[crypto]>=2.10,<3\n
