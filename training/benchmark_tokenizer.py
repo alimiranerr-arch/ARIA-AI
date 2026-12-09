@@ -54,7 +54,7 @@ def benchmark_samples(samples: dict[str, str], tokenizer) -> dict[str, dict]:
         language: benchmark_text(text, tokenizer)
         for language, text in sorted(samples.items())
     }
-    combined_text = "\n".join(samples[language] for language in sorted(samples))
+    combined_text = chr(10).join(samples[language] for language in sorted(samples))
     reports["combined"] = benchmark_text(combined_text, tokenizer)
     return reports
 
