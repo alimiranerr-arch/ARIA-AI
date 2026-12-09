@@ -98,3 +98,40 @@ Because the project owner is a minor, account connections, cloud billing, purcha
 A module is not "available" merely because it appears in this roadmap. Mark it implemented only after its adapter, permissions, tests, error handling, documentation, and user-facing connection controls exist. For external services, verify a real authorized test connection before claiming it works.
 
 No integration in this document currently grants ARIA access to ChatGPT tools, the user's accounts, computer, files, or cloud services.
+
+
+## First provider adapter implementation (initial)
+
+The first provider API adapters now live in `aria/connectors/`:
+
+- `base.py`: fixed-host HTTPS JSON client, server-side bearer token lookup, safe error messages, and explicit approval requirement for non-GET requests.
+- `github.py`: repository metadata, root contents, file metadata, Actions runs, and approval-gated draft pull-request creation.
+- `google.py`: Google Drive file search and Google Calendar list/events (read-only).
+- `microsoft.py`: Microsoft Graph OneDrive root/search and calendar events (read-only).
+- `oauth.py`: OAuth 2.0 Authorization Code + PKCE URL and token-exchange helpers. The hosting application must still implement callback routes, state/session validation, encrypted token storage, refresh, and disconnect/revoke flows.
+
+Server-side token environment variables supported by the adapters:
+
+- `ARIA_GITHUB_TOKEN`
+- `ARIA_GOOGLE_ACCESS_TOKEN`
+- `ARIA_MICROSOFT_ACCESS_TOKEN`
+
+These are backend-only configuration names, not values to commit. The provider app registrations, consent screens, redirect URLs, token vault, per-user token isolation, refresh/revocation, and production deployment are not yet configured. Therefore these adapters are code foundations and are not yet connected to any user's live account.
+
+Relevant API documentation:
+- GitHub App installation tokens and scoped repository access: https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation
+- GitHub App permissions: https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app
+- Google Drive API: https://developers.google.com/drive/api/guides/about-sdk
+- Google Calendar API: https://developers.google.com/calendar/api/guides/overview
+- Microsoft Graph: https://learn.microsoft.com/graph/overview
+
+## Free-first and premium cost policy
+
+ARIA must not assume that every external provider or model call is free. Use this order:
+
+1. Prefer local/open-source components and free public APIs where their terms allow the use.
+2. Make paid providers optional adapters, disabled until the owner explicitly configures them.
+3. Show an estimated cost or usage impact before paid operations where the provider exposes pricing.
+4. Add per-user quotas, daily/monthly spending ceilings, caching, rate limits, and an emergency kill switch.
+5. Do not create paid accounts, enable billing, or incur charges automatically.
+6. Premium subscriptions may pay for ARIA's own service and hosting, but they do not make third-party API usage unlimited. Clearly disclose provider charges and plan limits.
