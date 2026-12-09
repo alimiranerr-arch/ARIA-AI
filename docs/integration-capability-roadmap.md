@@ -135,3 +135,18 @@ ARIA must not assume that every external provider or model call is free. Use thi
 4. Add per-user quotas, daily/monthly spending ceilings, caching, rate limits, and an emergency kill switch.
 5. Do not create paid accounts, enable billing, or incur charges automatically.
 6. Premium subscriptions may pay for ARIA's own service and hosting, but they do not make third-party API usage unlimited. Clearly disclose provider charges and plan limits.
+
+
+## Security and context boundaries
+
+The security hierarchy, untrusted-content/prompt-injection rules, tool risk classes,
+context-window budgeting, safe summarization, memory retrieval, and release gates
+are specified in [`docs/security-context-boundaries.md`](security-context-boundaries.md).
+These controls are required architecture; they are not yet fully implemented.
+
+## Hosting and revenue operations
+
+The low-fixed-cost hosting sequence, usage-based scaling, budget caps, and
+server-first revenue reinvestment policy are specified in
+[`docs/hosting-operations-revenue-plan.md`](hosting-operations-revenue-plan.md).
+No production hosting or billing is currently active.
