@@ -2,7 +2,7 @@ name: ARIA Core Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/github-agent-foundation]
   pull_request:
     branches: [main]
 
