@@ -41,8 +41,8 @@ class JsonApiClient:
         transport: Transport = urllib_transport,
     ) -> None:
         parsed = urlsplit(base_url)
-        if parsed.scheme != "https" or not parsed.netloc or parsed.path not in ("", "/"):
-            raise ValueError("API base URL must be an HTTPS origin.")
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise ValueError("API base URL must use HTTPS.")
         if parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError("API base URL must not contain credentials or query data.")
         self.base_url = base_url.rstrip("/")
