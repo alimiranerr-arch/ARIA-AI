@@ -79,6 +79,11 @@ def test_callback_rejects_replayed_state_without_exchanging_code(tmp_path):
         exchange=fake_exchange,
         token_verifier=lambda *a, **k: {},
     )
+    kwargs["token_verifier"] = lambda *a, **k: {
+        "sub": "google-stable-subject",
+        "email": "user@example.test",
+        "email_verified": True,
+    }
     complete_google_callback(store, **kwargs)
     with pytest.raises(GoogleOIDCCallbackError, match="state"):
         complete_google_callback(store, **kwargs)
