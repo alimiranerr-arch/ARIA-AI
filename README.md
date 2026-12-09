@@ -110,6 +110,13 @@ vision, image/audio creation, Blender, app builds, documents, browser automation
 connectors, and security controls—is documented in
 [`docs/integration-capability-roadmap.md`](docs/integration-capability-roadmap.md).
 
+Security trust boundaries, prompt-injection handling, and context-window management
+are specified in [`docs/security-context-boundaries.md`](docs/security-context-boundaries.md).
+Low-cost hosting, operations, cost controls, and the server-first revenue
+reinvestment policy are specified in
+[`docs/hosting-operations-revenue-plan.md`](docs/hosting-operations-revenue-plan.md).
+These are architecture and business plans, not deployed production features.
+
 
 ## ARIA subscription plans
 
