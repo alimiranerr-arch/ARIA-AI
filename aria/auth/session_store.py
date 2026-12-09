@@ -7,6 +7,7 @@ and deployment-specific security review before public account sign-in.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 import sqlite3
 import time
@@ -44,8 +45,17 @@ class SQLiteSessionStore:
         connection.row_factory = sqlite3.Row
         return connection
 
+    @contextmanager
+    def _connection(self):
+        connection = self._connect()
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
     def _initialize(self) -> None:
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS sessions (
@@ -73,7 +83,7 @@ class SQLiteSessionStore:
             raise ValueError("ttl_seconds is outside the allowed range.")
         created_at = int(time.time()) if now is None else int(now)
         issued = issue_session_token()
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute(
                 """
                 INSERT INTO sessions (token_digest, user_id, created_at, expires_at)
