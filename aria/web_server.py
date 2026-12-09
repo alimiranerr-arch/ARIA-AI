@@ -50,7 +50,7 @@ def main() -> None:
     port = 8000
     server = ThreadingHTTPServer((host, port), AriaRequestHandler)
     print(f"ARIA web preview: http://{host}:{port}")
-    print("Health endpoint: http://{host}:{port}/api/health")
+    print(f"Health endpoint: http://{host}:{port}/api/health")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
