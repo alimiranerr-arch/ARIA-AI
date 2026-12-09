@@ -156,7 +156,7 @@ def test_tokenizer_benchmark_reports_each_language_and_combined_sample():
 
     assert set(reports) == {"tr", "en", "combined"}
     assert reports["tr"]["token_count"] == len("Türkçe çığ".encode("utf-8"))
-    assert reports["en"]["token_count"] == len("English sample".encode("utf-8"))
+        ("English sample" + chr(10) + "Türkçe çığ").encode("utf-8")
     assert reports["combined"]["token_count"] == len(
         "English sample\nTürkçe çığ".encode("utf-8")
     )
