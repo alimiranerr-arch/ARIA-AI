@@ -98,7 +98,6 @@ def test_validation_evaluation_rejects_too_short_data():
         evaluate_tokens(model, torch.tensor([65]), seq_len=8)
 
 
-
 def test_tokenizer_benchmark_reports_byte_level_sequence_length():
     from training.benchmark_tokenizer import benchmark_text
 
@@ -121,7 +120,6 @@ def test_tokenizer_benchmark_handles_empty_text():
     assert report["token_count"] == 0
     assert report["tokens_per_character"] == 0.0
     assert report["tokens_per_utf8_byte"] == 0.0
-
 
 
 def test_tokenizer_comparison_reports_savings_against_byte_baseline():
@@ -147,3 +145,26 @@ def test_tokenizer_comparison_requires_byte_baseline():
 
     with pytest.raises(ValueError, match="ByteTokenizer"):
         compare_tokenizers("sample", {"Other": ByteTokenizer()})
+
+
+def test_tokenizer_benchmark_reports_each_language_and_combined_sample():
+    from training.benchmark_tokenizer import benchmark_samples
+
+    reports = benchmark_samples(
+        {"tr": "Türkçe çığ", "en": "English sample"}, ByteTokenizer()
+    )
+
+    assert set(reports) == {"tr", "en", "combined"}
+    assert reports["tr"]["token_count"] == len("Türkçe çığ".encode("utf-8"))
+    assert reports["en"]["token_count"] == len("English sample".encode("utf-8"))
+    assert reports["combined"]["token_count"] == len(
+        "English sample\\nTürkçe çığ".encode("utf-8")
+    )
+
+
+def test_tokenizer_benchmark_requires_at_least_one_language_sample():
+    import pytest
+    from training.benchmark_tokenizer import benchmark_samples
+
+    with pytest.raises(ValueError, match="at least one"):
+        benchmark_samples({}, ByteTokenizer())
