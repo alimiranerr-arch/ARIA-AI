@@ -12,8 +12,11 @@ import sqlite3
 import time
 from pathlib import Path
 
-from aria.auth.session_tokens import issue_session_token, verify_session_token
-
+from aria.auth.session_tokens import (
+    digest_session_token,
+    issue_session_token,
+    verify_session_token,
+)
 
 DEFAULT_TTL_SECONDS = 60 * 60 * 24 * 7
 MAX_TTL_SECONDS = 60 * 60 * 24 * 30
@@ -31,8 +34,9 @@ class SQLiteSessionStore:
 
     def __init__(self, database_path: str | Path):
         self.database_path = str(database_path)
-        if self.database_path != ":memory:":
-            Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
+        if self.database_path == ":memory:":
+            raise ValueError("Use a file-backed database path for this store.")
+        Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
@@ -84,9 +88,6 @@ class SQLiteSessionStore:
         if not isinstance(token, str) or not token:
             return None
         current_time = int(time.time()) if now is None else int(now)
-        # Lookup by digest; verify again using constant-time comparison.
-        from aria.auth.session_tokens import digest_session_token
-
         token_digest = digest_session_token(token)
         with self._connect() as connection:
             row = connection.execute(
@@ -106,12 +107,10 @@ class SQLiteSessionStore:
         )
 
     def revoke_session(self, token: str, *, now: int | None = None) -> bool:
-        """Revoke one active token; return whether a row was changed."""
+        """Revoke one session; return whether a row was changed."""
         if not isinstance(token, str) or not token:
             return False
         current_time = int(time.time()) if now is None else int(now)
-        from aria.auth.session_tokens import digest_session_token
-
         token_digest = digest_session_token(token)
         with self._connect() as connection:
             cursor = connection.execute(
