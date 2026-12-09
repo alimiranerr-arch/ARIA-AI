@@ -14,10 +14,6 @@ from pathlib import Path
 from aria.auth.google_oidc_callback import GoogleIdentity
 
 
-class GoogleAccountNotFound(ValueError):
-    """No ARIA account exists for this provider identity."""
-
-
 class GoogleSignupDisabled(ValueError):
     """Creating a new ARIA account was not explicitly enabled."""
 
@@ -96,7 +92,7 @@ class SQLiteGoogleIdentityStore:
         Email is deliberately not unique and is never used to merge accounts.
         """
         self._validate(identity)
-        if allow_signup is not True and not isinstance(allow_signup, bool):
+        if not isinstance(allow_signup, bool):
             raise ValueError("allow_signup must be a boolean.")
         current_time = int(time.time()) if now is None else int(now)
         connection = self._connect()

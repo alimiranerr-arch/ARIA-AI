@@ -2,7 +2,6 @@ import pytest
 
 from aria.auth.google_oidc_callback import GoogleIdentity
 from aria.auth.google_identity_store import (
-    GoogleAccountNotFound,
     GoogleSignupDisabled,
     SQLiteGoogleIdentityStore,
 )
@@ -74,3 +73,9 @@ def test_unknown_subject_is_not_linked_by_matching_email(tmp_path):
         store.resolve_or_create(
             identity("different-subject", "same@example.test"), allow_signup=False
         )
+
+
+def test_signup_flag_must_be_boolean(tmp_path):
+    store = SQLiteGoogleIdentityStore(tmp_path / "identities.sqlite3")
+    with pytest.raises(ValueError, match="boolean"):
+        store.resolve_or_create(identity("google-sub-1"), allow_signup="yes")
