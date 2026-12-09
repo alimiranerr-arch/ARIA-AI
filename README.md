@@ -27,8 +27,8 @@ This repository is an early research scaffold, not a finished assistant. No capa
 | Image data preparation | Local image-caption metadata validation, content hashing, and splits |
 | Voice | Planned; not implemented |
 | Android / Windows apps | Planned; not implemented |
-| Cloud API and accounts | Planned; not implemented |
-| GitHub development agent | Architecture documented; connector and authentication not implemented |
+| Cloud API and accounts | Planned; not implemented |\n| Provider connectors | GitHub, Google Workspace, and Microsoft Graph API adapters implemented; OAuth callback and secure token storage pending |
+| GitHub development agent | REST adapter implemented; GitHub App setup and live authorization pending |
 | Tool integrations | Capability roadmap documented; integrations are not yet implemented |
 
 ## Architecture direction
