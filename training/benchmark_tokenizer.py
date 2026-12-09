@@ -1,4 +1,4 @@
-"""Compare tokenizer efficiency on a user-supplied UTF-8 text sample.
+"""Compare tokenizer efficiency on user-supplied UTF-8 text samples.
 
 This measures sequence length only. It does not measure tokenization quality,
 language understanding, or model performance.
@@ -44,17 +44,62 @@ def compare_tokenizers(text: str, tokenizers: dict[str, object]) -> dict[str, di
     return reports
 
 
+def benchmark_samples(samples: dict[str, str], tokenizer) -> dict[str, dict]:
+    """Report each language separately and a combined sample."""
+    if not samples:
+        raise ValueError("at least one language sample is required")
+    if any(not language.strip() for language in samples):
+        raise ValueError("sample language labels must not be empty")
+    reports = {
+        language: benchmark_text(text, tokenizer)
+        for language, text in sorted(samples.items())
+    }
+    combined_text = "\\n".join(samples[language] for language in sorted(samples))
+    reports["combined"] = benchmark_text(combined_text, tokenizer)
+    return reports
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--text-file", type=Path, required=True)
+    parser.add_argument(
+        "--text-file",
+        type=Path,
+        help="Legacy single-sample input; prefer --sample tr=PATH and --sample en=PATH",
+    )
+    parser.add_argument(
+        "--sample",
+        action="append",
+        default=[],
+        metavar="LANG=PATH",
+        help="Language-labelled sample file; may be supplied more than once",
+    )
     args = parser.parse_args()
-    if not args.text_file.is_file():
-        raise SystemExit(f"Text file not found: {args.text_file}")
-    text = args.text_file.read_text(encoding="utf-8")
+
+    samples = {}
+    if args.text_file is not None:
+        if args.sample:
+            parser.error("--text-file cannot be combined with --sample")
+        if not args.text_file.is_file():
+            raise SystemExit(f"Text file not found: {args.text_file}")
+        samples["unspecified"] = args.text_file.read_text(encoding="utf-8")
+    else:
+        if not args.sample:
+            parser.error("provide --sample LANG=PATH (or legacy --text-file)")
+        for item in args.sample:
+            if "=" not in item:
+                parser.error(f"invalid --sample {item!r}; expected LANG=PATH")
+            language, raw_path = item.split("=", 1)
+            path = Path(raw_path)
+            if not language.strip() or not path.is_file():
+                raise SystemExit(f"Invalid language label or text file: {item}")
+            if language in samples:
+                parser.error(f"duplicate language sample: {language}")
+            samples[language] = path.read_text(encoding="utf-8")
+
     report = {
         "tokenizer": "ByteTokenizer",
         "vocab_size": ByteTokenizer.vocab_size,
-        "metrics": benchmark_text(text, ByteTokenizer()),
+        "metrics_by_language": benchmark_samples(samples, ByteTokenizer()),
         "interpretation": (
             "Sequence-length baseline only; this is not a quality or capability score."
         ),
