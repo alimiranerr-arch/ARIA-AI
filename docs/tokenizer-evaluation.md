@@ -27,10 +27,16 @@ For each language and for the combined sample, record:
 5. Encode/decode round-trip success.
 6. Encoding throughput on the same machine and software environment.
 
-The current `training/benchmark_tokenizer.py` implements the first three
-sequence-length measurements and a Python comparison helper. The command-line
-entry point currently reports only the byte baseline; it does not load or train
-a subword tokenizer yet.
+The current `training/benchmark_tokenizer.py` reports sequence-length metrics
+for each language-labelled sample and for the combined text. Example:
+
+```bash
+python -m training.benchmark_tokenizer --sample tr=data/eval_tr.txt --sample en=data/eval_en.txt
+```
+
+The legacy `--text-file PATH` option remains available for a single,
+unlabelled sample. The command-line entry point currently reports only the
+byte baseline; it does not load or train a subword tokenizer yet.
 
 ## Fair comparison checklist
 
