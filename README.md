@@ -28,6 +28,7 @@ This repository is an early research scaffold, not a finished assistant. No capa
 | Voice | Planned; not implemented |
 | Android / Windows apps | Planned; not implemented |
 | Cloud API and accounts | Planned; not implemented |
+| GitHub development agent | Architecture documented; connector and authentication not implemented |
 
 ## Architecture direction
 
@@ -98,3 +99,7 @@ sequence length only; they do not measure tokenization quality or model ability.
 For a fair future comparison—including language-separated reporting,
 held-out evaluation rules, and quality checks—see
 [`docs/tokenizer-evaluation.md`](docs/tokenizer-evaluation.md).
+
+The planned GitHub development agent, including repository permissions,
+branch/commit/PR workflow, and approval boundaries, is documented in
+[`docs/github-agent-architecture.md`](docs/github-agent-architecture.md).
