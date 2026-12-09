@@ -117,3 +117,12 @@ The proposed four-tier catalogue (Free, Plus, Pro, Ultra), entitlement rules,
 usage-metering categories, and cost safeguards are documented in
 [`docs/subscription-plans.md`](docs/subscription-plans.md). This is a product
 proposal only: billing and payment collection are not enabled.
+
+
+## Distribution targets
+
+ARIA is planned for three channels: web, Microsoft Store (Windows), and Google
+Play (Android, AAB release with APK builds for testing where appropriate).
+Shared account, entitlement, and connector services are described in
+[`docs/distribution-platforms.md`](docs/distribution-platforms.md).
+This is a release plan, not a claim that the clients or store listings are ready.
