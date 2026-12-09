@@ -29,6 +29,7 @@ This repository is an early research scaffold, not a finished assistant. No capa
 | Android / Windows apps | Planned; not implemented |
 | Cloud API and accounts | Planned; not implemented |
 | GitHub development agent | Architecture documented; connector and authentication not implemented |
+| Tool integrations | Capability roadmap documented; integrations are not yet implemented |
 
 ## Architecture direction
 
@@ -103,3 +104,8 @@ held-out evaluation rules, and quality checks—see
 The planned GitHub development agent, including repository permissions,
 branch/commit/PR workflow, and approval boundaries, is documented in
 [`docs/github-agent-architecture.md`](docs/github-agent-architecture.md).
+
+The broader tool and integration roadmap—including web, files, code execution,
+vision, image/audio creation, Blender, app builds, documents, browser automation,
+connectors, and security controls—is documented in
+[`docs/integration-capability-roadmap.md`](docs/integration-capability-roadmap.md).
