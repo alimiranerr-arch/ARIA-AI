@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101315">
+  <meta name="description" content="ARIA — merakını işe dönüştüren kişisel yapay zekâ çalışma alanı.">
+  <title>ARIA — Kendi alanın, kendi akışın</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="ARIA ana sayfa">
+      <span class="brand-mark"><i></i><i></i><i></i></span>
+      <span>aria<span class="brand-dot">.</span></span>
+    </a>
+    <div class="top-status"><span class="status-light"></span> ÖN İZLEME <span class="status-divider">/</span> WEB</div>
+    <a class="top-link" href="#about">ARIA'yı tanı <span>↗</span></a>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="eyebrow-line"></span> YENİ BİR BAŞLANGIÇ</p>
+        <h1>Fikirlerin<br>boşlukta <em>kalmasın.</em></h1>
+        <p class="hero-description">Araştır. Üret. Deneyle. ARIA, düşüncelerini gerçek projelere dönüştürmen için tasarlanan kişisel yapay zekâ çalışma alanı.</p>
+        <div class="hero-actions">
+          <button class="primary-button" id="startButton">Keşfetmeye başla <span>↗</span></button>
+          <a class="quiet-link" href="#modules">Neler yapabilecek? <span>↓</span></a>
+        </div>
+        <div class="hero-footnote"><span class="footnote-dot"></span> Şu an erken geliştirme aşamasında</div>
+      </div>
+
+      <div class="orbit-stage" aria-label="ARIA'nın soyut görsel kimliği">
+        <div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="orbit orbit-c"></div>
+        <div class="orbit-core"><div class="core-inner"><span>A</span></div></div>
+        <span class="orbit-node node-a"></span><span class="orbit-node node-b"></span><span class="orbit-node node-c"></span>
+        <div class="orbit-label label-top">MERAK <span>01</span></div>
+        <div class="orbit-label label-bottom">OLASILIK <span>∞</span></div>
+        <div class="orbit-caption">IDEAS IN MOTION</div>
+      </div>
+    </section>
+
+    <section class="modules" id="modules">
+      <div class="section-heading"><div><p class="eyebrow">ÇALIŞMA ALANI</p><h2>Tek bir fikirden,<br><em>bir sürü ihtimale.</em></h2></div><p class="section-note">ARIA'nın hedeflediği araçlar.<br>Özellikler geliştikçe açılacak.</p></div>
+      <div class="module-grid">
+        <article class="module-card module-large"><span class="module-index">01 / DÜŞÜN</span><div class="module-symbol symbol-think">✳</div><h3>Birlikte düşün.</h3><p>Sorularını araştır, konuları öğren, fikirlerini farklı açılardan sınayarak geliştir.</p><span class="module-state">GELİŞTİRİLİYOR</span></article>
+        <article class="module-card"><span class="module-index">02 / ÜRET</span><div class="module-symbol symbol-build">⌘</div><h3>Bir şeyler inşa et.</h3><p>Kod, dosya ve proje akışlarını tek bir yerde bir araya getir.</p><span class="module-state">PLANLANDI</span></article>
+        <article class="module-card"><span class="module-index">03 / KEŞFET</span><div class="module-symbol symbol-create">◌</div><h3>Yeni yollar keşfet.</h3><p>Görsel, ses ve 3D üretim araçlarıyla fikirlerini genişlet.</p><span class="module-state">PLANLANDI</span></article>
+      </div>
+    </section>
+
+    <section class="about-strip" id="about"><span class="about-mark">A.</span><div><p class="eyebrow">ARIA'NIN YAKLAŞIMI</p><h2>Bir kopya değil.<br><em>Kendi karakteri olan bir yardımcı.</em></h2></div><p class="about-text">ARIA bağımsız bir proje. Bu sayfa ilk web arayüzü temelidir; henüz çalışan bir yapay zekâ sohbet servisi veya herkese açık ürün değildir.</p></section>
+  </main>
+
+  <footer><span>ARIA <span class="brand-dot">·</span> ERKEN GELİŞTİRME</span><span>Önce web. Sonra daha fazlası.</span><a href="https://github.com/alimiranerr-arch/ARIA-AI" target="_blank" rel="noreferrer">Geliştirme deposu ↗</a></footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
