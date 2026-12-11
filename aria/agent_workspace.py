@@ -6,6 +6,7 @@ O_NOFOLLOW, preventing path-component symlink swaps between validation and use.
 """
 from __future__ import annotations
 
+import errno
 import os
 import stat
 from pathlib import Path
@@ -62,6 +63,14 @@ class WorkspaceTools:
                 os.close(descriptor)
                 descriptor = next_descriptor
             return descriptor
+        except FileNotFoundError as exc:
+            os.close(descriptor)
+            raise WorkspacePathError("Parent directory does not exist") from exc
+        except OSError as exc:
+            os.close(descriptor)
+            if exc.errno in {errno.ELOOP, errno.ENOTDIR}:
+                raise WorkspacePathError("Symbolic links or non-directory path components are not allowed") from exc
+            raise
         except Exception:
             os.close(descriptor)
             raise
@@ -75,7 +84,12 @@ class WorkspaceTools:
         parts = self._parts(arguments["path"])
         parent_fd, leaf = self._open_parent(parts)
         try:
-            descriptor = os.open(leaf, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=parent_fd)
+            try:
+                descriptor = os.open(leaf, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=parent_fd)
+            except OSError as exc:
+                if exc.errno == errno.ELOOP:
+                    raise WorkspacePathError("Symbolic links are not allowed") from exc
+                raise
             try:
                 metadata = os.fstat(descriptor)
                 if not stat.S_ISREG(metadata.st_mode):
@@ -134,7 +148,12 @@ class WorkspaceTools:
         parent_fd, leaf = self._open_parent(parts)
         try:
             flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-            descriptor = os.open(leaf, flags, 0o600, dir_fd=parent_fd)
+            try:
+                descriptor = os.open(leaf, flags, 0o600, dir_fd=parent_fd)
+            except OSError as exc:
+                if exc.errno == errno.ELOOP:
+                    raise WorkspacePathError("Symbolic links are not allowed") from exc
+                raise
             with os.fdopen(descriptor, "wb") as stream:
                 stream.write(encoded)
         finally:
