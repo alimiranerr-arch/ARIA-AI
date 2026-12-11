@@ -140,6 +140,7 @@ class WorkspaceTools:
         try:
             names = sorted(os.listdir(directory_fd))
             entries = []
+            truncated = False
             for name in names:
                 if name.lower() in _BLOCKED_NAMES:
                     continue
@@ -150,18 +151,21 @@ class WorkspaceTools:
                     continue
                 if stat.S_ISLNK(metadata.st_mode):
                     continue
+                if len(entries) == MAX_LIST_ITEMS:
+                    # We found one additional eligible entry, so the result is
+                    # genuinely truncated (exactly 200 entries is not).
+                    truncated = True
+                    break
                 entries.append({
                     "name": name,
                     "kind": "directory" if stat.S_ISDIR(metadata.st_mode) else "file",
                 })
-                if len(entries) >= MAX_LIST_ITEMS:
-                    break
         finally:
             os.close(directory_fd)
         return {
             "path": "/".join(parts) if parts else ".",
             "entries": entries,
-            "truncated": len(entries) >= MAX_LIST_ITEMS,
+            "truncated": truncated,
         }
 
     def create_file(self, arguments: Mapping[str, Any]) -> dict[str, Any]:
