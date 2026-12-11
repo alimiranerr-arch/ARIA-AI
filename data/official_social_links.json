@@ -1,0 +1,17 @@
+{
+  "project": "ARIA-AI",
+  "accounts": {
+    "youtube": {
+      "url": "https://www.youtube.com/channel/UCXJMISSHVLDstL4OeN2Dqzw"
+    },
+    "facebook": {
+      "url": "https://www.facebook.com/profile.php?id=61597616752863"
+    },
+    "x": {
+      "url": "https://x.com/ARIA_AI_TR",
+      "handle": "@ARIA_AI_TR"
+    }
+  },
+  "status": "user_provided",
+  "verified_by_platform": false
+}
