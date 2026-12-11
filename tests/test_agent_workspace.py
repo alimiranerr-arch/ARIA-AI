@@ -132,3 +132,43 @@ def test_context_manager_closes_workspace(tmp_path):
         assert workspace.list_files({})["path"] == "."
     with pytest.raises(RuntimeError, match="closed"):
         workspace.list_files({})
+
+
+def test_listing_exactly_limit_is_not_marked_truncated(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    for index in range(200):
+        (root / f"file-{index:03}.txt").write_text("x", encoding="utf-8")
+    with WorkspaceTools(root) as workspace:
+        result = workspace.list_files({})
+    assert len(result["entries"]) == 200
+    assert result["truncated"] is False
+
+
+def test_listing_more_than_limit_is_marked_truncated(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    for index in range(201):
+        (root / f"file-{index:03}.txt").write_text("x", encoding="utf-8")
+    with WorkspaceTools(root) as workspace:
+        result = workspace.list_files({})
+    assert len(result["entries"]) == 200
+    assert result["truncated"] is True
+
+
+def test_read_rejects_invalid_utf8(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    (root / "invalid.txt").write_bytes(b"\\xff\\xfe")
+    with WorkspaceTools(root) as workspace:
+        with pytest.raises(UnicodeDecodeError):
+            workspace.read_file({"path": "invalid.txt"})
+
+
+def test_read_enforces_file_size_limit(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    (root / "large.txt").write_bytes(b"x" * 16_385)
+    with WorkspaceTools(root) as workspace:
+        with pytest.raises(ValueError, match="read limit"):
+            workspace.read_file({"path": "large.txt"})
