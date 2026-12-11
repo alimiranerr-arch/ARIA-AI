@@ -199,3 +199,74 @@ def test_invalid_permission_and_description_are_rejected():
             "bad_description", lambda args: None, PermissionTier.READ_ONLY,
             description="x" * 513,
         ))
+
+
+
+def test_cancel_signals_active_tool_cancel_handler_and_marks_task_cancelled():
+    from threading import Event, Thread
+
+    started = Event()
+    release = Event()
+    registry = ToolRegistry()
+
+    def handler(args):
+        started.set()
+        release.wait(timeout=2)
+        return "finished"
+
+    def cancel_handler():
+        release.set()
+
+    registry.register(ToolSpec(
+        "cooperative",
+        handler,
+        PermissionTier.WORKSPACE,
+        cancel_handler=cancel_handler,
+    ))
+    context = TaskContext()
+    errors = []
+
+    def run():
+        try:
+            AgentKernel(registry).run_step(context, "cooperative", {})
+        except Exception as exc:
+            errors.append(exc)
+
+    worker = Thread(target=run)
+    worker.start()
+    assert started.wait(timeout=2)
+    context.cancel()
+    worker.join(timeout=2)
+
+    assert not worker.is_alive()
+    assert context.status is TaskStatus.CANCELLED
+    assert errors and isinstance(errors[0], RuntimeError)
+    assert any(event.kind == "tool_failed" for event in context.events)
+    assert not any(event.kind == "tool_succeeded" for event in context.events)
+
+
+def test_cancel_callback_failure_does_not_prevent_other_callbacks():
+    context = TaskContext()
+    called = []
+    context.add_cancel_callback(lambda: (_ for _ in ()).throw(RuntimeError("stop failed")))
+    context.add_cancel_callback(lambda: called.append("released"))
+    context.cancel()
+    assert called == ["released"]
+    assert any(event.kind == "cancel_callback_failed" for event in context.events)
+
+
+def test_cancel_callback_registered_after_cancel_runs_immediately():
+    context = TaskContext()
+    context.cancel()
+    called = []
+    assert context.add_cancel_callback(lambda: called.append(True)) is None
+    assert called == [True]
+
+
+def test_tool_rejects_non_callable_cancel_handler():
+    registry = ToolRegistry()
+    with pytest.raises(ValueError, match="cancel_handler"):
+        registry.register(ToolSpec(
+            "bad_cancel", lambda args: None, PermissionTier.READ_ONLY,
+            cancel_handler="stop",
+        ))
