@@ -1,8 +1,7 @@
 # Agent Mode approval tokens
 
-The approval manager uses an atomic `ApprovalStore` interface. The included
-`InMemoryApprovalStore` is a process-local reference implementation, not a
-production persistence service.
+The approval manager uses an atomic `ApprovalStore` interface. It supports a
+thread-safe in-memory reference store and a durable SQLite single-host store.
 
 ## What an approval is bound to
 
@@ -19,15 +18,14 @@ are consumed once, and are discarded on mismatch or expiry. Pending approvals
 are capacity-limited. Argument data is restricted to bounded JSON-compatible
 values before hashing.
 
-## Storage contract
+## Storage options
 
-- `issue` must prune expired records, enforce capacity, and insert atomically.
-- `consume` must delete-and-return atomically; concurrent workers must have
-  exactly one winner for a token.
-- Expiry uses Unix timestamps so deadlines remain meaningful across restarts
-  and workers.
-- Store implementations must remain private to trusted server-side code and
-  must never log raw tokens.
+- `InMemoryApprovalStore` is for tests and single-process development. It is
+  lost on restart and is not shared across workers.
+- `SQLiteApprovalStore` persists records across restarts and coordinates
+  concurrent processes on one host through SQLite transactions. It stores a
+  hash of the opaque token rather than the token itself. Use only a local
+  filesystem with SQLite locking semantics; this is not a distributed store.
 
 See [the approval storage contract](agent-approval-store-contract.md).
 
@@ -46,9 +44,7 @@ See [the approval storage contract](agent-approval-store-contract.md).
 
 ## Current limitations
 
-The default store remains in process memory. Restarting the process invalidates
-its tokens, and multiple application workers do not share approvals. No Redis,
-SQL, filesystem, or cloud persistence adapter is implemented. The repository
-still has no authenticated application server or consent UI, so this work does
-not make external actions production-ready. Each external tool still needs
-its own validation and least-privilege policy.
+The repository still has no authenticated application server or consent UI,
+so neither storage backend makes external actions production-ready. No
+Redis/multi-host store, CSRF/session controls, or audit service is implemented.
+Each external tool still needs its own validation and least-privilege policy.
