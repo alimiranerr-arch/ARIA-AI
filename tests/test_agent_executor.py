@@ -1,6 +1,7 @@
 import pytest
 
 from aria.agent_approval import AgentApprovalManager
+from aria.agent_control import AgentControl, ControlOwner
 from aria.agent_executor import AgentExecutor
 from aria.agent_kernel import (
     AgentKernel, ApprovalRequired, PermissionTier, TaskContext, TaskStatus,
@@ -128,3 +129,57 @@ def test_executor_rejects_approval_for_modified_action_payload():
     )
     assert report.status == TaskStatus.FAILED.value
     assert report.steps[0].error_type == "PermissionError"
+
+
+
+def test_control_owner_user_blocks_next_step_before_tool_invocation():
+    seen = []
+    registry = ToolRegistry()
+    registry.register(ToolSpec("run", lambda args: seen.append(args["step"]), PermissionTier.READ_ONLY))
+    control = AgentControl(initial_owner=ControlOwner.USER)
+    plan = TaskPlan("Wait for user", (make_step("one", "run"),))
+    context = TaskContext()
+    report = AgentExecutor(AgentKernel(registry), control=control).execute(plan, context)
+    assert seen == []
+    assert report.status == TaskStatus.WAITING_USER.value
+    assert report.steps[0].status == "blocked"
+    assert context.status is TaskStatus.WAITING_USER
+
+
+def test_paused_control_blocks_step_and_preserves_paused_status():
+    seen = []
+    registry = ToolRegistry()
+    registry.register(ToolSpec("run", lambda args: seen.append(True), PermissionTier.READ_ONLY))
+    control = AgentControl(initial_owner=ControlOwner.ARIA)
+    control.pause()
+    report = AgentExecutor(AgentKernel(registry), control=control).execute(
+        TaskPlan("Paused", (make_step("one", "run"),)), TaskContext()
+    )
+    assert seen == []
+    assert report.status == TaskStatus.PAUSED.value
+
+
+def test_emergency_stop_blocks_step_and_reports_latched_status():
+    seen = []
+    registry = ToolRegistry()
+    registry.register(ToolSpec("run", lambda args: seen.append(True), PermissionTier.READ_ONLY))
+    control = AgentControl(initial_owner=ControlOwner.ARIA)
+    control.emergency_stop()
+    report = AgentExecutor(AgentKernel(registry), control=control).execute(
+        TaskPlan("Emergency stop", (make_step("one", "run"),)), TaskContext()
+    )
+    assert seen == []
+    assert report.status == TaskStatus.EMERGENCY_STOPPED.value
+
+
+def test_control_handoff_to_aria_allows_execution():
+    seen = []
+    registry = ToolRegistry()
+    registry.register(ToolSpec("run", lambda args: seen.append(args["step"]) or "ok", PermissionTier.READ_ONLY))
+    control = AgentControl(initial_owner=ControlOwner.USER)
+    control.handoff_to_aria()
+    report = AgentExecutor(AgentKernel(registry), control=control).execute(
+        TaskPlan("Resume", (make_step("one", "run"),)), TaskContext()
+    )
+    assert seen == ["one"]
+    assert report.succeeded
