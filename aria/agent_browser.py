@@ -125,6 +125,55 @@ class BrowserTools:
             "interaction": "read_only",
         }
 
+    def click(self, arguments: Mapping[str, Any]) -> dict[str, Any]:
+        """Click one uniquely matched element; executor must require exact approval."""
+        selector = arguments["selector"]
+        if not isinstance(selector, str) or not selector.strip() or len(selector) > 512:
+            raise ValueError("selector must be a non-empty string up to 512 characters")
+        if not self._allowed_url(self.page.url):
+            raise BrowserAccessError("Current page is outside the trusted host allowlist")
+        try:
+            locator = self.page.locator(selector)
+            count = locator.count()
+            if count != 1:
+                raise BrowserAccessError("Selector must match exactly one element")
+            locator.click(timeout=self.timeout_ms)
+            final_url = self.page.url
+            if not self._allowed_url(final_url):
+                raise BrowserAccessError("Click navigated outside the trusted host allowlist")
+            return {"action": "click", "selector": selector, "url": final_url}
+        except BrowserAccessError:
+            raise
+        except Exception as exc:
+            raise BrowserAccessError("Approved click could not be completed") from exc
+
+    def fill(self, arguments: Mapping[str, Any]) -> dict[str, Any]:
+        """Fill one visible non-secret text field; executor must require approval."""
+        selector = arguments["selector"]
+        value = arguments["value"]
+        if not isinstance(selector, str) or not selector.strip() or len(selector) > 512:
+            raise ValueError("selector must be a non-empty string up to 512 characters")
+        if not isinstance(value, str) or len(value) > 2000:
+            raise ValueError("value must be text up to 2000 characters")
+        if not self._allowed_url(self.page.url):
+            raise BrowserAccessError("Current page is outside the trusted host allowlist")
+        try:
+            locator = self.page.locator(selector)
+            if locator.count() != 1:
+                raise BrowserAccessError("Selector must match exactly one element")
+            input_type = (locator.get_attribute("type") or "text").lower()
+            if input_type in {"password", "hidden", "file", "submit", "button", "image"}:
+                raise BrowserAccessError("This field type cannot be filled by Agent Mode")
+            locator.fill(value, timeout=self.timeout_ms)
+            return {
+                "action": "fill", "selector": selector,
+                "characters_written": len(value), "url": self.page.url,
+            }
+        except BrowserAccessError:
+            raise
+        except Exception as exc:
+            raise BrowserAccessError("Approved field fill could not be completed") from exc
+
     def register(self, registry: ToolRegistry) -> None:
         registry.register(ToolSpec(
             "browser.open_page", self.open_page, PermissionTier.READ_ONLY,
@@ -135,4 +184,15 @@ class BrowserTools:
             "browser.read_page", self.read_page, PermissionTier.READ_ONLY,
             "Read the current allowlisted page without interacting with controls.",
             argument_types={}, required_arguments=(),
+        ))
+        registry.register(ToolSpec(
+            "browser.click", self.click, PermissionTier.EXTERNAL,
+            "Click exactly one selected element; requires a fresh action-specific user approval.",
+            argument_types={"selector": str}, required_arguments=("selector",),
+        ))
+        registry.register(ToolSpec(
+            "browser.fill", self.fill, PermissionTier.EXTERNAL,
+            "Fill one non-secret text field; requires a fresh action-specific user approval.",
+            argument_types={"selector": str, "value": str},
+            required_arguments=("selector", "value"),
         ))
