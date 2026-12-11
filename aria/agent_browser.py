@@ -141,6 +141,8 @@ class BrowserTools:
             "bank", "banka", "kart numarası", "kart no", "cvv", "cvc",
             "security code", "routing number", "account number",
             "ssn", "national id", "identity", "identity number",
+            "tax id", "tax number", "national insurance", "driver license",
+            "license number", "biometric", "sort code", "bank account",
             "tc kimlik", "kimlik no", "passport", "pasaport",
             "address", "street", "postal", "zip code", "telefon", "phone",
             "email", "e-mail", "eposta", "e-posta", "health", "medical",
@@ -156,7 +158,7 @@ class BrowserTools:
 
         basic_identity = (
             kind == "date"
-            or autocomplete == "bday"
+            or autocomplete in {"bday", "given-name", "family-name"}
             or any(term in text for term in (
                 "birth date", "date of birth", "birthday", "doğum tarihi",
                 "dogum tarihi", "first name", "given-name", "last name",
