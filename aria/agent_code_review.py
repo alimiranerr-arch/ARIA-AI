@@ -31,7 +31,11 @@ class PythonCodeInspector:
     def inspect(self, source: str) -> dict[str, Any]:
         if not isinstance(source, str):
             raise TypeError("source must be a string")
-        if len(source.encode("utf-8")) > MAX_SOURCE_BYTES:
+        try:
+            source_size = len(source.encode("utf-8"))
+        except UnicodeEncodeError as exc:
+            raise PythonInspectionError("Python source must be valid UTF-8 text") from exc
+        if source_size > MAX_SOURCE_BYTES:
             raise PythonInspectionError("Python source exceeds the 64 KiB inspection limit")
 
         try:
@@ -86,7 +90,8 @@ class PythonCodeInspector:
                 })
             elif isinstance(node, ast.Call):
                 called_name = self._call_name(node.func)
-                if called_name in _SENSITIVE_CALLS:
+                sensitive_prefix = called_name.split(".", 1)[0]
+                if called_name in _SENSITIVE_CALLS or sensitive_prefix in {"os", "subprocess", "ctypes", "socket"}:
                     warnings.append({
                         "kind": "dynamic_code_operation",
                         "name": called_name,
