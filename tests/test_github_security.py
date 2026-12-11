@@ -41,7 +41,7 @@ def test_approval_can_only_be_used_once(policy):
 @pytest.mark.parametrize("branch", [
     "", "@", ".hidden", "feature/.hidden", "feature/name.lock",
     "feature//name", "feature/name/", "feature/../name",
-    "feature/name\\x00bad", "feature/name\\n",
+    "feature/name\x00bad", "feature/name\n",
     "feature/name\\\\bad", "feature/name with space",
 ])
 def test_invalid_git_branch_names_are_rejected(policy, branch):
