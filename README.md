@@ -24,7 +24,7 @@ This repository is an early research scaffold, not a finished assistant. No capa
 | Data preparation | Reviewed text JSONL pipeline with deduplication, document-level splits, and manifest |
 | Vision | Randomly initialized image patch encoder prototype |
 | Image-text fusion | Experimental architecture that lets text positions attend to image tokens |
-| Video understanding | Roadmap documented; no video/audio pipeline or trained multimodal model yet |
+| Video preprocessing | Local metadata inspection, timestamped frame extraction, and mono WAV extraction adapters; no semantic video model or transcription yet |
 | Image data preparation | Local image-caption metadata validation, content hashing, and splits |
 | Voice | Planned; not implemented |
 | Android / Windows apps | Planned; not implemented |
@@ -128,10 +128,15 @@ The initial Agent Mode foundations are implemented as small, testable components
 - [Local Ollama planner](aria/agent_local_ollama.py): optional standard-library HTTP adapter restricted to loopback addresses, with redirects and environment proxies disabled, request timeout and response-size limits, and strict JSON validation. It requires Ollama and a compatible model to be installed locally; no model is bundled or downloaded by ARIA.
 - [Plan executor](aria/agent_executor.py): executes validated steps sequentially, stops on failure, and requires trusted caller approval for external side effects.
 - [Agent approval manager](aria/agent_approval.py) and [atomic store backends](aria/agent_approval_store.py): issue short-lived, one-use tokens bound to the exact task, step, tool arguments, and authenticated user. SQLite provides durable single-host storage; in-memory storage remains available for tests. No authenticated app server or production consent UI exists. See [approval security requirements](docs/agent-approval-security.md), the [store contract](docs/agent-approval-store-contract.md), and the [future UI integration contract](docs/agent-approval-ui-contract.md).
-- [Control panel contract](docs/agent-control-panel-contract.md): specifies two-way user/ARIA control handoff, pause and emergency stop, action history, and guarded undo/redo. This is a design contract; the UI and runtime controls are not implemented.
+- [Control state](aria/agent_control.py) and [executor integration](aria/agent_executor.py): enforce user/ARIA ownership, pause, emergency-stop state, and cooperative cancellation of active tools that provide a cancellation hook. The executor records plan and step lifecycle events.
+- [Action journal](aria/agent_action_journal.py): process-local guarded undo/redo callbacks with reversibility classes. It is not yet connected to the executor or durable storage.
+- [Workspace tools](aria/agent_workspace.py): bounded POSIX-only file listing, reading, creation, and SHA-256-guarded replacement; Windows fails closed for these descriptor-anchored operations.
+- [Browser tools](aria/agent_browser.py): allowlisted HTTPS, read-only navigation and page extraction through an injected Playwright page. It does not click controls, submit forms, or perform external mutations.
+- [Video tools](aria/agent_video.py): bounded local ffprobe metadata inspection, timestamped frame extraction, and mono WAV extraction through FFmpeg. This is preprocessing only, not semantic understanding or speech transcription.
+- [Control panel contract](docs/agent-control-panel-contract.md): specifies the future authenticated UI and remaining integration/release gates. The visual panel is not implemented.
 - [Kernel tests](tests/test_agent_kernel.py), [planner tests](tests/test_agent_planner.py), [planner interface tests](tests/test_agent_planner_interface.py), [plan JSON parser tests](tests/test_agent_plan_json.py), [JSON planner adapter tests](tests/test_agent_plan_json_provider.py), [local Ollama tests](tests/test_agent_local_ollama.py), and [executor tests](tests/test_agent_executor.py).
 
-These are orchestration primitives, not a complete autonomous agent. Natural-language planning, sandbox isolation, production tool adapters, trusted UI approval integration, and end-to-end evaluation remain future work.
+These are still an Agent Mode foundation, not a complete autonomous agent. A capable model planner is not connected by default; no safe code-execution sandbox, interactive browser controls, desktop control, authenticated UI, or end-to-end multimodal analyzer is implemented. Review the linked contracts and current limitations before describing any capability as available.
 
 
 ## Workspace platform support

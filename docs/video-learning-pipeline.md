@@ -14,7 +14,8 @@ URL, caption language, cue timestamps, and text. Records are marked
 - accepts supported local video files from a configured workspace;
 - checks file size, duration, dimensions, and stream metadata using ffprobe;
 - extracts a bounded number of timestamped JPEG frames using ffmpeg;
-- exposes `video.probe` and `video.extract_frames` as workspace-tier tools;
+- extracts a mono PCM WAV track for a future speech-recognition adapter;
+- exposes `video.probe`, `video.extract_frames`, and `video.extract_audio` as workspace-tier tools;
 - runs subprocesses with fixed argument arrays, no shell, and time limits.
 
 This is media preprocessing, **not semantic video understanding**. The adapter
@@ -24,7 +25,7 @@ the trusted application.
 
 ## What remains
 
-1. Add an audio extraction/transcription adapter with timestamp alignment.
+1. Add a speech-recognition adapter that returns timestamped transcript segments.
 2. Connect extracted frames and audio segments to a capable trained vision/audio
    model through a pluggable analyzer interface.
 3. Produce timestamp-grounded summaries, event descriptions, and answers with
