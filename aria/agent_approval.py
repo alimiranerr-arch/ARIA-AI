@@ -5,14 +5,13 @@ user-facing confirmation. Never expose issue_approval as a model-callable tool.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 import hashlib
 import json
 import secrets
 from time import time
 from typing import Callable, Mapping
 
-from aria.agent_approval_store import ApprovalStore, InMemoryApprovalStore
+from aria.agent_approval_store import ApprovalRecord, ApprovalStore, InMemoryApprovalStore
 from aria.agent_kernel import TaskContext
 
 
@@ -113,7 +112,7 @@ class AgentApprovalManager:
         if not isinstance(context, TaskContext):
             raise TypeError("context must be a TaskContext")
         step_id, tool_name, digest = self._step_fields(step)
-        approval = _Approval(
+        approval = ApprovalRecord(
             context.task_id, step_id, tool_name, digest,
             self._user_id(authenticated_user_id),
         )
@@ -145,7 +144,7 @@ class AgentApprovalManager:
         now = self._clock()
         if expiry <= now:
             raise PermissionError("Approval expired; confirm the action again")
-        requested = _Approval(
+        requested = ApprovalRecord(
             context.task_id, step_id, tool_name, digest,
             self._user_id(authenticated_user_id),
         )
