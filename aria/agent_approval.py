@@ -11,7 +11,7 @@ import json
 import secrets
 from threading import RLock
 from time import monotonic
-from typing import Callable
+from typing import Callable, Mapping
 
 from aria.agent_kernel import TaskContext
 
@@ -62,11 +62,36 @@ class AgentApprovalManager:
             raise ValueError("A valid plan step is required")
         if not isinstance(tool_name, str) or not tool_name or len(tool_name) > 128:
             raise ValueError("A valid tool name is required")
-        if not isinstance(arguments, dict):
-            raise ValueError("Step arguments must be a plain dictionary")
+        if not isinstance(arguments, Mapping):
+            raise ValueError("Step arguments must be a mapping")
+
+        nodes = 0
+
+        def normalize(value: object, depth: int = 0) -> object:
+            nonlocal nodes
+            nodes += 1
+            if nodes > 1024 or depth > 8:
+                raise ValueError("Step arguments exceed structural limits")
+            if value is None or type(value) in (bool, int, str):
+                return value
+            if type(value) is float:
+                if value != value or value in (float("inf"), float("-inf")):
+                    raise ValueError("Non-finite numbers are not allowed")
+                return value
+            if isinstance(value, Mapping):
+                if len(value) > 256 or any(not isinstance(key, str) for key in value):
+                    raise ValueError("Argument objects require bounded string keys")
+                return {key: normalize(child, depth + 1) for key, child in value.items()}
+            if isinstance(value, (list, tuple)):
+                if len(value) > 256:
+                    raise ValueError("Argument arrays are too large")
+                return [normalize(child, depth + 1) for child in value]
+            raise ValueError("Step arguments must contain only JSON-compatible values")
+
         try:
+            normalized = normalize(arguments)
             encoded = json.dumps(
-                arguments, ensure_ascii=False, allow_nan=False,
+                normalized, ensure_ascii=False, allow_nan=False,
                 sort_keys=True, separators=(",", ":"),
             ).encode("utf-8")
         except (TypeError, ValueError) as exc:
