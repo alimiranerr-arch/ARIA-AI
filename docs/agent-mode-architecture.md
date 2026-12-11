@@ -76,6 +76,7 @@ Additional tool foundations now exist:
 - **Browser:** allowlisted HTTPS read-only navigation and page-text/link extraction through an injected Playwright page. It does not click controls, submit forms, or perform external mutations.
 - **Workspace:** POSIX-only bounded file read/list/create and SHA-256-guarded replacement. The current implementation fails closed on Windows; a native Windows backend is still required.
 - **Video:** local ffprobe metadata checks, timestamped frame extraction, and mono WAV extraction through FFmpeg. Speech transcription and semantic video understanding are not implemented.
+- **Code inspection:** bounded Python AST parsing reports syntax, imports, definitions, and advisory risky-operation patterns. It never executes code and is not a sandbox.
 - **Undo/redo:** a process-local callback journal exists, but it is not yet integrated with the executor or durable storage.
 
 Still missing for a user-facing Agent Mode:
