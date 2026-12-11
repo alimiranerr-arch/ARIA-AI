@@ -127,3 +127,14 @@ The initial Agent Mode foundations are implemented as small, testable components
 - [Kernel tests](tests/test_agent_kernel.py), [planner tests](tests/test_agent_planner.py), [planner interface tests](tests/test_agent_planner_interface.py), and [executor tests](tests/test_agent_executor.py).
 
 These are orchestration primitives, not a complete autonomous agent. Natural-language planning, sandbox isolation, production tool adapters, trusted UI approval integration, and end-to-end evaluation remain future work.
+
+
+## Workspace platform support
+
+The descriptor-anchored local workspace tools currently require POSIX
+`O_DIRECTORY` and `O_NOFOLLOW`. Windows currently fails closed; a native
+reparse-point-safe backend is not implemented. See
+[`docs/windows-workspace-backend.md`](docs/windows-workspace-backend.md)
+for the security and testing requirements. CI runs the project test suite on
+both Ubuntu and Windows, but a passing Windows CI run does not imply that the
+workspace backend is available there.
