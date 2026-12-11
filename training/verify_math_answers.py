@@ -10,8 +10,8 @@ import re
 from pathlib import Path
 
 NUMBER = re.compile(
-    r"(?<![\\w])[-+]?\\d{1,3}(?:[ .]\\d{3})+(?:,\\d+)?"
-    r"|(?<![\\w])[-+]?\\d+(?:[,.]\\d+)?"
+    r"(?<![\w])[-+]?\d{1,3}(?:[ .]\d{3})+(?:,\d+)?"
+    r"|(?<![\w])[-+]?\d+(?:[,.]\d+)?"
 )
 
 
@@ -21,7 +21,7 @@ def parse_turkish_number(value: str) -> float:
         value = value.replace(".", "").replace(",", ".")
     elif "," in value:
         value = value.replace(",", ".")
-    elif "." in value and re.fullmatch(r"[-+]?\\d{1,3}(?:\\.\\d{3})+", value):
+    elif "." in value and re.fullmatch(r"[-+]?\d{1,3}(?:\.\d{3})+", value):
         value = value.replace(".", "")
     return float(value)
 
@@ -81,7 +81,7 @@ def main() -> None:
         raise SystemExit(f"Dataset file not found: {args.input}")
     report = inspect_answers(args.input)
     args.report.parent.mkdir(parents=True, exist_ok=True)
-    args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
     print("Human mathematical review is still required; no training approval granted.")
 
