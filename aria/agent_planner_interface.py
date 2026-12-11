@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
+from aria.agent_plan_json import PlanJSONError
 from aria.agent_planner import PlanValidationError, TaskPlan, validate_plan
 
 
@@ -70,6 +71,8 @@ def request_plan(
         ordered = validate_plan(plan, max_steps=max_steps)
     except PlannerProviderError:
         raise
+    except PlanJSONError as exc:
+        raise PlannerProviderError("Planner returned invalid plan JSON") from exc
     except PlanValidationError as exc:
         raise PlannerProviderError("Planner returned an invalid task plan") from exc
     except Exception as exc:
