@@ -159,7 +159,7 @@ def test_listing_more_than_limit_is_marked_truncated(tmp_path):
 def test_read_rejects_invalid_utf8(tmp_path):
     root = tmp_path / "workspace"
     root.mkdir()
-    (root / "invalid.txt").write_bytes(b"\\xff\\xfe")
+    (root / "invalid.txt").write_bytes(bytes([0xFF, 0xFE]))
     with WorkspaceTools(root) as workspace:
         with pytest.raises(UnicodeDecodeError):
             workspace.read_file({"path": "invalid.txt"})
