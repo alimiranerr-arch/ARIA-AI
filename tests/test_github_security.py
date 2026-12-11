@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 
 from aria.github_security import GitHubAccessPolicy
@@ -173,3 +175,20 @@ def test_invalid_approval_ttl_is_rejected(ttl):
 def test_invalid_authenticated_user_id_is_rejected(policy):
     with pytest.raises(ValueError, match="authenticated user ID"):
         issue(policy, REPO, "create_branch", "feature/security", authenticated_user_id=" ")
+
+
+def test_concurrent_consumption_allows_exactly_one_success(policy):
+    token = issue(policy, REPO, "create_branch", "feature/concurrent")
+
+    def attempt():
+        try:
+            consume(policy, token, REPO, "create_branch", "feature/concurrent")
+            return True
+        except PermissionError:
+            return False
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        outcomes = list(pool.map(lambda _: attempt(), range(8)))
+
+    assert outcomes.count(True) == 1
+    assert outcomes.count(False) == 7
