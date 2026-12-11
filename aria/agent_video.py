@@ -207,7 +207,7 @@ class VideoIntake:
             argument_types={"path": str}, required_arguments=("path",),
         ))
         registry.register(ToolSpec(
-            "video.extract_frames", self.extract_frames, PermissionTier.WORKSPACE,
+            "video.extract_frames", lambda args: self.extract_frames(\n                args["relative_path"], args["output_directory"],\n                interval_seconds=args.get("interval_seconds", 2),\n                max_frames=args.get("max_frames", 60),\n            ), PermissionTier.WORKSPACE,
             "Extract bounded timestamped frames from a local video.",
             argument_types={
                 "relative_path": str, "output_directory": str,
@@ -216,7 +216,7 @@ class VideoIntake:
             required_arguments=("relative_path", "output_directory"),
         ))
         registry.register(ToolSpec(
-            "video.extract_audio", self.extract_audio, PermissionTier.WORKSPACE,
+            "video.extract_audio", lambda args: self.extract_audio(\n                args["relative_path"], args["output_file"],\n                sample_rate=args.get("sample_rate", 16000),\n            ), PermissionTier.WORKSPACE,
             "Extract a bounded mono WAV audio track for a later transcription adapter.",
             argument_types={"relative_path": str, "output_file": str, "sample_rate": int},
             required_arguments=("relative_path", "output_file"),
