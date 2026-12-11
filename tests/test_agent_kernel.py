@@ -82,15 +82,14 @@ def test_declared_tool_arguments_reject_unknown_missing_and_wrong_types():
         required_arguments=("query",),
     ))
     kernel = AgentKernel(registry)
-    context = TaskContext()
 
-    assert kernel.run_step(context, "typed_lookup", {"query": "ARIA", "limit": 3}) == "ARIA"
+    assert kernel.run_step(TaskContext(), "typed_lookup", {"query": "ARIA", "limit": 3}) == "ARIA"
     with pytest.raises(ValueError, match="undeclared"):
-        kernel.run_step(context, "typed_lookup", {"query": "ARIA", "shell": True})
+        kernel.run_step(TaskContext(), "typed_lookup", {"query": "ARIA", "shell": True})
     with pytest.raises(ValueError, match="missing required"):
-        kernel.run_step(context, "typed_lookup", {"limit": 3})
+        kernel.run_step(TaskContext(), "typed_lookup", {"limit": 3})
     with pytest.raises(TypeError, match="invalid type"):
-        kernel.run_step(context, "typed_lookup", {"query": "ARIA", "limit": True})
+        kernel.run_step(TaskContext(), "typed_lookup", {"query": "ARIA", "limit": True})
     assert len(called) == 1
 
 
