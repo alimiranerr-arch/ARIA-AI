@@ -1,11 +1,13 @@
 """Bounded local workspace tools for ARIA Agent Mode.
 
-These tools never execute commands or follow paths outside an explicitly supplied
-workspace root. File creation is create-only; overwriting is intentionally absent.
+Filesystem operations are anchored to an open workspace directory descriptor.
+On POSIX, every traversed component is opened relative to its parent with
+O_NOFOLLOW, preventing path-component symlink swaps between validation and use.
 """
 from __future__ import annotations
 
 import os
+import stat
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -31,89 +33,113 @@ class WorkspaceTools:
         self.root = candidate.resolve(strict=True)
         if not self.root.is_dir():
             raise NotADirectoryError("Workspace root must be a directory")
+        required = ("O_DIRECTORY", "O_NOFOLLOW")
+        if os.name != "posix" or any(not hasattr(os, flag) for flag in required):
+            raise RuntimeError("Secure workspace operations require POSIX O_DIRECTORY and O_NOFOLLOW")
+        self._directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        self._root_fd = os.open(self.root, self._directory_flags)
 
-    def _resolve(self, raw_path: str, *, for_create: bool = False) -> Path:
+    @staticmethod
+    def _parts(raw_path: str, *, allow_root: bool = False) -> tuple[str, ...]:
         if not isinstance(raw_path, str) or not raw_path or len(raw_path) > MAX_PATH_CHARS:
             raise WorkspacePathError("Path must be a non-empty relative path")
-        supplied = Path(raw_path)
-        if supplied.is_absolute() or "\\" in raw_path or "\x00" in raw_path:
+        if raw_path == "." and allow_root:
+            return ()
+        if raw_path.startswith("/") or "\\" in raw_path or "\x00" in raw_path:
             raise WorkspacePathError("Only safe relative paths are allowed")
-        parts = supplied.parts
-        if not parts or any(part in {"", ".", ".."} for part in parts):
+        parts = tuple(raw_path.split("/"))
+        if any(part in {"", ".", ".."} for part in parts):
             raise WorkspacePathError("Path traversal is not allowed")
         if any(part.lower() in _BLOCKED_NAMES for part in parts):
             raise WorkspacePathError("This workspace path is restricted")
+        return parts
 
-        target = self.root.joinpath(*parts)
-        # Reject symlinks in every existing component, including the leaf.
-        current = self.root
-        for part in parts:
-            current = current / part
-            if current.is_symlink():
-                raise WorkspacePathError("Symbolic links are not allowed")
-        resolved = target.resolve(strict=False)
+    def _open_directory(self, parts: tuple[str, ...]) -> int:
+        descriptor = os.dup(self._root_fd)
         try:
-            resolved.relative_to(self.root)
-        except ValueError as exc:
-            raise WorkspacePathError("Path escapes the workspace") from exc
-        if for_create:
-            parent = resolved.parent
-            if not parent.is_dir():
-                raise WorkspacePathError("Parent directory must already exist")
-            if resolved.exists():
-                raise FileExistsError("Create-only tool will not overwrite an existing file")
-        return resolved
+            for part in parts:
+                next_descriptor = os.open(part, self._directory_flags, dir_fd=descriptor)
+                os.close(descriptor)
+                descriptor = next_descriptor
+            return descriptor
+        except Exception:
+            os.close(descriptor)
+            raise
+
+    def _open_parent(self, parts: tuple[str, ...]) -> tuple[int, str]:
+        if not parts:
+            raise WorkspacePathError("A file path is required")
+        return self._open_directory(parts[:-1]), parts[-1]
 
     def read_file(self, arguments: Mapping[str, Any]) -> dict[str, Any]:
-        path = self._resolve(arguments["path"])
-        if not path.is_file():
-            raise FileNotFoundError("Workspace file does not exist")
-        data = path.read_bytes()
-        if len(data) > MAX_FILE_BYTES:
-            raise ValueError("File exceeds the workspace read limit")
-        return {"path": path.relative_to(self.root).as_posix(), "content": data.decode("utf-8")}
+        parts = self._parts(arguments["path"])
+        parent_fd, leaf = self._open_parent(parts)
+        try:
+            descriptor = os.open(leaf, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=parent_fd)
+            try:
+                metadata = os.fstat(descriptor)
+                if not stat.S_ISREG(metadata.st_mode):
+                    raise WorkspacePathError("Only regular files can be read")
+                with os.fdopen(descriptor, "rb") as stream:
+                    data = stream.read(MAX_FILE_BYTES + 1)
+                if len(data) > MAX_FILE_BYTES:
+                    raise ValueError("File exceeds the workspace read limit")
+            except Exception:
+                # fdopen owns the descriptor once it has been entered.
+                try:
+                    os.close(descriptor)
+                except OSError:
+                    pass
+                raise
+        finally:
+            os.close(parent_fd)
+        return {"path": "/".join(parts), "content": data.decode("utf-8")}
 
     def list_files(self, arguments: Mapping[str, Any]) -> dict[str, Any]:
-        raw_path = arguments.get("path", ".")
-        if raw_path == ".":
-            directory = self.root
-        else:
-            directory = self._resolve(raw_path)
-        if not directory.is_dir():
-            raise NotADirectoryError("Workspace directory does not exist")
-        entries = []
-        for item in sorted(directory.iterdir(), key=lambda entry: entry.name):
-            if item.is_symlink() or item.name.lower() in _BLOCKED_NAMES:
-                continue
-            entries.append({
-                "name": item.name,
-                "kind": "directory" if item.is_dir() else "file",
-            })
-            if len(entries) >= MAX_LIST_ITEMS:
-                break
+        parts = self._parts(arguments.get("path", "."), allow_root=True)
+        directory_fd = self._open_directory(parts)
+        try:
+            names = sorted(os.listdir(directory_fd))
+            entries = []
+            for name in names:
+                if name.lower() in _BLOCKED_NAMES:
+                    continue
+                try:
+                    metadata = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+                except FileNotFoundError:
+                    # Concurrent removal is harmless; omit the vanished entry.
+                    continue
+                if stat.S_ISLNK(metadata.st_mode):
+                    continue
+                entries.append({
+                    "name": name,
+                    "kind": "directory" if stat.S_ISDIR(metadata.st_mode) else "file",
+                })
+                if len(entries) >= MAX_LIST_ITEMS:
+                    break
+        finally:
+            os.close(directory_fd)
         return {
-            "path": directory.relative_to(self.root).as_posix() if directory != self.root else ".",
+            "path": "/".join(parts) if parts else ".",
             "entries": entries,
             "truncated": len(entries) >= MAX_LIST_ITEMS,
         }
 
     def create_file(self, arguments: Mapping[str, Any]) -> dict[str, Any]:
-        path = self._resolve(arguments["path"], for_create=True)
+        parts = self._parts(arguments["path"])
         content = arguments["content"]
         encoded = content.encode("utf-8")
         if len(encoded) > MAX_FILE_BYTES:
             raise ValueError("New file exceeds the workspace write limit")
-        # Exclusive creation prevents accidental replacement and follows no symlink.
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        parent_fd, leaf = self._open_parent(parts)
         try:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            descriptor = os.open(leaf, flags, 0o600, dir_fd=parent_fd)
             with os.fdopen(descriptor, "wb") as stream:
                 stream.write(encoded)
-        except Exception:
-            try:
-                path.unlink(missing_ok=True)
-            finally:
-                raise
-        return {"path": path.relative_to(self.root).as_posix(), "bytes_written": len(encoded)}
+        finally:
+            os.close(parent_fd)
+        return {"path": "/".join(parts), "bytes_written": len(encoded)}
 
     def register(self, registry: ToolRegistry) -> None:
         registry.register(ToolSpec(
