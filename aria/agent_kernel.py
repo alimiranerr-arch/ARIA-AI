@@ -38,6 +38,8 @@ class ToolSpec:
     handler: Callable[[Mapping[str, Any]], Any]
     permission: PermissionTier
     description: str = ""
+    argument_types: Mapping[str, type] = field(default_factory=dict)
+    required_arguments: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -101,6 +103,19 @@ class ToolRegistry:
     def register(self, spec: ToolSpec) -> None:
         if not isinstance(spec, ToolSpec) or not spec.name or not callable(spec.handler):
             raise ValueError("A named tool with a callable trusted handler is required")
+        if not isinstance(spec.argument_types, Mapping) or any(
+            not isinstance(key, str) or not key or not isinstance(value, type)
+            for key, value in spec.argument_types.items()
+        ):
+            raise ValueError("argument_types must map non-empty names to Python types")
+        if not isinstance(spec.required_arguments, tuple) or any(
+            not isinstance(key, str) or not key for key in spec.required_arguments
+        ):
+            raise ValueError("required_arguments must be a tuple of non-empty names")
+        if len(set(spec.required_arguments)) != len(spec.required_arguments):
+            raise ValueError("required_arguments cannot contain duplicates")
+        if not set(spec.required_arguments).issubset(spec.argument_types):
+            raise ValueError("Every required argument must have a declared type")
         with self._lock:
             if spec.name in self._tools:
                 raise ValueError(f"Tool already registered: {spec.name}")
@@ -128,6 +143,16 @@ class ToolRegistry:
         if spec is None:
             raise PermissionError("Tool is not registered")
         context.raise_if_cancelled()
+        if spec.argument_types:
+            unknown = set(arguments) - set(spec.argument_types)
+            missing = set(spec.required_arguments) - set(arguments)
+            if unknown:
+                raise ValueError("Tool arguments contain undeclared fields")
+            if missing:
+                raise ValueError("Tool arguments are missing required fields")
+            for key, value in arguments.items():
+                if type(value) is not spec.argument_types[key]:
+                    raise TypeError(f"Tool argument has an invalid type: {key}")
         if spec.permission is PermissionTier.EXTERNAL and not external_approval:
             context.record("tool_blocked", {"tool": name, "reason": "approval_required"})
             raise ApprovalRequired("This action requires explicit, action-specific user approval.")
