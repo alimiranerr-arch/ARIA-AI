@@ -50,11 +50,31 @@ def _expression_tokens(text: str, *, from_end: bool) -> str | None:
             start = match.end()
     if not selected:
         return None
-    return "".join(_number(t) if t[0].isdigit() else t for t in selected)
+    boundary = end if from_end else start
+    if not from_end and boundary < len(text) and text[boundary] in "²³⁴⁵⁶⁷⁸⁹":
+        return None
+    if from_end and boundary > 0 and text[boundary - 1] in "²³⁴⁵⁶⁷⁸⁹":
+        return None
+    if not from_end and boundary < len(text) and (text[boundary].isalnum() or text[boundary] == "_"):
+        return None
+    if from_end and boundary > 0 and (text[boundary - 1].isalnum() or text[boundary - 1] == "_"):
+        return None
+    return "".join(selected)
 
 
 def _evaluate(expression: str) -> float:
-    tree = ast.parse(expression, mode="eval")
+    tokens = list(TOKEN_RE.finditer(expression))
+    normalized = []
+    cursor = 0
+    for match in tokens:
+        if expression[cursor:match.start()].strip():
+            raise ValueError("unsupported expression")
+        token = match.group()
+        normalized.append(_number(token) if token[0].isdigit() else token)
+        cursor = match.end()
+    if expression[cursor:].strip():
+        raise ValueError("unsupported expression")
+    tree = ast.parse("".join(normalized), mode="eval")
 
     def visit(node):
         if isinstance(node, ast.Expression):
@@ -92,7 +112,8 @@ def inspect_steps(path: Path) -> dict:
                 continue
             pieces = sentence.split("=")
             for left, right in zip(pieces, pieces[1:]):
-                left = left.split(":")[-1]
+                # A colon between digits is a clock separator, not a label.
+                left = re.split(r"(?<!\\d):(?!\\d)", left)[-1]
                 lhs = _expression_tokens(left, from_end=True)
                 rhs = _expression_tokens(right, from_end=False)
                 if lhs is None or rhs is None:
