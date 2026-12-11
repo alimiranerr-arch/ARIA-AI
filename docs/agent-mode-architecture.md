@@ -68,6 +68,22 @@ Report task success, correctness, source faithfulness, time, cost, safety violat
 5. **Controlled external actions:** action-specific confirmations and audit trails.
 6. **Benchmark and hardening:** adversarial tests, regression suite, reliability and cost measurement.
 
-## Current status
+## Current implementation snapshot
 
-This file is an architecture specification. It does not mean Agent Mode is implemented, connected to tools, or capable of autonomous production execution yet. The existing ARIA prototype is not a trained general-purpose agent. Each phase must be implemented and tested before being described as available.
+The repository now has a bounded orchestration kernel, strict plan validation/JSON parsing, a local Ollama planner adapter, sequential execution, one-use external-action approvals, ownership/pause/emergency-stop integration, cooperative cancellation hooks, and per-step lifecycle events.
+
+Additional tool foundations now exist:
+- **Browser:** allowlisted HTTPS read-only navigation and page-text/link extraction through an injected Playwright page. It does not click controls, submit forms, or perform external mutations.
+- **Workspace:** POSIX-only bounded file read/list/create and SHA-256-guarded replacement. The current implementation fails closed on Windows; a native Windows backend is still required.
+- **Video:** local ffprobe metadata checks, timestamped frame extraction, and mono WAV extraction through FFmpeg. Speech transcription and semantic video understanding are not implemented.
+- **Undo/redo:** a process-local callback journal exists, but it is not yet integrated with the executor or durable storage.
+
+Still missing for a user-facing Agent Mode:
+- a capable model planner configured and connected in the actual app;
+- a safe, isolated code-execution/test sandbox;
+- authenticated application API and the approved visual control panel;
+- interactive browser actions with action-specific approval;
+- Windows workspace support and desktop-control adapters;
+- audio transcription, trained multimodal video reasoning, and end-to-end evaluation.
+
+The current ARIA Transformer remains an experimental randomly initialized prototype, not a capable general-purpose model. Tool adapters require explicit trusted setup. Do not describe a capability as complete until it runs end-to-end and passes the final acceptance suite.
