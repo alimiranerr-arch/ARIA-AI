@@ -109,3 +109,22 @@ def test_list_default_root_and_empty_path_handling(tmp_path):
     assert result["path"] == "."
     with pytest.raises(WorkspacePathError):
         kernel.run_step(TaskContext(), "workspace.read_file", {"path": ""})
+
+
+def test_close_is_idempotent_and_disables_future_operations(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    workspace = WorkspaceTools(root)
+    workspace.close()
+    workspace.close()
+    with pytest.raises(RuntimeError, match="closed"):
+        workspace.list_files({})
+
+
+def test_context_manager_closes_workspace(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    with WorkspaceTools(root) as workspace:
+        assert workspace.list_files({})["path"] == "."
+    with pytest.raises(RuntimeError, match="closed"):
+        workspace.list_files({})
