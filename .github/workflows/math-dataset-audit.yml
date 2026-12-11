@@ -1,0 +1,42 @@
+name: ARIA Turkish Math Dataset Audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "training/inspect_math_dataset.py"
+      - ".github/workflows/math-dataset-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-candidate-dataset:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out ARIA
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download pinned BILGEM candidate dataset
+        run: |
+          mkdir -p data/candidate
+          curl --fail --location --retry 3 \
+            "https://huggingface.co/datasets/BILGEM-AI/Bilge-Tiny-MathQs/resolve/a18a677/bilge-tiny-mathqs.jsonl" \
+            --output data/candidate/bilge-tiny-mathqs.jsonl
+      - name: Run structural and duplicate audit
+        run: |
+          python training/inspect_math_dataset.py \
+            --input data/candidate/bilge-tiny-mathqs.jsonl \
+            --report data/candidate/math-audit-report.json
+      - name: Upload candidate and audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: aria-turkish-math-candidate-audit
+          path: |
+            data/candidate/bilge-tiny-mathqs.jsonl
+            data/candidate/math-audit-report.json
+          retention-days: 14
