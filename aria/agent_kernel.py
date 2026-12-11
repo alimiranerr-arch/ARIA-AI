@@ -29,6 +29,9 @@ class TaskStatus(str, Enum):
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     CANCELLED = "cancelled"
+    WAITING_USER = "waiting_user"
+    PAUSED = "paused"
+    EMERGENCY_STOPPED = "emergency_stopped"
 
 
 class ApprovalRequired(PermissionError):
