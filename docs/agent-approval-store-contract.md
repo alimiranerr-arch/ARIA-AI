@@ -1,47 +1,45 @@
 # Agent Mode approval store contract
 
-This document defines the adapter contract for storing one-use external-action
-approvals safely across application workers.
+ARIA supports two approval-store implementations behind
+`aria.agent_approval_store.ApprovalStore`.
 
-## Interface
+## Implementations
 
-Implement `aria.agent_approval_store.ApprovalStore`:
+- `InMemoryApprovalStore`: process-local, thread-safe reference backend.
+  Tokens are lost on process restart and are not shared across workers.
+- `SQLiteApprovalStore`: durable single-host backend using SQLite transactions.
+  It can be shared by multiple processes on the same host when they use the
+  same local database file. It is not a multi-host/distributed store.
 
-- `issue(token, approval, expires_at, now=..., max_pending=...)` returns
-  true only when the record was inserted. Expired entries must be pruned,
-  capacity checked, and insertion performed as one atomic operation.
-- `consume(token)` atomically deletes and returns the record as
-  `(approval, expires_at)`, or returns `None` when absent. Exactly one
-  concurrent consumer may win.
+## Atomic operations
 
-All expiry values are Unix timestamps. Do not persist process-local monotonic
-clock readings because they cannot be compared across process restarts.
+- `issue` prunes expired records, enforces the pending-record capacity, and
+  inserts within a single write transaction.
+- `consume` uses a write transaction to delete-and-return a token. Concurrent
+  consumers across processes have exactly one winner.
+- Expiry values are Unix timestamps and are checked again by the manager.
+- SQLite stores only a SHA-256 hash of the opaque token, not the raw token.
+- Approval payloads use a fixed typed record and JSON serialization; no pickle
+  or executable deserialization is used.
+- SQLite connections are short-lived and closed after each operation.
 
-## Security requirements for a production adapter
+## Deployment boundaries
 
-- Store only on the trusted server side; never expose raw tokens to the model,
-  browser storage, URLs, logs, or analytics.
-- Use cryptographically secure opaque tokens; do not derive tokens from task
-  IDs, user IDs, or action contents.
-- Enforce capacity and one-use consumption transactionally across workers.
-- Apply TTL expiration in the store and reject expired records again at consume.
-- Restrict read/write access to the application service identity.
-- Do not log approval payloads or raw tokens; audit only safe metadata.
-- Treat storage errors as fail-closed: do not execute the external action.
+SQLite is appropriate only when all app workers share one host and a local
+filesystem with SQLite locking semantics. Do not place this database on an
+unverified network filesystem or assume it coordinates multiple hosts. A
+multi-host deployment needs a transactional shared database or Redis adapter
+with equivalent atomic capacity and consume behavior.
 
-## Implemented versus pending
+The database contains sensitive approval metadata. Keep it in a private
+server-side directory, restrict filesystem permissions, back it up securely,
+and never expose it to the model, browser storage, URLs, logs, or analytics.
+The adapter attempts restrictive POSIX file permissions; Windows deployments
+must rely on correctly configured NTFS ACLs.
 
-Implemented:
-- a Python protocol for the atomic adapter contract;
-- a thread-safe in-memory reference adapter;
-- manager injection of a store implementation;
-- Unix timestamp expiry semantics.
+## Still not implemented
 
-Not implemented:
-- Redis, SQL, or cloud-backed adapter;
-- durable storage across restarts;
-- authenticated application server, consent UI, CSRF/session controls, or audit
-  service.
-
-The in-memory adapter is for development and tests only. This contract is not
-evidence that a production persistent store exists.
+No authenticated application server, consent UI, CSRF/session layer, audit
+service, Redis adapter, or multi-host database adapter exists in this repo.
+External actions are not production-ready merely because the SQLite backend
+exists. Store errors must fail closed and prevent action execution.
