@@ -23,7 +23,7 @@ This repository is an early research scaffold, not a finished assistant. No capa
 | Text evaluation | Held-out next-byte loss; this is not a measure of assistant quality |
 | Data preparation | Reviewed text JSONL pipeline with deduplication, document-level splits, and manifest |
 | Vision | Randomly initialized image patch encoder prototype |
-| Image-text fusion | Experimental architecture that lets text positions attend to image tokens |
+| Image-text fusion | Experimental architecture that lets text positions attend to image tokens |\n| Video understanding | Roadmap documented; no video/audio pipeline or trained multimodal model yet |
 | Image data preparation | Local image-caption metadata validation, content hashing, and splits |
 | Voice | Planned; not implemented |
 | Android / Windows apps | Planned; not implemented |
@@ -66,7 +66,7 @@ python -m training.train --data data/train.txt
 
 For curated text metadata, see `data/README.md` and `training/prepare_data.py`. The preparation script checks that records are marked as reviewed; it cannot determine whether a source's license legally permits model training. A person must verify the source terms before marking data approved.
 
-## Image data baseline
+## Multimodal roadmap\n\nThe target architecture for temporal video, audio, and visual-language understanding is documented in [`docs/video-understanding-roadmap.md`](docs/video-understanding-roadmap.md). This is a design roadmap, not an implemented feature.\n\n## Image data baseline
 
 See `training/prepare_image_data.py` for the image-caption metadata format and local-file checks. The vision encoder and image-text fusion module are architectural experiments only. They have not been trained to recognize images, and the repository does not yet contain a multimodal training loop.
 
