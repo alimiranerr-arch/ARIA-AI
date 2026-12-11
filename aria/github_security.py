@@ -9,7 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 import secrets
-from typing import Iterable, Mapping
+import time
+from typing import Callable, Iterable, Mapping
 
 
 _OPERATIONS = {"create_branch", "commit", "open_pr"}
@@ -31,6 +32,7 @@ class _Approval:
     branch: str
     paths: tuple[str, ...]
     patch_digest: str | None
+    authenticated_user_id: str
 
 
 class GitHubAccessPolicy:
@@ -40,7 +42,20 @@ class GitHubAccessPolicy:
         self,
         allowed_repositories: Iterable[str],
         default_branches: Mapping[str, str],
+        *,
+        approval_ttl_seconds: float = 300,
+        max_pending_approvals: int = 1000,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        if isinstance(approval_ttl_seconds, bool) or not isinstance(approval_ttl_seconds, (int, float)) or not (0 < approval_ttl_seconds <= 3600):
+            raise ValueError("Approval TTL must be greater than 0 and at most 3600 seconds.")
+        if isinstance(max_pending_approvals, bool) or not isinstance(max_pending_approvals, int) or max_pending_approvals < 1:
+            raise ValueError("Maximum pending approvals must be a positive integer.")
+        if not callable(clock):
+            raise ValueError("A monotonic clock callable is required.")
+        self._approval_ttl = float(approval_ttl_seconds)
+        self._max_pending_approvals = max_pending_approvals
+        self._clock = clock
         self._allowed = {self._normalize_repository(repo) for repo in allowed_repositories}
         self._defaults = {}
         for repo, branch in default_branches.items():
@@ -51,7 +66,7 @@ class GitHubAccessPolicy:
             raise ValueError("At least one explicitly allowed repository is required.")
         if not set(self._defaults).issubset(self._allowed):
             raise ValueError("Default branches may only be configured for allowed repositories.")
-        self._approvals: dict[str, _Approval] = {}
+        self._approvals: dict[str, tuple[_Approval, float]] = {}
 
     @staticmethod
     def _normalize_repository(repository: str) -> str:
@@ -117,6 +132,22 @@ class GitHubAccessPolicy:
             raise ValueError("Duplicate paths are not allowed.")
         return tuple(sorted(cleaned))
 
+    @staticmethod
+    def _validate_authenticated_user_id(authenticated_user_id: str) -> str:
+        if (
+            not isinstance(authenticated_user_id, str)
+            or not authenticated_user_id
+            or authenticated_user_id != authenticated_user_id.strip()
+            or len(authenticated_user_id) > 256
+        ):
+            raise ValueError("A trusted, non-empty authenticated user ID is required.")
+        return authenticated_user_id
+
+    def _prune_expired_approvals(self, now: float) -> None:
+        expired = [token for token, (_, expires_at) in self._approvals.items() if expires_at <= now]
+        for token in expired:
+            self._approvals.pop(token, None)
+
     def _validate_action(
         self,
         repository: str,
@@ -124,7 +155,9 @@ class GitHubAccessPolicy:
         branch: str,
         paths: Iterable[str],
         patch_digest: str | None,
+        authenticated_user_id: str,
     ) -> _Approval:
+        subject = self._validate_authenticated_user_id(authenticated_user_id)
         normalized = self._normalize_repository(repository)
         self.authorize_read(normalized)
         if operation not in _OPERATIONS:
@@ -141,7 +174,7 @@ class GitHubAccessPolicy:
                 raise ValueError("A commit approval must be bound to file paths and a SHA-256 patch digest.")
         elif safe_paths or patch_digest is not None:
             raise ValueError("Only commit approvals may include file paths or a patch digest.")
-        return _Approval(normalized, operation, branch, safe_paths, patch_digest)
+        return _Approval(normalized, operation, branch, safe_paths, patch_digest, subject)
 
     def issue_approval(
         self,
@@ -151,11 +184,16 @@ class GitHubAccessPolicy:
         *,
         paths: Iterable[str] = (),
         patch_digest: str | None = None,
+        authenticated_user_id: str,
     ) -> str:
-        """Issue only from a trusted UI/backend after explicit user confirmation."""
-        approval = self._validate_action(repository, operation, branch, paths, patch_digest)
+        """Issue after trusted UI confirmation; user ID must come from authenticated server context."""
+        now = self._clock()
+        self._prune_expired_approvals(now)
+        if len(self._approvals) >= self._max_pending_approvals:
+            raise RuntimeError("The pending approval capacity has been reached.")
+        approval = self._validate_action(repository, operation, branch, paths, patch_digest, authenticated_user_id)
         token = secrets.token_urlsafe(32)
-        self._approvals[token] = approval
+        self._approvals[token] = (approval, now + self._approval_ttl)
         return token
 
     def consume_approval(
@@ -167,12 +205,16 @@ class GitHubAccessPolicy:
         *,
         paths: Iterable[str] = (),
         patch_digest: str | None = None,
+        authenticated_user_id: str,
     ) -> None:
-        """Consume a matching approval exactly once; mismatches consume it too."""
-        approval = self._approvals.pop(token, None)
-        if approval is None:
+        """Consume once; caller must supply the same server-authenticated user identity."""
+        pending = self._approvals.pop(token, None)
+        if pending is None:
             raise PermissionError("A fresh, operation-specific approval is required.")
-        requested = self._validate_action(repository, operation, branch, paths, patch_digest)
+        approval, expires_at = pending
+        if expires_at <= self._clock():
+            raise PermissionError("The approval has expired; a fresh confirmation is required.")
+        requested = self._validate_action(repository, operation, branch, paths, patch_digest, authenticated_user_id)
         if approval != requested:
             raise PermissionError("Approval does not match this exact GitHub operation.")
 
