@@ -122,7 +122,8 @@ held-out evaluation rules, and quality checks—see
 The initial Agent Mode foundations are implemented as small, testable components:
 - [Agent kernel](aria/agent_kernel.py): task context, bounded event log, cancellation, tool registry, and permission-tier checks.
 - [Plan validator](aria/agent_planner.py): validates task steps and dependency graphs, then returns a stable execution order.
+- [Planner provider interface](aria/agent_planner_interface.py): model-independent adapter contract; validates proposed plans and restricts them to trusted available tools. No LLM provider is connected yet.
 - [Plan executor](aria/agent_executor.py): executes validated steps sequentially, stops on failure, and requires trusted caller approval for external side effects.
-- [Kernel tests](tests/test_agent_kernel.py), [planner tests](tests/test_agent_planner.py), and [executor tests](tests/test_agent_executor.py).
+- [Kernel tests](tests/test_agent_kernel.py), [planner tests](tests/test_agent_planner.py), [planner interface tests](tests/test_agent_planner_interface.py), and [executor tests](tests/test_agent_executor.py).
 
 These are orchestration primitives, not a complete autonomous agent. Natural-language planning, sandbox isolation, production tool adapters, trusted UI approval integration, and end-to-end evaluation remain future work.
