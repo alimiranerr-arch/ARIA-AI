@@ -44,6 +44,18 @@ class AgentExecutor:
         self.kernel = kernel
         self.control = control
 
+    def emergency_stop(self, context: TaskContext) -> None:
+        """Latch the emergency stop and signal the active task's cooperative hooks."""
+        if self.control is None:
+            raise RuntimeError("Emergency stop requires an AgentControl instance")
+        if not isinstance(context, TaskContext):
+            raise TypeError("context must be a TaskContext")
+        self.control.emergency_stop()
+        context.cancel()
+        context.record("emergency_stop_requested", {
+            "control_revision": self.control.snapshot.revision,
+        })
+
     def execute(
         self,
         plan: TaskPlan,
@@ -124,7 +136,9 @@ class AgentExecutor:
                 result=result,
             ))
 
-        if context.status is TaskStatus.CANCELLED:
+        if self.control is not None and self.control.snapshot.state is ControlState.EMERGENCY_STOPPED:
+            final_status = TaskStatus.EMERGENCY_STOPPED
+        elif context.status is TaskStatus.CANCELLED:
             final_status = TaskStatus.CANCELLED
         elif control_blocked_status is not None:
             final_status = control_blocked_status
