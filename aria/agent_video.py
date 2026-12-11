@@ -133,14 +133,15 @@ class VideoIntake:
         output = self._workspace_path(output_directory, must_exist=False)
         if output == self.root or output.exists():
             raise VideoIntakeError("Output directory must be a new workspace directory")
-        output.parent.mkdir(parents=True, exist_ok=True)
+        if not output.parent.is_dir():
+            raise VideoIntakeError("Output parent directory must already exist inside the workspace")
         output.mkdir(mode=0o700)
         pattern = output / "frame-%04d.jpg"
         fps_filter = f"fps=1/{interval_seconds},scale='min(1280,iw)':-2"
         try:
             completed = subprocess.run(
                 [self.ffmpeg, "-nostdin", "-v", "error", "-i", str(source),
-                 "-vf", fps_filter, "-frames:v", str(max_frames), "-q:v", "4", "-y", str(pattern)],
+                 "-vf", fps_filter, "-frames:v", str(max_frames), "-q:v", "4", "-n", str(pattern)],
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 check=False,
                 timeout=max(self.timeout_seconds, min(300, int(metadata.duration_seconds) + 30)),
@@ -179,12 +180,13 @@ class VideoIntake:
         target = self._workspace_path(output_file, must_exist=False)
         if target.suffix.lower() != ".wav" or target.exists():
             raise VideoIntakeError("Audio output must be a new .wav file")
-        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.parent.is_dir():
+            raise VideoIntakeError("Audio output parent directory must already exist inside the workspace")
         try:
             completed = subprocess.run(
                 [self.ffmpeg, "-nostdin", "-v", "error", "-i", str(source),
                  "-map", "0:a:0", "-vn", "-ac", "1", "-ar", str(sample_rate),
-                 "-c:a", "pcm_s16le", "-y", str(target)],
+                 "-c:a", "pcm_s16le", "-n", str(target)],
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 check=False,
                 timeout=max(self.timeout_seconds, min(300, int(metadata.duration_seconds) + 30)),
