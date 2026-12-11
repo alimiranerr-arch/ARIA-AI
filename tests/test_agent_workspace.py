@@ -51,11 +51,36 @@ def test_symlinks_are_not_followed(tmp_path):
         kernel.run_step(TaskContext(), "workspace.read_file", {"path": "link.txt"})
 
 
-def test_listing_is_sorted_and_hides_blocked_entries(tmp_path):
+def test_nested_symlink_directory_is_not_traversed(tmp_path):
+    root, kernel = make_tools(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("secret", encoding="utf-8")
+    (root / "linked-dir").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(WorkspacePathError, match="Symbolic"):
+        kernel.run_step(TaskContext(), "workspace.read_file", {"path": "linked-dir/secret.txt"})
+
+
+def test_create_does_not_follow_or_replace_symlink(tmp_path):
+    root, kernel = make_tools(tmp_path)
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep", encoding="utf-8")
+    (root / "link.txt").symlink_to(outside)
+    with pytest.raises((FileExistsError, WorkspacePathError)):
+        kernel.run_step(TaskContext(), "workspace.create_file", {
+            "path": "link.txt", "content": "overwrite attempt"
+        })
+    assert outside.read_text(encoding="utf-8") == "keep"
+
+
+def test_listing_is_sorted_and_hides_blocked_entries_and_symlinks(tmp_path):
     root, kernel = make_tools(tmp_path)
     (root / "z.txt").write_text("z", encoding="utf-8")
     (root / "a.txt").write_text("a", encoding="utf-8")
     (root / ".env").write_text("secret", encoding="utf-8")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret", encoding="utf-8")
+    (root / "linked.txt").symlink_to(outside)
     result = kernel.run_step(TaskContext(), "workspace.list_files", {"path": "."})
     assert [entry["name"] for entry in result["entries"]] == ["a.txt", "z.txt"]
 
