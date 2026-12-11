@@ -15,6 +15,7 @@ from typing import Iterable, Mapping
 _OPERATIONS = {"create_branch", "commit", "open_pr"}
 _REPOSITORY_PART = re.compile(r"^[A-Za-z0-9_.-]+$")
 _BRANCH_FORBIDDEN = re.compile(r"[ ~^:?*\[\\]")
+_BRANCH_CONTROL = re.compile(r"[\x00-\x20\x7f]")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _BLOCKED_NAMES = {
     ".env", ".env.local", ".env.production", ".env.development",
