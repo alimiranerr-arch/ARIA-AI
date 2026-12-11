@@ -270,33 +270,36 @@ class BrowserTools:
             locator = self.page.locator(selector)
             if locator.count() != 1:
                 raise BrowserAccessError("Selector must match exactly one element")
-            metadata = {
-                "type": locator.get_attribute("type") or "text",
-                "name": locator.get_attribute("name") or "",
-                "id": locator.get_attribute("id") or "",
-                "placeholder": locator.get_attribute("placeholder") or "",
-                "aria_label": locator.get_attribute("aria-label") or "",
-                "autocomplete": locator.get_attribute("autocomplete") or "",
-                "label": locator.locator("xpath=..").inner_text(timeout=1000)[:240]
-                    if locator.get_attribute("id") is None else "",
-            }
+            metadata = locator.evaluate("""el => ({
+                type: el.getAttribute('type') || 'text',
+                name: el.getAttribute('name') || '',
+                id: el.id || '',
+                placeholder: el.getAttribute('placeholder') || '',
+                aria_label: el.getAttribute('aria-label') || '',
+                autocomplete: el.getAttribute('autocomplete') || '',
+                label: el.labels ? Array.from(el.labels).map(x => x.innerText || '').join(' ').slice(0, 240) : ''
+            })""")
             category, instruction = self._classify_field(metadata)
             if category == "blocked_sensitive":
                 raise BrowserAccessError("ARIA will not fill sensitive personal or financial fields")
-            if category == "nickname_choice" and arguments.get("user_choice") != "aria":
-                return {
-                    "status": "needs_user_choice",
-                    "question": instruction,
-                    "choices": ["user", "aria"],
-                    "field_filled": False,
-                }
-            if category == "basic_identity" and arguments.get("user_choice") != "aria":
-                return {
-                    "status": "needs_user_choice",
-                    "question": "Bu ad veya doğum tarihi alanını sen mi dolduracaksın, ben mi doldurayım?",
-                    "choices": ["user", "aria"],
-                    "field_filled": False,
-                }
+            if category in {"nickname_choice", "basic_identity"}:
+                choice = arguments.get("user_choice")
+                if choice == "user":
+                    return {
+                        "status": "user_will_fill",
+                        "question": instruction,
+                        "field_filled": False,
+                    }
+                if choice != "aria":
+                    question = instruction if category == "nickname_choice" else (
+                        "Bu ad veya doğum tarihi alanını sen mi dolduracaksın, ben mi doldurayım?"
+                    )
+                    return {
+                        "status": "needs_user_choice",
+                        "question": question,
+                        "choices": ["user", "aria"],
+                        "field_filled": False,
+                    }
             locator.fill(value, timeout=self.timeout_ms)
             return {
                 "action": "fill", "selector": selector,
