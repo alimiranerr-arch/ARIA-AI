@@ -1,0 +1,187 @@
+"""Local video intake and timestamped frame extraction for Agent Mode.
+
+This module performs bounded media preprocessing only. It does not interpret
+frames, transcribe audio, fetch remote videos, or claim semantic understanding.
+FFmpeg/ffprobe executables are trusted local dependencies supplied by the app.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from typing import Any
+
+from aria.agent_kernel import PermissionTier, ToolRegistry, ToolSpec
+
+MAX_VIDEO_BYTES = 500 * 1024 * 1024
+MAX_DURATION_SECONDS = 30 * 60
+MAX_DIMENSION = 4096
+MAX_FRAMES = 120
+ALLOWED_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm", ".avi"}
+
+
+class VideoIntakeError(ValueError):
+    """Raised when a local video cannot be safely processed."""
+
+
+@dataclass(frozen=True)
+class VideoMetadata:
+    path: str
+    size_bytes: int
+    duration_seconds: float
+    width: int
+    height: int
+    has_audio: bool
+    video_codec: str | None
+    audio_codec: str | None
+
+
+class VideoIntake:
+    """Process user-authorized local video files inside one configured workspace."""
+
+    def __init__(
+        self,
+        workspace: str | os.PathLike[str],
+        *,
+        ffmpeg: str = "ffmpeg",
+        ffprobe: str = "ffprobe",
+        timeout_seconds: int = 60,
+    ) -> None:
+        root = Path(workspace).expanduser().resolve(strict=True)
+        if not root.is_dir():
+            raise NotADirectoryError("Video workspace must be a directory")
+        if not isinstance(ffmpeg, str) or not ffmpeg or not isinstance(ffprobe, str) or not ffprobe:
+            raise ValueError("FFmpeg executable names must be non-empty strings")
+        if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 300:
+            raise ValueError("timeout_seconds must be between 1 and 300")
+        self.root = root
+        self.ffmpeg = ffmpeg
+        self.ffprobe = ffprobe
+        self.timeout_seconds = timeout_seconds
+
+    def _workspace_path(self, raw: str, *, must_exist: bool) -> Path:
+        if not isinstance(raw, str) or not raw or len(raw) > 512:
+            raise VideoIntakeError("A relative workspace path is required")
+        candidate = Path(raw)
+        if candidate.is_absolute() or any(part in {"..", ""} for part in candidate.parts):
+            raise VideoIntakeError("Only safe relative workspace paths are allowed")
+        resolved = (self.root / candidate).resolve(strict=must_exist)
+        try:
+            resolved.relative_to(self.root)
+        except ValueError as exc:
+            raise VideoIntakeError("Path escapes the configured workspace") from exc
+        if must_exist and (candidate.is_symlink() or not resolved.is_file()):
+            raise VideoIntakeError("Input must be a regular, non-symlink video file")
+        return resolved
+
+    def probe(self, relative_path: str) -> VideoMetadata:
+        path = self._workspace_path(relative_path, must_exist=True)
+        if path.suffix.lower() not in ALLOWED_SUFFIXES:
+            raise VideoIntakeError("Unsupported video file extension")
+        size = path.stat().st_size
+        if size <= 0 or size > MAX_VIDEO_BYTES:
+            raise VideoIntakeError("Video must be between 1 byte and 500 MiB")
+        try:
+            completed = subprocess.run(
+                [self.ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                check=False, timeout=self.timeout_seconds, shell=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise VideoIntakeError("ffprobe could not inspect this video") from exc
+        if completed.returncode != 0 or len(completed.stdout) > 1_000_000:
+            raise VideoIntakeError("Video metadata could not be read")
+        try:
+            payload = json.loads(completed.stdout.decode("utf-8"))
+            streams = payload["streams"]
+            video_stream = next(s for s in streams if s.get("codec_type") == "video")
+            audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
+            duration = float(payload["format"]["duration"])
+            width = int(video_stream["width"])
+            height = int(video_stream["height"])
+        except (ValueError, TypeError, KeyError, StopIteration, UnicodeDecodeError) as exc:
+            raise VideoIntakeError("Video metadata is incomplete or invalid") from exc
+        if not (0 < duration <= MAX_DURATION_SECONDS):
+            raise VideoIntakeError("Video duration exceeds the 30-minute intake limit")
+        if not (0 < width <= MAX_DIMENSION and 0 < height <= MAX_DIMENSION):
+            raise VideoIntakeError("Video dimensions exceed the supported limit")
+        return VideoMetadata(
+            path=relative_path, size_bytes=size, duration_seconds=duration,
+            width=width, height=height, has_audio=audio_stream is not None,
+            video_codec=video_stream.get("codec_name"),
+            audio_codec=audio_stream.get("codec_name") if audio_stream else None,
+        )
+
+    def extract_frames(
+        self, relative_path: str, output_directory: str, *,
+        interval_seconds: int = 2, max_frames: int = 60,
+    ) -> dict[str, Any]:
+        metadata = self.probe(relative_path)
+        if type(interval_seconds) is not int or not 1 <= interval_seconds <= 30:
+            raise VideoIntakeError("interval_seconds must be between 1 and 30")
+        if type(max_frames) is not int or not 1 <= max_frames <= MAX_FRAMES:
+            raise VideoIntakeError("max_frames must be between 1 and 120")
+        source = self._workspace_path(relative_path, must_exist=True)
+        output = self._workspace_path(output_directory, must_exist=False)
+        if output == self.root or output.exists():
+            raise VideoIntakeError("Output directory must be a new workspace directory")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.mkdir(mode=0o700)
+        pattern = output / "frame-%04d.jpg"
+        fps_filter = f"fps=1/{interval_seconds},scale='min(1280,iw)':-2"
+        try:
+            completed = subprocess.run(
+                [self.ffmpeg, "-nostdin", "-v", "error", "-i", str(source),
+                 "-vf", fps_filter, "-frames:v", str(max_frames), "-q:v", "4", "-y", str(pattern)],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                check=False,
+                timeout=max(self.timeout_seconds, min(300, int(metadata.duration_seconds) + 30)),
+                shell=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            shutil.rmtree(output, ignore_errors=True)
+            raise VideoIntakeError("Frame extraction could not be completed") from exc
+        frames = sorted(output.glob("frame-*.jpg"))
+        if completed.returncode != 0 or not frames or len(frames) > max_frames:
+            shutil.rmtree(output, ignore_errors=True)
+            raise VideoIntakeError("Frame extraction failed or returned an invalid frame set")
+        return {
+            "source": relative_path,
+            "output_directory": output.relative_to(self.root).as_posix(),
+            "frame_count": len(frames),
+            "interval_seconds": interval_seconds,
+            "timestamps_seconds": [
+                min(index * interval_seconds, metadata.duration_seconds)
+                for index in range(len(frames))
+            ],
+            "semantic_analysis": "not_performed",
+        }
+
+    def register(self, registry: ToolRegistry) -> None:
+        registry.register(ToolSpec(
+            "video.probe", lambda args: self._metadata_dict(self.probe(args["path"])),
+            PermissionTier.WORKSPACE, "Inspect a local video's bounded technical metadata.",
+            argument_types={"path": str}, required_arguments=("path",),
+        ))
+        registry.register(ToolSpec(
+            "video.extract_frames", self.extract_frames, PermissionTier.WORKSPACE,
+            "Extract bounded timestamped frames from a local video.",
+            argument_types={
+                "relative_path": str, "output_directory": str,
+                "interval_seconds": int, "max_frames": int,
+            },
+            required_arguments=("relative_path", "output_directory"),
+        ))
+
+    @staticmethod
+    def _metadata_dict(metadata: VideoMetadata) -> dict[str, Any]:
+        return {
+            "path": metadata.path, "size_bytes": metadata.size_bytes,
+            "duration_seconds": metadata.duration_seconds, "width": metadata.width,
+            "height": metadata.height, "has_audio": metadata.has_audio,
+            "video_codec": metadata.video_codec, "audio_codec": metadata.audio_codec,
+            "semantic_analysis": "not_performed",
+        }

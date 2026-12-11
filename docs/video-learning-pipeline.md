@@ -1,62 +1,49 @@
-# ARIA video-learning pipeline: first implementation milestone
+# ARIA video-learning pipeline: implementation milestones
 
-## Preserved programming sources
+## Existing transcript intake
 
-The 15 unique user-provided YouTube references cover 15 programming languages.
-Swift was repeated in the user's message and is stored once. They are stored in `data/programming_video_sources.json`. The catalogue
-preserves the exact submitted URLs. It is a reference list, not evidence that
-videos have been watched, reviewed, or learned.
+The repository has a timestamp-preserving SRT/WebVTT caption parser at
+`training/video_transcript_ingest.py`. JSONL output retains source ID, source
+URL, caption language, cue timestamps, and text. Records are marked
+`review_status=pending` and `approved_for_training=false`.
 
-## What exists now
+## Added local video preprocessing
 
-- A timestamp-preserving SRT/WebVTT caption parser:
-  `training/video_transcript_ingest.py`.
-- JSONL output retains source ID, source URL, caption language, cue timestamps,
-  and text.
-- Every generated record is explicitly marked `review_status=pending` and
-  `approved_for_training=false`.
-- Unit tests cover parsing, timestamps, malformed time order, and the review
-  gate.
+`aria/agent_video.py` adds a bounded local-media intake adapter:
 
-Run it only with a caption file you are permitted to use:
+- accepts supported local video files from a configured workspace;
+- checks file size, duration, dimensions, and stream metadata using ffprobe;
+- extracts a bounded number of timestamped JPEG frames using ffmpeg;
+- exposes `video.probe` and `video.extract_frames` as workspace-tier tools;
+- runs subprocesses with fixed argument arrays, no shell, and time limits.
 
-```bash
-python -m training.video_transcript_ingest --input captions.vtt --output data/review/video.jsonl --source-id python-intro --source-url "https://youtu.be/VIDEO_ID" --language en
-```
+This is media preprocessing, **not semantic video understanding**. The adapter
+does not fetch remote URLs, interpret frames, transcribe audio, or train ARIA.
+FFmpeg and ffprobe must be installed by the user and explicitly configured by
+the trusted application.
 
-## What does not exist yet
+## What remains
 
-This first milestone does not fetch YouTube videos or subtitles, decode video
-frames, transcribe audio, call a capable ARIA reasoning model, generate
-independent lessons, execute generated code, or train model weights. The
-current ARIA Transformer is randomly initialized and cannot autonomously
-understand these lessons.
+1. Add an audio extraction/transcription adapter with timestamp alignment.
+2. Connect extracted frames and audio segments to a capable trained vision/audio
+   model through a pluggable analyzer interface.
+3. Produce timestamp-grounded summaries, event descriptions, and answers with
+   uncertainty.
+4. Evaluate against a small rights-cleared benchmark and independent human
+   review.
+5. Integrate into the Agent client only after privacy, resource, and quality gates.
 
-## Next engineering milestones
+## Rights and privacy
 
-1. Add a permission-aware media intake contract and local video metadata checks.
-2. Add optional frame extraction with timestamps using a locally installed,
-   supported media decoder; test it on short user-owned clips.
-3. Add an audio/transcription adapter that emits timestamped text and records
-   model/version provenance.
-4. Implement a pluggable lesson-analyzer interface. It must return concepts,
-   explanations, examples, exercises, and uncertainty, all linked to source
-   timestamps. Do not label output as learned knowledge.
-5. Add isolated, resource-limited code execution for generated examples.
-6. Add held-out tests per language and require human review before any dataset
-   approval or model training.
-
-## Rights, privacy, and safety gates
-
-- A public YouTube URL is not permission to download, copy captions, or train.
-- Do not bypass access controls, paywalls, or platform restrictions.
-- Only process user-owned, licensed, or otherwise authorized media/captions.
-- Keep source provenance and timestamps attached to every derived record.
-- Never execute generated code on the host with unrestricted permissions.
-- Never silently change model weights from unreviewed uploads.
+A public video URL is not permission to download, copy captions, or train.
+Process only user-owned, licensed, or otherwise authorized media. Do not bypass
+access controls or platform restrictions. Keep provenance and timestamps with
+derived material. Do not silently upload user media to third parties or change
+model weights from unreviewed uploads.
 
 ## Completion criteria
 
 ARIA may be described as analyzing a video only after a supported end-to-end
-pipeline actually runs. It may be described as learning a programming concept
-only after its generated explanation and code pass independent held-out tests.
+pipeline actually runs and produces timestamp-grounded answers that pass
+independent evaluation. Until then, this is a local preprocessing capability,
+not a working video-understanding model.
