@@ -9,12 +9,12 @@ DIGEST = "a" * 64
 
 def issue(policy, *args, **kwargs):
     kwargs.setdefault("authenticated_user_id", "user-123")
-    return issue(policy, *args, **kwargs)
+    return policy.issue_approval(*args, **kwargs)
 
 
 def consume(policy, *args, **kwargs):
     kwargs.setdefault("authenticated_user_id", "user-123")
-    return consume(policy, *args, **kwargs)
+    return policy.consume_approval(*args, **kwargs)
 
 
 @pytest.fixture
