@@ -21,6 +21,7 @@ class Reversibility(str, Enum):
 class ActionState(str, Enum):
     APPLIED = "applied"
     UNDONE = "undone"
+    REDO_INVALIDATED = "redo_invalidated"
 
 
 class UndoUnavailable(RuntimeError):
@@ -75,6 +76,11 @@ class ActionJournal:
         with self._lock:
             if self._busy:
                 raise RuntimeError("Cannot record an action while undo/redo is running")
+            # A new successful action creates a new history branch. Preserve the
+            # old entries for audit, but never replay stale undone work over it.
+            for previous in self._records:
+                if previous.task_id == task_id and previous.state is ActionState.UNDONE:
+                    previous.state = ActionState.REDO_INVALIDATED
             record = ActionRecord(
                 action_id=str(uuid4()), task_id=task_id, description=description,
                 reversibility=reversibility, undo=undo, redo=redo,
