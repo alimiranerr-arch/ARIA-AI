@@ -1,0 +1,109 @@
+import pytest
+
+from aria.agent_action_journal import (
+    ActionJournal,
+    ActionState,
+    RedoUnavailable,
+    Reversibility,
+    UndoUnavailable,
+)
+
+
+def test_reversible_action_can_be_undone_and_redone():
+    state = {"value": "after"}
+    journal = ActionJournal()
+    action_id = journal.record_success(
+        "task-1", "Rename draft", Reversibility.REVERSIBLE,
+        undo=lambda: state.update(value="before"),
+        redo=lambda: state.update(value="after"),
+    )
+
+    assert journal.undo(task_id="task-1") == action_id
+    assert state["value"] == "before"
+    assert journal.history[0][3] == ActionState.UNDONE.value
+
+    assert journal.redo(task_id="task-1") == action_id
+    assert state["value"] == "after"
+    assert journal.history[0][3] == ActionState.APPLIED.value
+
+
+def test_irreversible_latest_action_blocks_undo_of_earlier_action():
+    journal = ActionJournal()
+    journal.record_success(
+        "task-1", "Create local draft", Reversibility.REVERSIBLE,
+        undo=lambda: None, redo=lambda: None,
+    )
+    journal.record_success("task-1", "Send external message", Reversibility.IRREVERSIBLE)
+
+    with pytest.raises(UndoUnavailable, match="latest action"):
+        journal.undo(task_id="task-1")
+
+
+def test_conditional_action_is_not_automatically_undoable():
+    journal = ActionJournal()
+    journal.record_success("task-1", "Update remote page", Reversibility.CONDITIONAL)
+    with pytest.raises(UndoUnavailable):
+        journal.undo(task_id="task-1")
+
+
+def test_failed_compensation_keeps_action_applied():
+    journal = ActionJournal()
+
+    def fail():
+        raise OSError("resource changed")
+
+    journal.record_success(
+        "task-1", "Edit file", Reversibility.REVERSIBLE,
+        undo=fail, redo=lambda: None,
+    )
+    with pytest.raises(OSError):
+        journal.undo(task_id="task-1")
+    assert journal.history[0][3] == ActionState.APPLIED.value
+
+
+def test_journal_is_scoped_to_task():
+    journal = ActionJournal()
+    journal.record_success(
+        "task-1", "Task one edit", Reversibility.REVERSIBLE,
+        undo=lambda: None, redo=lambda: None,
+    )
+    with pytest.raises(UndoUnavailable):
+        journal.undo(task_id="task-2")
+
+
+def test_redo_requires_previously_undone_action():
+    journal = ActionJournal()
+    journal.record_success(
+        "task-1", "Edit", Reversibility.REVERSIBLE,
+        undo=lambda: None, redo=lambda: None,
+    )
+    with pytest.raises(RedoUnavailable):
+        journal.redo(task_id="task-1")
+
+
+def test_callbacks_required_only_for_fully_reversible_actions():
+    journal = ActionJournal()
+    with pytest.raises(ValueError, match="callbacks"):
+        journal.record_success("task-1", "Edit", Reversibility.REVERSIBLE)
+    with pytest.raises(ValueError, match="only"):
+        journal.record_success(
+            "task-1", "Irreversible", Reversibility.IRREVERSIBLE,
+            undo=lambda: None,
+        )
+
+
+def test_history_is_bounded():
+    journal = ActionJournal(max_actions=2)
+    for number in range(3):
+        journal.record_success(
+            "task-1", f"Edit {number}", Reversibility.REVERSIBLE,
+            undo=lambda: None, redo=lambda: None,
+        )
+    assert len(journal.history) == 2
+
+
+def test_invalid_configuration_and_task_ids_rejected():
+    with pytest.raises(ValueError):
+        ActionJournal(max_actions=0)
+    with pytest.raises(ValueError):
+        ActionJournal().record_success("", "Edit", Reversibility.IRREVERSIBLE)
