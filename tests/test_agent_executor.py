@@ -36,6 +36,10 @@ def test_executor_runs_steps_in_dependency_order():
     assert report.succeeded
     assert report.status == TaskStatus.SUCCEEDED.value
     assert len(report.steps) == 3
+    event_kinds = [event.kind for event in context.events]
+    assert event_kinds.count("step_started") == 3
+    assert event_kinds.count("step_succeeded") == 3
+    assert event_kinds[-1] == "plan_finished"
 
 
 def test_executor_stops_after_first_failed_step():
@@ -54,6 +58,12 @@ def test_executor_stops_after_first_failed_step():
     assert report.status == TaskStatus.FAILED.value
     assert len(report.steps) == 1
     assert report.steps[0].error_type == "RuntimeError"
+    failed_event = next(event for event in context.events if event.kind == "step_failed")
+    assert failed_event.detail == {
+        "step_id": "one",
+        "tool": "run",
+        "error_type": "RuntimeError",
+    }
 
 
 def test_external_step_waits_for_explicit_step_approval():
