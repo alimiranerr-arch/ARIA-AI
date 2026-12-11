@@ -115,7 +115,7 @@ def inspect_steps(path: Path) -> dict:
             pieces = sentence.split("=")
             for left, right in zip(pieces, pieces[1:]):
                 # A colon between digits is a clock separator, not a label.
-                left = re.split(r"(?<!\\d):(?!\\d)", left)[-1]
+                left = re.split(r"(?<!\d):(?!\d)", left)[-1]
                 lhs = _expression_tokens(left, from_end=True)
                 rhs = _expression_tokens(right, from_end=False)
                 if lhs is None or rhs is None:
