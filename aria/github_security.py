@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import re
 import secrets
 import time
+from threading import Lock
 from typing import Callable, Iterable, Mapping
 
 
@@ -67,6 +68,7 @@ class GitHubAccessPolicy:
         if not set(self._defaults).issubset(self._allowed):
             raise ValueError("Default branches may only be configured for allowed repositories.")
         self._approvals: dict[str, tuple[_Approval, float]] = {}
+        self._approval_lock = Lock()
 
     @staticmethod
     def _normalize_repository(repository: str) -> str:
@@ -187,14 +189,15 @@ class GitHubAccessPolicy:
         authenticated_user_id: str,
     ) -> str:
         """Issue after trusted UI confirmation; user ID must come from authenticated server context."""
-        now = self._clock()
-        self._prune_expired_approvals(now)
-        if len(self._approvals) >= self._max_pending_approvals:
-            raise RuntimeError("The pending approval capacity has been reached.")
-        approval = self._validate_action(repository, operation, branch, paths, patch_digest, authenticated_user_id)
-        token = secrets.token_urlsafe(32)
-        self._approvals[token] = (approval, now + self._approval_ttl)
-        return token
+        with self._approval_lock:
+            now = self._clock()
+            self._prune_expired_approvals(now)
+            if len(self._approvals) >= self._max_pending_approvals:
+                raise RuntimeError("The pending approval capacity has been reached.")
+            approval = self._validate_action(repository, operation, branch, paths, patch_digest, authenticated_user_id)
+            token = secrets.token_urlsafe(32)
+            self._approvals[token] = (approval, now + self._approval_ttl)
+            return token
 
     def consume_approval(
         self,
@@ -208,7 +211,8 @@ class GitHubAccessPolicy:
         authenticated_user_id: str,
     ) -> None:
         """Consume once; caller must supply the same server-authenticated user identity."""
-        pending = self._approvals.pop(token, None)
+        with self._approval_lock:
+            pending = self._approvals.pop(token, None)
         if pending is None:
             raise PermissionError("A fresh, operation-specific approval is required.")
         approval, expires_at = pending
