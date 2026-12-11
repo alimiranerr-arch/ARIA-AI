@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from aria.agent_approval import AgentApprovalManager
 from aria.agent_executor import AgentExecutor, PlanExecutionReport
 from aria.agent_kernel import AgentKernel, TaskContext
 from aria.agent_planner import TaskPlan
@@ -39,7 +40,9 @@ class AgentRunner:
         *,
         constraints: tuple[str, ...] = (),
         max_steps: int = 20,
-        approved_external_steps: frozenset[str] = frozenset(),
+        approval_manager: AgentApprovalManager | None = None,
+        approval_tokens: dict[str, str] | None = None,
+        authenticated_user_id: str | None = None,
     ) -> AgentRunResult:
         if not isinstance(context, TaskContext):
             raise TypeError("context must be a TaskContext")
@@ -55,6 +58,8 @@ class AgentRunner:
         report = self.executor.execute(
             plan,
             context,
-            approved_external_steps=approved_external_steps,
+            approval_manager=approval_manager,
+            approval_tokens=approval_tokens,
+            authenticated_user_id=authenticated_user_id,
         )
         return AgentRunResult(plan=plan, report=report)
