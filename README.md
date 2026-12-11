@@ -115,3 +115,14 @@ sequence length only; they do not measure tokenization quality or model ability.
 For a fair future comparison—including language-separated reporting,
 held-out evaluation rules, and quality checks—see
 [`docs/tokenizer-evaluation.md`](docs/tokenizer-evaluation.md).
+
+
+## Agent Mode foundations
+
+The initial Agent Mode foundations are implemented as small, testable components:
+- [Agent kernel](aria/agent_kernel.py): task context, bounded event log, cancellation, tool registry, and permission-tier checks.
+- [Plan validator](aria/agent_planner.py): validates task steps and dependency graphs, then returns a stable execution order.
+- [Plan executor](aria/agent_executor.py): executes validated steps sequentially, stops on failure, and requires trusted caller approval for external side effects.
+- [Kernel tests](tests/test_agent_kernel.py), [planner tests](tests/test_agent_planner.py), and [executor tests](tests/test_agent_executor.py).
+
+These are orchestration primitives, not a complete autonomous agent. Natural-language planning, sandbox isolation, production tool adapters, trusted UI approval integration, and end-to-end evaluation remain future work.
