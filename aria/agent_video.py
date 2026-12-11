@@ -160,6 +160,46 @@ class VideoIntake:
             "semantic_analysis": "not_performed",
         }
 
+
+    def extract_audio(
+        self, relative_path: str, output_file: str, *, sample_rate: int = 16000,
+    ) -> dict[str, Any]:
+        """Extract a bounded mono PCM audio track for a later ASR adapter."""
+        metadata = self.probe(relative_path)
+        if not metadata.has_audio:
+            raise VideoIntakeError("The selected video has no audio stream")
+        if type(sample_rate) is not int or sample_rate not in {16000, 24000, 48000}:
+            raise VideoIntakeError("sample_rate must be 16000, 24000, or 48000")
+        source = self._workspace_path(relative_path, must_exist=True)
+        target = self._workspace_path(output_file, must_exist=False)
+        if target.suffix.lower() != ".wav" or target.exists():
+            raise VideoIntakeError("Audio output must be a new .wav file")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            completed = subprocess.run(
+                [self.ffmpeg, "-nostdin", "-v", "error", "-i", str(source),
+                 "-map", "0:a:0", "-vn", "-ac", "1", "-ar", str(sample_rate),
+                 "-c:a", "pcm_s16le", "-y", str(target)],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                check=False,
+                timeout=max(self.timeout_seconds, min(300, int(metadata.duration_seconds) + 30)),
+                shell=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            target.unlink(missing_ok=True)
+            raise VideoIntakeError("Audio extraction could not be completed") from exc
+        if completed.returncode != 0 or not target.is_file() or target.stat().st_size > 128 * 1024 * 1024:
+            target.unlink(missing_ok=True)
+            raise VideoIntakeError("Audio extraction failed or exceeded the output limit")
+        return {
+            "source": relative_path,
+            "audio_file": target.relative_to(self.root).as_posix(),
+            "sample_rate": sample_rate,
+            "channels": 1,
+            "format": "pcm_s16le",
+            "transcription": "not_performed",
+        }
+
     def register(self, registry: ToolRegistry) -> None:
         registry.register(ToolSpec(
             "video.probe", lambda args: self._metadata_dict(self.probe(args["path"])),
@@ -174,6 +214,12 @@ class VideoIntake:
                 "interval_seconds": int, "max_frames": int,
             },
             required_arguments=("relative_path", "output_directory"),
+        ))
+        registry.register(ToolSpec(
+            "video.extract_audio", self.extract_audio, PermissionTier.WORKSPACE,
+            "Extract a bounded mono WAV audio track for a later transcription adapter.",
+            argument_types={"relative_path": str, "output_file": str, "sample_rate": int},
+            required_arguments=("relative_path", "output_file"),
         ))
 
     @staticmethod
