@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 from aria.agent_approval import AgentApprovalManager
+from aria.agent_control import AgentControl, ControlState, ControlOwner
 from aria.agent_kernel import AgentKernel, TaskContext, TaskStatus
 from aria.agent_planner import TaskPlan, validate_plan
 
@@ -35,10 +36,13 @@ class PlanExecutionReport:
 class AgentExecutor:
     """Run a validated plan in dependency order, stopping on first failure."""
 
-    def __init__(self, kernel: AgentKernel) -> None:
+    def __init__(self, kernel: AgentKernel, control: AgentControl | None = None) -> None:
         if not isinstance(kernel, AgentKernel):
             raise TypeError("kernel must be an AgentKernel")
+        if control is not None and not isinstance(control, AgentControl):
+            raise TypeError("control must be an AgentControl")
         self.kernel = kernel
+        self.control = control
 
     def execute(
         self,
@@ -63,8 +67,32 @@ class AgentExecutor:
             raise TypeError("Tokens require an approval manager and authenticated user ID")
 
         results: list[StepResult] = []
+        control_blocked_status: TaskStatus | None = None
         for step in ordered_steps:
             if context.status is TaskStatus.CANCELLED:
+                break
+            if self.control is not None and not self.control.may_start_aria_action():
+                snapshot = self.control.snapshot
+                if snapshot.state is ControlState.CANCELLED:
+                    control_blocked_status = TaskStatus.CANCELLED
+                elif snapshot.state is ControlState.EMERGENCY_STOPPED:
+                    control_blocked_status = TaskStatus.EMERGENCY_STOPPED
+                elif snapshot.state is ControlState.PAUSED:
+                    control_blocked_status = TaskStatus.PAUSED
+                elif snapshot.owner is ControlOwner.USER:
+                    control_blocked_status = TaskStatus.WAITING_USER
+                else:
+                    control_blocked_status = TaskStatus.PAUSED
+                results.append(StepResult(
+                    step_id=step.step_id,
+                    status="blocked",
+                    error_type="AgentControlBlocked",
+                ))
+                context.record("step_blocked_by_control", {
+                    "step_id": step.step_id,
+                    "control_owner": snapshot.owner.value,
+                    "control_state": snapshot.state.value,
+                })
                 break
             try:
                 external_approval = False
@@ -98,6 +126,8 @@ class AgentExecutor:
 
         if context.status is TaskStatus.CANCELLED:
             final_status = TaskStatus.CANCELLED
+        elif control_blocked_status is not None:
+            final_status = control_blocked_status
         elif results and results[-1].status == "failed":
             final_status = TaskStatus.WAITING_APPROVAL if (
                 results[-1].error_type == "ApprovalRequired"
