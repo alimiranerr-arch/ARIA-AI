@@ -158,7 +158,7 @@ class BrowserTools:
             "transaction-amount", "transaction-currency", "street-address",
             "address-line1", "address-line2", "address-level1",
             "address-level2", "postal-code", "tel", "email",
-            "one-time-code", "bday-day", "bday-month", "bday-year",
+            "one-time-code",
         }
         if kind in {"password", "hidden", "file"} or autocomplete_tokens.intersection(
             sensitive_autocomplete
@@ -167,7 +167,8 @@ class BrowserTools:
 
         basic_identity = (
             kind == "date"
-            or autocomplete in {"bday", "given-name", "family-name", "name"}
+            or "bday" in autocomplete_tokens
+            or autocomplete_tokens.intersection({"given-name", "family-name", "name"})
             or any(term in text for term in (
                 "birth date", "date of birth", "birthday", "doğum tarihi",
                 "dogum tarihi", "first name", "given-name", "last name",
