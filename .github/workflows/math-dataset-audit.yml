@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "training/inspect_math_dataset.py"
+      - "training/verify_math_answers.py"
+      - "tests/test_math_answer_verifier.py"
       - ".github/workflows/math-dataset-audit.yml"
   workflow_dispatch:
 
@@ -34,8 +36,8 @@ jobs:
             --report data/candidate/math-audit-report.json
       - name: Compare final numeric mentions with provided answers (heuristic only)
         run: |
-          python training/verify_math_answers.py \\
-            --input data/candidate/bilge-tiny-mathqs.jsonl \\
+          python training/verify_math_answers.py \
+            --input data/candidate/bilge-tiny-mathqs.jsonl \
             --report data/candidate/math-answer-check.json
       - name: Upload candidate and audit report
         uses: actions/upload-artifact@v4
