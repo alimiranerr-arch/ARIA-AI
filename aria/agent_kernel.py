@@ -6,6 +6,8 @@ application code may register handlers; model output is never executed as code.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import json
+import math
 from enum import Enum
 from threading import Event, RLock
 from time import time
@@ -40,6 +42,8 @@ class ToolSpec:
     description: str = ""
     argument_types: Mapping[str, type] = field(default_factory=dict)
     required_arguments: tuple[str, ...] = ()
+    max_argument_bytes: int = 16_384
+    max_result_bytes: int = 65_536
 
 
 @dataclass(frozen=True)
@@ -93,6 +97,56 @@ class TaskContext:
             raise RuntimeError("Task was cancelled")
 
 
+def _bounded_json_value(
+    value: Any,
+    *,
+    max_bytes: int,
+    max_depth: int = 8,
+    max_items: int = 256,
+    max_string_chars: int = 8192,
+) -> Any:
+    """Copy JSON data into bounded built-ins; reject opaque or oversized values."""
+    nodes = 0
+
+    def visit(item: Any, depth: int) -> Any:
+        nonlocal nodes
+        nodes += 1
+        if nodes > max_items * 4:
+            raise ValueError("Tool payload contains too many values")
+        if depth > max_depth:
+            raise ValueError("Tool payload is nested too deeply")
+        if item is None or type(item) in (bool, int):
+            return item
+        if type(item) is float:
+            if not math.isfinite(item):
+                raise ValueError("Tool payload contains a non-finite number")
+            return item
+        if isinstance(item, str):
+            if len(item) > max_string_chars:
+                raise ValueError("Tool payload contains an oversized string")
+            return item
+        if isinstance(item, Mapping):
+            if len(item) > max_items:
+                raise ValueError("Tool payload object has too many fields")
+            copied = {}
+            for key, child in item.items():
+                if not isinstance(key, str) or len(key) > 256:
+                    raise TypeError("Tool payload object keys must be short strings")
+                copied[key] = visit(child, depth + 1)
+            return copied
+        if isinstance(item, (list, tuple)):
+            if len(item) > max_items:
+                raise ValueError("Tool payload array has too many items")
+            return [visit(child, depth + 1) for child in item]
+        raise TypeError("Tool payload must contain only JSON-compatible values")
+
+    copied = visit(value, 0)
+    encoded = json.dumps(copied, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+    if len(encoded) > max_bytes:
+        raise ValueError("Tool payload exceeds its byte limit")
+    return copied
+
+
 class ToolRegistry:
     """Explicit allowlist of trusted handlers with permission-tier enforcement."""
 
@@ -114,6 +168,10 @@ class ToolRegistry:
             raise ValueError("required_arguments must be a tuple of non-empty names")
         if len(set(spec.required_arguments)) != len(spec.required_arguments):
             raise ValueError("required_arguments cannot contain duplicates")
+        for limit_name in ("max_argument_bytes", "max_result_bytes"):
+            limit = getattr(spec, limit_name)
+            if type(limit) is not int or not 1 <= limit <= 1_048_576:
+                raise ValueError(f"{limit_name} must be between 1 and 1048576")
         if not set(spec.required_arguments).issubset(spec.argument_types):
             raise ValueError("Every required argument must have a declared type")
         with self._lock:
@@ -143,6 +201,9 @@ class ToolRegistry:
         if spec is None:
             raise PermissionError("Tool is not registered")
         context.raise_if_cancelled()
+        arguments = _bounded_json_value(arguments, max_bytes=spec.max_argument_bytes)
+        if not isinstance(arguments, dict):
+            raise TypeError("Tool arguments must be a JSON object")
         if spec.argument_types:
             unknown = set(arguments) - set(spec.argument_types)
             missing = set(spec.required_arguments) - set(arguments)
@@ -158,7 +219,9 @@ class ToolRegistry:
             raise ApprovalRequired("This action requires explicit, action-specific user approval.")
         context.record("tool_started", {"tool": name, "permission": spec.permission.value})
         try:
-            result = spec.handler(dict(arguments))
+            result = _bounded_json_value(
+                spec.handler(dict(arguments)), max_bytes=spec.max_result_bytes
+            )
         except Exception as exc:
             context.record("tool_failed", {"tool": name, "error_type": type(exc).__name__})
             raise
