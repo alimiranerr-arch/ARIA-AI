@@ -103,3 +103,63 @@ def test_invalid_tool_argument_contract_is_rejected_at_registration():
             argument_types={"query": str},
             required_arguments=("missing",),
         ))
+
+
+
+def test_tool_payloads_are_bounded_and_json_only():
+    registry = ToolRegistry()
+    called = []
+    registry.register(ToolSpec(
+        "bounded",
+        lambda args: called.append(args) or {"ok": True},
+        PermissionTier.READ_ONLY,
+        max_argument_bytes=32,
+        max_result_bytes=32,
+    ))
+    kernel = AgentKernel(registry)
+    assert kernel.run_step(TaskContext(), "bounded", {"x": "small"}) == {"ok": True}
+    with pytest.raises(ValueError, match="byte limit|oversized"):
+        kernel.run_step(TaskContext(), "bounded", {"x": "x" * 100})
+    with pytest.raises(TypeError, match="JSON-compatible"):
+        kernel.run_step(TaskContext(), "bounded", {"x": object()})
+    assert len(called) == 1
+
+
+def test_oversized_tool_result_fails_closed_and_is_not_returned():
+    registry = ToolRegistry()
+    registry.register(ToolSpec(
+        "large_result",
+        lambda args: {"text": "x" * 100},
+        PermissionTier.READ_ONLY,
+        max_result_bytes=32,
+    ))
+    context = TaskContext()
+    with pytest.raises(ValueError, match="byte limit|oversized"):
+        AgentKernel(registry).run_step(context, "large_result", {})
+    assert context.status is TaskStatus.FAILED
+    assert context.events[-1].kind == "tool_failed"
+
+
+def test_tool_payload_rejects_non_finite_numbers_and_deep_nesting():
+    registry = ToolRegistry()
+    registry.register(ToolSpec("bounded", lambda args: args, PermissionTier.READ_ONLY))
+    kernel = AgentKernel(registry)
+    with pytest.raises(ValueError, match="non-finite"):
+        kernel.run_step(TaskContext(), "bounded", {"value": float("nan")})
+    nested = {"value": {"value": {"value": {"value": {"value": {"value": {"value": {"value": {"value": 1}}}}}}}}}
+    with pytest.raises(ValueError, match="nested too deeply"):
+        kernel.run_step(TaskContext(), "bounded", nested)
+
+
+def test_tool_payload_limits_must_be_positive_bounded_integers():
+    registry = ToolRegistry()
+    with pytest.raises(ValueError, match="max_argument_bytes"):
+        registry.register(ToolSpec(
+            "bad_limit", lambda args: None, PermissionTier.READ_ONLY,
+            max_argument_bytes=0,
+        ))
+    with pytest.raises(ValueError, match="max_result_bytes"):
+        registry.register(ToolSpec(
+            "bad_limit", lambda args: None, PermissionTier.READ_ONLY,
+            max_result_bytes=True,
+        ))
