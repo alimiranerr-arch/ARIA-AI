@@ -73,7 +73,7 @@ Report task success, correctness, source faithfulness, time, cost, safety violat
 The repository now has a bounded orchestration kernel, strict plan validation/JSON parsing, a local Ollama planner adapter, sequential execution, one-use external-action approvals, ownership/pause/emergency-stop integration, cooperative cancellation hooks, and per-step lifecycle events.
 
 Additional tool foundations now exist:
-- **Browser:** allowlisted HTTPS read-only navigation and page-text/link extraction through an injected Playwright page. It does not click controls, submit forms, or perform external mutations.
+- **Browser:** allowlisted HTTPS navigation and page-text/link extraction through an injected Playwright page. Exact-element click and non-secret text-field fill tools are EXTERNAL-tier and require fresh, action-specific approval through the executor; password fields are rejected.
 - **Workspace:** POSIX-only bounded file read/list/create and SHA-256-guarded replacement. The current implementation fails closed on Windows; a native Windows backend is still required.
 - **Video:** local ffprobe metadata checks, timestamped frame extraction, and mono WAV extraction through FFmpeg. Speech transcription and semantic video understanding are not implemented.
 - **Code inspection:** bounded Python AST parsing reports syntax, imports, definitions, and advisory risky-operation patterns. It never executes code and is not a sandbox.
