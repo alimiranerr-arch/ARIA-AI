@@ -125,6 +125,115 @@ class BrowserTools:
             "interaction": "read_only",
         }
 
+
+    @staticmethod
+    def _classify_field(metadata: Mapping[str, Any]) -> tuple[str, str]:
+        """Classify using field metadata only; never read or return entered values."""
+        kind = str(metadata.get("type", "text")).lower()
+        autocomplete = str(metadata.get("autocomplete", "")).lower()
+        text = " ".join(str(metadata.get(key, "")) for key in (
+            "name", "id", "placeholder", "aria_label", "label", "autocomplete"
+        )).casefold()
+
+        blocked_terms = (
+            "password", "passwd", "parola", "şifre", "sifre",
+            "credit card", "card number", "cc-number", "iban", "swift",
+            "bank", "banka", "kart numarası", "kart no", "cvv", "cvc",
+            "security code", "routing number", "account number",
+            "ssn", "national id", "identity", "identity number",
+            "tc kimlik", "kimlik no", "passport", "pasaport",
+            "address", "street", "postal", "zip code", "telefon", "phone",
+            "email", "e-mail", "eposta", "e-posta", "health", "medical",
+            "sağlık", "adres", "ev adresi",
+        )
+        if kind in {"password", "hidden", "file"} or autocomplete in {
+            "current-password", "new-password", "cc-number", "cc-exp",
+            "cc-exp-month", "cc-exp-year", "cc-csc", "transaction-amount",
+            "street-address", "address-line1", "address-line2",
+            "postal-code", "tel", "email", "one-time-code",
+        } or any(term in text for term in blocked_terms):
+            return "blocked_sensitive", "Bu özel bilgi alanına ARIA dokunmayacak."
+
+        basic_identity = (
+            kind == "date"
+            or autocomplete == "bday"
+            or any(term in text for term in (
+                "birth date", "date of birth", "birthday", "doğum tarihi",
+                "dogum tarihi", "first name", "given-name", "last name",
+                "family-name", "surname", "soyad", "ad soyad", "isim",
+            ))
+        )
+        if basic_identity:
+            return "basic_identity", "Bu alan yalnızca senin verdiğin bilgiyle ve açık onayınla doldurulabilir."
+
+        nickname = any(term in text for term in (
+            "nickname", "nick name", "display name", "username", "user name",
+            "gamer tag", "gamertag", "player name", "playername",
+            "oyuncu adı", "oyuncu adi", "lakap", "rumuz", "takma ad",
+        ))
+        if nickname:
+            return "nickname_choice", "Burayı sen mi yapacaksın, ben mi doldurayım?"
+
+        if kind in {"submit", "button", "image", "reset"}:
+            return "non_text_control", "Bu bir metin alanı değil."
+        return "ordinary_text", "Bu alan özel bilgi gibi görünmüyor; doldurmadan önce onay gerekir."
+
+    def inspect_fields(self, arguments: Mapping[str, Any] | None = None) -> dict[str, Any]:
+        """Inspect visible form-field metadata without reading typed values."""
+        if not self._allowed_url(self.page.url):
+            raise BrowserAccessError("Current page is outside the trusted host allowlist")
+        script = """(nodes) => nodes.slice(0, 150).map((el, index) => {
+          const labels = el.labels ? Array.from(el.labels).map(x => x.innerText || '').join(' ') : '';
+          const aria = el.getAttribute('aria-label') || '';
+          const placeholder = el.getAttribute('placeholder') || '';
+          return {
+            index,
+            tag: el.tagName.toLowerCase(),
+            type: el.getAttribute('type') || 'text',
+            name: el.getAttribute('name') || '',
+            id: el.id || '',
+            placeholder: placeholder.slice(0, 160),
+            aria_label: aria.slice(0, 160),
+            label: labels.slice(0, 240),
+            autocomplete: el.getAttribute('autocomplete') || '',
+            visible: !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length),
+            disabled: !!el.disabled,
+            readonly: !!el.readOnly
+          };
+        })"""
+        try:
+            fields = self.page.eval_on_selector_all(
+                "input, textarea, select, [contenteditable='true']", script
+            )
+        except Exception as exc:
+            raise BrowserAccessError("Form fields could not be inspected") from exc
+
+        inspected = []
+        for item in fields:
+            if not isinstance(item, dict) or not item.get("visible"):
+                continue
+            category, instruction = self._classify_field(item)
+            inspected.append({
+                "index": item.get("index"),
+                "tag": item.get("tag"),
+                "type": item.get("type"),
+                "label": str(item.get("label", ""))[:240],
+                "placeholder": str(item.get("placeholder", ""))[:160],
+                "category": category,
+                "instruction": instruction,
+                "disabled": bool(item.get("disabled")),
+                "readonly": bool(item.get("readonly")),
+                "value_read": False,
+            })
+        return {
+            "url": self.page.url,
+            "fields": inspected[:150],
+            "field_values_read": False,
+            "sensitive_fields_policy": "never_fill",
+            "nickname_prompt_policy": "ask_user_before_filling",
+            "content_trust": "untrusted_page_metadata",
+        }
+
     def click(self, arguments: Mapping[str, Any]) -> dict[str, Any]:
         """Click one uniquely matched element; executor must require exact approval."""
         selector = arguments["selector"]
@@ -161,13 +270,39 @@ class BrowserTools:
             locator = self.page.locator(selector)
             if locator.count() != 1:
                 raise BrowserAccessError("Selector must match exactly one element")
-            input_type = (locator.get_attribute("type") or "text").lower()
-            if input_type in {"password", "hidden", "file", "submit", "button", "image"}:
-                raise BrowserAccessError("This field type cannot be filled by Agent Mode")
+            metadata = {
+                "type": locator.get_attribute("type") or "text",
+                "name": locator.get_attribute("name") or "",
+                "id": locator.get_attribute("id") or "",
+                "placeholder": locator.get_attribute("placeholder") or "",
+                "aria_label": locator.get_attribute("aria-label") or "",
+                "autocomplete": locator.get_attribute("autocomplete") or "",
+                "label": locator.locator("xpath=..").inner_text(timeout=1000)[:240]
+                    if locator.get_attribute("id") is None else "",
+            }
+            category, instruction = self._classify_field(metadata)
+            if category == "blocked_sensitive":
+                raise BrowserAccessError("ARIA will not fill sensitive personal or financial fields")
+            if category == "nickname_choice" and arguments.get("user_choice") != "aria":
+                return {
+                    "status": "needs_user_choice",
+                    "question": instruction,
+                    "choices": ["user", "aria"],
+                    "field_filled": False,
+                }
+            if category == "basic_identity" and arguments.get("user_choice") != "aria":
+                return {
+                    "status": "needs_user_choice",
+                    "question": "Bu ad veya doğum tarihi alanını sen mi dolduracaksın, ben mi doldurayım?",
+                    "choices": ["user", "aria"],
+                    "field_filled": False,
+                }
             locator.fill(value, timeout=self.timeout_ms)
             return {
                 "action": "fill", "selector": selector,
                 "characters_written": len(value), "url": self.page.url,
+                "field_category": category,
+                "user_choice": arguments.get("user_choice"),
             }
         except BrowserAccessError:
             raise
@@ -186,6 +321,11 @@ class BrowserTools:
             argument_types={}, required_arguments=(),
         ))
         registry.register(ToolSpec(
+            "browser.inspect_fields", self.inspect_fields, PermissionTier.READ_ONLY,
+            "Inspect visible form-field labels and metadata without reading entered values.",
+            argument_types={}, required_arguments=(),
+        ))
+        registry.register(ToolSpec(
             "browser.click", self.click, PermissionTier.EXTERNAL,
             "Click exactly one selected element; requires a fresh action-specific user approval.",
             argument_types={"selector": str}, required_arguments=("selector",),
@@ -193,6 +333,6 @@ class BrowserTools:
         registry.register(ToolSpec(
             "browser.fill", self.fill, PermissionTier.EXTERNAL,
             "Fill one non-secret text field; requires a fresh action-specific user approval.",
-            argument_types={"selector": str, "value": str},
+            argument_types={"selector": str, "value": str, "user_choice": str},
             required_arguments=("selector", "value"),
         ))
