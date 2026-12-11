@@ -1,0 +1,80 @@
+"""Model-independent boundary for natural-language Agent Mode planners.
+
+This module defines an adapter contract only. It does not call an LLM or
+pretend that the current experimental ARIA model can produce reliable plans.
+Every proposed plan is structurally validated and restricted to tools supplied
+by trusted application code.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Protocol
+
+from aria.agent_planner import PlanValidationError, TaskPlan, validate_plan
+
+
+@dataclass(frozen=True)
+class PlannerRequest:
+    goal: str
+    available_tools: tuple[str, ...]
+    constraints: tuple[str, ...] = ()
+    max_steps: int = 20
+
+
+class PlannerProvider(Protocol):
+    """Adapter implemented by a future model or a deterministic test double."""
+
+    def create_plan(self, request: PlannerRequest) -> TaskPlan:
+        """Return a proposed plan; the caller must still validate and review it."""
+        ...
+
+
+class PlannerProviderError(RuntimeError):
+    """Raised when a planner provider returns an unusable proposal."""
+
+
+def request_plan(
+    provider: PlannerProvider,
+    goal: str,
+    available_tools: tuple[str, ...],
+    *,
+    constraints: tuple[str, ...] = (),
+    max_steps: int = 20,
+) -> TaskPlan:
+    """Ask an injected provider for a plan and enforce trusted tool allowlisting."""
+    if not isinstance(goal, str) or not goal.strip():
+        raise ValueError("goal must be a non-empty string")
+    if not isinstance(available_tools, tuple) or not available_tools or any(
+        not isinstance(name, str) or not name.strip() for name in available_tools
+    ):
+        raise ValueError("available_tools must be a non-empty tuple of tool names")
+    if len(set(available_tools)) != len(available_tools):
+        raise ValueError("available_tools cannot contain duplicates")
+    if not isinstance(constraints, tuple) or any(
+        not isinstance(item, str) or not item.strip() for item in constraints
+    ):
+        raise ValueError("constraints must be a tuple of non-empty strings")
+    if isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps < 1:
+        raise ValueError("max_steps must be a positive integer")
+    if not callable(getattr(provider, "create_plan", None)):
+        raise TypeError("provider must implement create_plan(request)")
+
+    request = PlannerRequest(
+        goal=goal.strip(),
+        available_tools=available_tools,
+        constraints=constraints,
+        max_steps=max_steps,
+    )
+    try:
+        plan = provider.create_plan(request)
+        ordered = validate_plan(plan, max_steps=max_steps)
+    except PlanValidationError as exc:
+        raise PlannerProviderError("Planner returned an invalid task plan") from exc
+    except Exception as exc:
+        raise PlannerProviderError("Planner provider failed to create a task plan") from exc
+
+    allowed = set(available_tools)
+    unknown = sorted({step.tool_name for step in ordered} - allowed)
+    if unknown:
+        raise PlannerProviderError("Planner proposed a tool outside the trusted allowlist")
+    return plan
