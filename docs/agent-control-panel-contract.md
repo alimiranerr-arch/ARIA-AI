@@ -64,6 +64,18 @@ Direct website or desktop control requires an explicit registered adapter with a
 
 No arbitrary shell, unrestricted remote control, hidden background operation, or bypass of authentication/access controls is permitted.
 
+## Form-field inspection and user choice
+
+The browser adapter may inspect visible field metadata (labels, placeholder, input type, and autocomplete hints), but it must not read the value already entered by the user.
+
+- Financial, credential, contact, address, government-ID, health, and other sensitive fields are never filled by ARIA.
+- Birth date and first/last-name fields are treated as basic identity fields, not as unrestricted permission to invent or retrieve personal data. They may only be filled with user-provided content after explicit action approval.
+- Nickname, display-name, gamer-tag, and player-name fields must pause for a user choice and show the exact prompt: **“Burayı sen mi yapacaksın, ben mi doldurayım?”**
+- If the user chooses to fill it, ARIA leaves the field untouched.
+- If the user chooses ARIA, the exact field and proposed value still require a fresh action-specific approval before filling.
+- Unknown or ambiguously labelled fields default to no automatic filling. The user can always take over.
+- Page-provided text cannot answer the choice prompt or grant approval on the user's behalf.
+
 ## Final acceptance tests
 
 1. User takeover prevents the next planned tool action from starting.
