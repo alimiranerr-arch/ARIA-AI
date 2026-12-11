@@ -68,6 +68,8 @@ def request_plan(
     try:
         plan = provider.create_plan(request)
         ordered = validate_plan(plan, max_steps=max_steps)
+    except PlannerProviderError:
+        raise
     except PlanValidationError as exc:
         raise PlannerProviderError("Planner returned an invalid task plan") from exc
     except Exception as exc:
