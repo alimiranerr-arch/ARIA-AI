@@ -1,0 +1,173 @@
+"""Small, fail-closed orchestration primitives for ARIA Agent Mode.
+
+This is a kernel foundation, not an autonomous agent or a sandbox. Only trusted
+application code may register handlers; model output is never executed as code.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum
+from threading import Event, RLock
+from time import time
+from typing import Any, Callable, Mapping
+from uuid import uuid4
+
+
+class PermissionTier(str, Enum):
+    READ_ONLY = "read_only"
+    WORKSPACE = "workspace"
+    EXTERNAL = "external"
+
+
+class TaskStatus(str, Enum):
+    CREATED = "created"
+    RUNNING = "running"
+    WAITING_APPROVAL = "waiting_approval"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class ApprovalRequired(PermissionError):
+    """Raised when a tool would cause an external side effect."""
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    name: str
+    handler: Callable[[Mapping[str, Any]], Any]
+    permission: PermissionTier
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class AgentEvent:
+    sequence: int
+    timestamp: float
+    kind: str
+    detail: Mapping[str, Any] = field(default_factory=dict)
+
+
+class TaskContext:
+    """Bounded, thread-safe event log and cooperative cancellation flag."""
+
+    def __init__(self, task_id: str | None = None, max_events: int = 2000) -> None:
+        if isinstance(max_events, bool) or not isinstance(max_events, int) or max_events < 1:
+            raise ValueError("max_events must be a positive integer")
+        self.task_id = task_id or str(uuid4())
+        self.status = TaskStatus.CREATED
+        self._cancel = Event()
+        self._lock = RLock()
+        self._events: list[AgentEvent] = []
+        self._max_events = max_events
+        self._sequence = 0
+        self.record("task_created", {"task_id": self.task_id})
+
+    def record(self, kind: str, detail: Mapping[str, Any] | None = None) -> AgentEvent:
+        if not isinstance(kind, str) or not kind.strip():
+            raise ValueError("Event kind must be a non-empty string")
+        with self._lock:
+            self._sequence += 1
+            event = AgentEvent(self._sequence, time(), kind, dict(detail or {}))
+            self._events.append(event)
+            if len(self._events) > self._max_events:
+                del self._events[: len(self._events) - self._max_events]
+            return event
+
+    @property
+    def events(self) -> tuple[AgentEvent, ...]:
+        with self._lock:
+            return tuple(self._events)
+
+    def cancel(self) -> None:
+        self._cancel.set()
+        with self._lock:
+            if self.status not in {TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED}:
+                self.status = TaskStatus.CANCELLED
+        self.record("task_cancelled")
+
+    def raise_if_cancelled(self) -> None:
+        if self._cancel.is_set():
+            raise RuntimeError("Task was cancelled")
+
+
+class ToolRegistry:
+    """Explicit allowlist of trusted handlers with permission-tier enforcement."""
+
+    def __init__(self) -> None:
+        self._tools: dict[str, ToolSpec] = {}
+        self._lock = RLock()
+
+    def register(self, spec: ToolSpec) -> None:
+        if not isinstance(spec, ToolSpec) or not spec.name or not callable(spec.handler):
+            raise ValueError("A named tool with a callable trusted handler is required")
+        with self._lock:
+            if spec.name in self._tools:
+                raise ValueError(f"Tool already registered: {spec.name}")
+            self._tools[spec.name] = spec
+
+    def describe(self) -> tuple[tuple[str, str, str], ...]:
+        with self._lock:
+            return tuple(
+                (item.name, item.permission.value, item.description)
+                for item in sorted(self._tools.values(), key=lambda tool: tool.name)
+            )
+
+    def invoke(
+        self,
+        name: str,
+        arguments: Mapping[str, Any],
+        context: TaskContext,
+        *,
+        external_approval: bool = False,
+    ) -> Any:
+        if not isinstance(arguments, Mapping):
+            raise TypeError("Tool arguments must be a mapping")
+        with self._lock:
+            spec = self._tools.get(name)
+        if spec is None:
+            raise PermissionError("Tool is not registered")
+        context.raise_if_cancelled()
+        if spec.permission is PermissionTier.EXTERNAL and not external_approval:
+            context.record("tool_blocked", {"tool": name, "reason": "approval_required"})
+            raise ApprovalRequired("This action requires explicit, action-specific user approval.")
+        context.record("tool_started", {"tool": name, "permission": spec.permission.value})
+        try:
+            result = spec.handler(dict(arguments))
+        except Exception as exc:
+            context.record("tool_failed", {"tool": name, "error_type": type(exc).__name__})
+            raise
+        context.record("tool_succeeded", {"tool": name})
+        return result
+
+
+class AgentKernel:
+    """Coordinates one bounded task; planning remains an injected component."""
+
+    def __init__(self, tools: ToolRegistry | None = None) -> None:
+        self.tools = tools or ToolRegistry()
+
+    def run_step(
+        self,
+        context: TaskContext,
+        tool_name: str,
+        arguments: Mapping[str, Any],
+        *,
+        external_approval: bool = False,
+    ) -> Any:
+        context.raise_if_cancelled()
+        if context.status in {TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED}:
+            raise RuntimeError("Cannot execute a step for a finished task")
+        context.status = TaskStatus.RUNNING
+        try:
+            result = self.tools.invoke(
+                tool_name, arguments, context, external_approval=external_approval
+            )
+        except ApprovalRequired:
+            context.status = TaskStatus.WAITING_APPROVAL
+            raise
+        except Exception:
+            if context.status is not TaskStatus.CANCELLED:
+                context.status = TaskStatus.FAILED
+            raise
+        return result
