@@ -16,9 +16,10 @@ def make_tools(tmp_path):
 
 def test_create_then_read_file_inside_workspace(tmp_path):
     root, kernel = make_tools(tmp_path)
+    (root / "notes").mkdir()
     created = kernel.run_step(TaskContext(), "workspace.create_file", {
         "path": "notes/hello.txt", "content": "hello ARIA"
-    }) if (root / "notes").mkdir() is None else None
+    })
     assert created == {"path": "notes/hello.txt", "bytes_written": 10}
     result = kernel.run_step(TaskContext(), "workspace.read_file", {"path": "notes/hello.txt"})
     assert result["content"] == "hello ARIA"
@@ -62,7 +63,7 @@ def test_listing_is_sorted_and_hides_blocked_entries(tmp_path):
 def test_file_size_limit_is_enforced(tmp_path):
     root, kernel = make_tools(tmp_path)
     large = "x" * 16_385
-    with pytest.raises(ValueError, match="write limit"):
+    with pytest.raises(ValueError, match="oversized string"):
         kernel.run_step(TaskContext(), "workspace.create_file", {
             "path": "large.txt", "content": large
         })
