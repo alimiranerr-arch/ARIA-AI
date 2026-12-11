@@ -1,5 +1,6 @@
 import pytest
 
+from aria.agent_approval import AgentApprovalManager
 from aria.agent_kernel import AgentKernel, PermissionTier, TaskContext, ToolRegistry, ToolSpec
 from aria.agent_planner import PlanStep, TaskPlan
 from aria.agent_planner_interface import PlannerRequest
@@ -83,9 +84,15 @@ def test_trusted_exact_step_approval_allows_external_action():
         PlanStep("publish_step", "Publish content", "publish",
                  success_criteria=("The publisher confirms completion",)),
     ))
+    context = TaskContext()
+    approvals = AgentApprovalManager()
+    token = approvals.issue_approval(
+        context, plan.steps[0], authenticated_user_id="user-1"
+    )
     report = AgentRunner(AgentKernel(registry), FixedPlanner(plan)).run(
-        "Publish this", TaskContext(),
-        approved_external_steps=frozenset({"publish_step"}),
+        "Publish this", context, approval_manager=approvals,
+        approval_tokens={"publish_step": token},
+        authenticated_user_id="user-1",
     ).report
     assert report.succeeded
     assert calls == ["published"]
