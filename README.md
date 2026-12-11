@@ -123,9 +123,10 @@ The initial Agent Mode foundations are implemented as small, testable components
 - [Agent kernel](aria/agent_kernel.py): task context, bounded event log, cancellation, tool registry, and permission-tier checks.
 - [Plan validator](aria/agent_planner.py): validates task steps and dependency graphs, then returns a stable execution order.
 - [Planner provider interface](aria/agent_planner_interface.py): model-independent adapter contract; validates proposed plans and restricts them to trusted available tools. No LLM provider is connected yet.
+- [Strict plan JSON parser](aria/agent_plan_json.py): converts untrusted model JSON into a validated `TaskPlan`, rejecting duplicate keys, unknown fields, malformed dependencies, invalid UTF-8, and oversized payloads. It does not execute tools.
 - [Plan executor](aria/agent_executor.py): executes validated steps sequentially, stops on failure, and requires trusted caller approval for external side effects.
 - [Agent approval manager](aria/agent_approval.py) and [atomic store backends](aria/agent_approval_store.py): issue short-lived, one-use tokens bound to the exact task, step, tool arguments, and authenticated user. SQLite provides durable single-host storage; in-memory storage remains available for tests. No authenticated app server or production consent UI exists. See [approval security requirements](docs/agent-approval-security.md), the [store contract](docs/agent-approval-store-contract.md), and the [future UI integration contract](docs/agent-approval-ui-contract.md).
-- [Kernel tests](tests/test_agent_kernel.py), [planner tests](tests/test_agent_planner.py), [planner interface tests](tests/test_agent_planner_interface.py), and [executor tests](tests/test_agent_executor.py).
+- [Kernel tests](tests/test_agent_kernel.py), [planner tests](tests/test_agent_planner.py), [planner interface tests](tests/test_agent_planner_interface.py), [plan JSON parser tests](tests/test_agent_plan_json.py), and [executor tests](tests/test_agent_executor.py).
 
 These are orchestration primitives, not a complete autonomous agent. Natural-language planning, sandbox isolation, production tool adapters, trusted UI approval integration, and end-to-end evaluation remain future work.
 
