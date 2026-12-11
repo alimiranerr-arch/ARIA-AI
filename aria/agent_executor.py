@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from aria.agent_approval import AgentApprovalManager
 from aria.agent_kernel import AgentKernel, TaskContext, TaskStatus
 from aria.agent_planner import TaskPlan, validate_plan
 
@@ -44,27 +45,43 @@ class AgentExecutor:
         plan: TaskPlan,
         context: TaskContext,
         *,
-        approved_external_steps: frozenset[str] = frozenset(),
+        approval_manager: AgentApprovalManager | None = None,
+        approval_tokens: Mapping[str, str] | None = None,
+        authenticated_user_id: str | None = None,
     ) -> PlanExecutionReport:
         ordered_steps = validate_plan(plan)
-        if not isinstance(approved_external_steps, frozenset) or any(
-            not isinstance(item, str) for item in approved_external_steps
-        ):
-            raise TypeError("approved_external_steps must be a frozenset of step IDs")
+        tokens = {} if approval_tokens is None else dict(approval_tokens)
+        if any(not isinstance(key, str) or not isinstance(value, str) or not value for key, value in tokens.items()):
+            raise TypeError("approval_tokens must map step IDs to non-empty tokens")
         known_ids = {step.step_id for step in ordered_steps}
-        if not approved_external_steps.issubset(known_ids):
+        if not set(tokens).issubset(known_ids):
             raise ValueError("Approval references a step outside this plan")
+        if tokens and (
+            not isinstance(approval_manager, AgentApprovalManager)
+            or not isinstance(authenticated_user_id, str)
+        ):
+            raise TypeError("Tokens require an approval manager and authenticated user ID")
 
         results: list[StepResult] = []
         for step in ordered_steps:
             if context.status is TaskStatus.CANCELLED:
                 break
             try:
+                external_approval = False
+                token = tokens.get(step.step_id)
+                if token is not None:
+                    assert approval_manager is not None
+                    assert authenticated_user_id is not None
+                    approval_manager.consume_approval(
+                        token, context, step,
+                        authenticated_user_id=authenticated_user_id,
+                    )
+                    external_approval = True
                 result = self.kernel.run_step(
                     context,
                     step.tool_name,
                     step.arguments,
-                    external_approval=step.step_id in approved_external_steps,
+                    external_approval=external_approval,
                 )
             except Exception as exc:
                 results.append(StepResult(
