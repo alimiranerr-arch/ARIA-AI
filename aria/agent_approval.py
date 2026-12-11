@@ -15,20 +15,11 @@ from aria.agent_approval_store import ApprovalRecord, ApprovalStore, InMemoryApp
 from aria.agent_kernel import TaskContext
 
 
-@dataclass(frozen=True)
-class _Approval:
-    task_id: str
-    step_id: str
-    tool_name: str
-    arguments_digest: str
-    authenticated_user_id: str
-
-
 class AgentApprovalManager:
     """Issue and consume exact approvals through an atomic server-side store.
 
-    The default store is process-local memory. Production deployments must
-    inject a shared store implementing the atomic ApprovalStore contract.
+    The default store is process-local memory. SQLite can persist approvals
+    across restarts on one host; multi-host deployments need a shared store.
     """
 
     def __init__(
