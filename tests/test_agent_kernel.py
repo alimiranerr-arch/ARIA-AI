@@ -68,3 +68,39 @@ def test_non_mapping_arguments_are_rejected():
     registry.register(ToolSpec("lookup", lambda args: None, PermissionTier.READ_ONLY))
     with pytest.raises(TypeError, match="mapping"):
         registry.invoke("lookup", [], TaskContext())
+
+
+
+def test_declared_tool_arguments_reject_unknown_missing_and_wrong_types():
+    registry = ToolRegistry()
+    called = []
+    registry.register(ToolSpec(
+        "typed_lookup",
+        lambda args: called.append(args) or args["query"],
+        PermissionTier.READ_ONLY,
+        argument_types={"query": str, "limit": int},
+        required_arguments=("query",),
+    ))
+    kernel = AgentKernel(registry)
+    context = TaskContext()
+
+    assert kernel.run_step(context, "typed_lookup", {"query": "ARIA", "limit": 3}) == "ARIA"
+    with pytest.raises(ValueError, match="undeclared"):
+        kernel.run_step(context, "typed_lookup", {"query": "ARIA", "shell": True})
+    with pytest.raises(ValueError, match="missing required"):
+        kernel.run_step(context, "typed_lookup", {"limit": 3})
+    with pytest.raises(TypeError, match="invalid type"):
+        kernel.run_step(context, "typed_lookup", {"query": "ARIA", "limit": True})
+    assert len(called) == 1
+
+
+def test_invalid_tool_argument_contract_is_rejected_at_registration():
+    registry = ToolRegistry()
+    with pytest.raises(ValueError, match="required argument"):
+        registry.register(ToolSpec(
+            "broken",
+            lambda args: None,
+            PermissionTier.READ_ONLY,
+            argument_types={"query": str},
+            required_arguments=("missing",),
+        ))
