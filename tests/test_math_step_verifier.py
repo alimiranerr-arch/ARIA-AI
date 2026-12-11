@@ -16,7 +16,7 @@ def test_detects_wrong_arithmetic_equality(tmp_path):
         {"problem": "2+2?", "solution": "2 + 2 = 4.", "answer": 4},
         {"problem": "3+3?", "solution": "3 + 3 = 7.", "answer": 7},
     ]
-    source.write_text("\\n".join(json.dumps(x) for x in rows) + "\\n", encoding="utf-8")
+    source.write_text("\n".join(json.dumps(x) for x in rows) + "\n", encoding="utf-8")
     report = inspect_steps(source)
     assert report["arithmetic_equalities_checked"] == 2
     assert report["arithmetic_equalities_matched"] == 1
@@ -27,7 +27,7 @@ def test_detects_wrong_arithmetic_equality(tmp_path):
 def test_does_not_claim_full_correctness(tmp_path):
     source = tmp_path / "sample.jsonl"
     row = {"problem": "What is 2+2?", "solution": "2 + 2 = 4.", "answer": 5}
-    source.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+    source.write_text(json.dumps(row) + "\n", encoding="utf-8")
     report = inspect_steps(source)
     assert report["human_math_review_required"] is True
     assert report["training_approval"] is False
