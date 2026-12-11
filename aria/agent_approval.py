@@ -9,10 +9,10 @@ from dataclasses import dataclass
 import hashlib
 import json
 import secrets
-from threading import RLock
-from time import monotonic
+from time import time
 from typing import Callable, Mapping
 
+from aria.agent_approval_store import ApprovalStore, InMemoryApprovalStore
 from aria.agent_kernel import TaskContext
 
 
@@ -26,26 +26,32 @@ class _Approval:
 
 
 class AgentApprovalManager:
-    """In-memory approval vault bound to one task, step, payload, and user."""
+    """Issue and consume exact approvals through an atomic server-side store.
+
+    The default store is process-local memory. Production deployments must
+    inject a shared store implementing the atomic ApprovalStore contract.
+    """
 
     def __init__(
         self,
         *,
         approval_ttl_seconds: float = 300,
         max_pending_approvals: int = 1000,
-        clock: Callable[[], float] = monotonic,
+        clock: Callable[[], float] = time,
+        store: ApprovalStore | None = None,
     ) -> None:
         if isinstance(approval_ttl_seconds, bool) or not isinstance(approval_ttl_seconds, (int, float)) or not 0 < approval_ttl_seconds <= 3600:
             raise ValueError("Approval TTL must be greater than 0 and at most 3600 seconds")
         if isinstance(max_pending_approvals, bool) or not isinstance(max_pending_approvals, int) or max_pending_approvals < 1:
             raise ValueError("Maximum pending approvals must be a positive integer")
         if not callable(clock):
-            raise ValueError("A monotonic clock callable is required")
+            raise ValueError("A wall-clock callable is required")
+        if store is not None and not isinstance(store, ApprovalStore):
+            raise TypeError("store must implement the atomic ApprovalStore contract")
         self._ttl = float(approval_ttl_seconds)
         self._capacity = max_pending_approvals
         self._clock = clock
-        self._pending: dict[str, tuple[_Approval, float]] = {}
-        self._lock = RLock()
+        self._store = store if store is not None else InMemoryApprovalStore()
 
     @staticmethod
     def _user_id(value: str) -> str:
@@ -100,11 +106,6 @@ class AgentApprovalManager:
             raise ValueError("Step arguments exceed the approval payload limit")
         return step_id, tool_name, hashlib.sha256(encoded).hexdigest()
 
-    def _prune(self, now: float) -> None:
-        expired = [token for token, (_, expiry) in self._pending.items() if expiry <= now]
-        for token in expired:
-            self._pending.pop(token, None)
-
     def issue_approval(
         self, context: TaskContext, step: object, *, authenticated_user_id: str
     ) -> str:
@@ -116,31 +117,33 @@ class AgentApprovalManager:
             context.task_id, step_id, tool_name, digest,
             self._user_id(authenticated_user_id),
         )
-        with self._lock:
-            now = self._clock()
-            self._prune(now)
-            if len(self._pending) >= self._capacity:
-                raise RuntimeError("Pending approval capacity has been reached")
-            token = secrets.token_urlsafe(32)
-            self._pending[token] = (approval, now + self._ttl)
-            return token
+        now = self._clock()
+        if isinstance(now, bool) or not isinstance(now, (int, float)):
+            raise RuntimeError("Approval clock returned an invalid timestamp")
+        token = secrets.token_urlsafe(32)
+        if not self._store.issue(
+            token, approval, float(now) + self._ttl,
+            now=float(now), max_pending=self._capacity,
+        ):
+            raise RuntimeError("Pending approval capacity has been reached")
+        return token
 
     def consume_approval(
         self, token: str, context: TaskContext, step: object, *,
         authenticated_user_id: str,
     ) -> None:
-        """Consume once; mismatched and expired tokens cannot be retried."""
+        """Atomically consume once; mismatched and expired tokens cannot be retried."""
         if not isinstance(token, str) or not token:
             raise PermissionError("A fresh, exact approval is required")
         if not isinstance(context, TaskContext):
             raise TypeError("context must be a TaskContext")
         step_id, tool_name, digest = self._step_fields(step)
-        with self._lock:
-            pending = self._pending.pop(token, None)
+        pending = self._store.consume(token)
         if pending is None:
             raise PermissionError("A fresh, exact approval is required")
         approval, expiry = pending
-        if expiry <= self._clock():
+        now = self._clock()
+        if expiry <= now:
             raise PermissionError("Approval expired; confirm the action again")
         requested = _Approval(
             context.task_id, step_id, tool_name, digest,
