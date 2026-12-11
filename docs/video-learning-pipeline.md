@@ -48,3 +48,10 @@ ARIA may be described as analyzing a video only after a supported end-to-end
 pipeline actually runs and produces timestamp-grounded answers that pass
 independent evaluation. Until then, this is a local preprocessing capability,
 not a working video-understanding model.
+
+
+## Local WAV transcription adapter
+
+The Agent Mode branch now includes `aria/agent_audio.py`. It validates workspace-relative WAV files before passing them to an explicitly injected trusted transcription callable. Accepted audio is mono, 16-bit uncompressed PCM at 16 kHz, 24 kHz, or 48 kHz; file size and duration are bounded. If no provider is configured, the tool reports `provider_not_configured` and returns no transcript. No network provider or speech model is bundled, and no audio is claimed to have been transcribed by default.
+
+The adapter is preprocessing/integration infrastructure, not a speech-recognition model. A production integration still needs a vetted local ASR provider, consent and provenance handling, transcript quality checks, and tests on supported platforms.
