@@ -36,7 +36,7 @@ def test_does_not_claim_full_correctness(tmp_path):
 def test_clock_times_are_not_treated_as_arithmetic_equalities(tmp_path):
     source = tmp_path / "clock.jsonl"
     row = {"problem": "How many minutes?", "solution": "09:15 - 08:00 = 75 dakika.", "answer": 75}
-    source.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+    source.write_text(json.dumps(row) + "\n", encoding="utf-8")
     report = inspect_steps(source)
     assert report["arithmetic_equalities_mismatched"] == []
     assert report["training_approval"] is False
