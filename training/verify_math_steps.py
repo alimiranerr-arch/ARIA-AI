@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 TOKEN_RE = re.compile(
-    r"\\d{1,3}(?:[ .]\\d{3})+(?:,\\d+)?|\\d+(?:[,.]\\d+)?|[()+\\-*/]"
+    r"\d{1,3}(?:[ .]\d{3})+(?:,\d+)?|\d+(?:[,.]\d+)?|[()+\-*/]"
 )
 
 
@@ -22,7 +22,7 @@ def _number(value: str) -> str:
         return value.replace(".", "").replace(",", ".")
     if "," in value:
         return value.replace(",", ".")
-    if "." in value and re.fullmatch(r"\\d{1,3}(?:\\.\\d{3})+", value):
+    if "." in value and re.fullmatch(r"\d{1,3}(?:\.\d{3})+", value):
         return value.replace(".", "")
     return value
 
@@ -87,7 +87,7 @@ def inspect_steps(path: Path) -> dict:
         if not line.strip():
             continue
         row = json.loads(line)
-        for sentence in re.split(r"[\\n;]", str(row["solution"])):
+        for sentence in re.split(r"[\n;]", str(row["solution"])):
             if "=" not in sentence:
                 continue
             pieces = sentence.split("=")
@@ -137,7 +137,7 @@ def main() -> None:
         raise SystemExit(f"Dataset file not found: {args.input}")
     report = inspect_steps(args.input)
     args.report.parent.mkdir(parents=True, exist_ok=True)
-    args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
     print("Human mathematical review is still required; no training approval granted.")
 
