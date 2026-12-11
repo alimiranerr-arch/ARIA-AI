@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "description": "User-provided YouTube learning sources. URLs are preserved as references; cataloging does not imply video review, permission to download, or training approval.",
+  "sources": [
+    {
+      "language": "JavaScript",
+      "url": "https://youtu.be/EerdGm-ehJQ?si=FzX9WUVYsqVavegH"
+    },
+    {
+      "language": "Python",
+      "url": "https://youtu.be/ix9cRaBkVe0?si=nfybxEGYfv138Q_J"
+    },
+    {
+      "language": "TypeScript",
+      "url": "https://youtu.be/30LWjhZzg50?si=RtkAa4PDAPVUEW0P"
+    },
+    {
+      "language": "Java",
+      "url": "https://youtu.be/xTtL8E4LzTQ?si=BJjrg9aqMweO9t-A"
+    },
+    {
+      "language": "Swift",
+      "url": "https://youtu.be/CwA1VWP0Ldw?si=vVgrv5WeJAV1H1Fp"
+    },
+    {
+      "language": "PHP",
+      "url": "https://youtu.be/zZ6vybT1HQs?si=IW6fSA54LjpDLIFu"
+    },
+    {
+      "language": "Ruby",
+      "url": "https://youtu.be/t_ispmWmdjY?si=ATAw2-_OItt6z0W5"
+    },
+    {
+      "language": "Dart",
+      "url": "https://youtu.be/JZukfxvc7Mc?si=4mIQfokBIIhYXjTz"
+    },
+    {
+      "language": "SQL",
+      "url": "https://youtu.be/7S_tz1z_5bA?si=6f1Av7QLlESSEyWb"
+    },
+    {
+      "language": "C",
+      "url": "https://youtu.be/xND0t1pr3KY?si=vLSmrruMSAJTHFbj"
+    },
+    {
+      "language": "C++",
+      "url": "https://youtu.be/-TkoO8Z07hI?si=bdalaGUdBbEsGWBt"
+    },
+    {
+      "language": "C#",
+      "url": "https://youtu.be/wxznTygnRfQ?si=g9pjMGEq6f5UXPgV"
+    },
+    {
+      "language": "Go",
+      "url": "https://youtu.be/yyUHQIec83I?si=ls4K0MH9rc4Yxk9b"
+    },
+    {
+      "language": "Rust",
+      "url": "https://youtu.be/BpPEoZW5IiY?si=bYu9ZNuy3UeY7ZGe"
+    },
+    {
+      "language": "Kotlin",
+      "url": "https://youtu.be/EExSSotojVI?si=gWVZgHrJ4sqMaS69"
+    }
+  ]
+}
