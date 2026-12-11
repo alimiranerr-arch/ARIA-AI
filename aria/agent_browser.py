@@ -139,7 +139,10 @@ class BrowserTools:
             "password", "passwd", "parola", "şifre", "sifre",
             "credit card", "card number", "cc-number", "iban", "swift",
             "bank", "banka", "kart numarası", "kart no", "cvv", "cvc",
-            "security code", "routing number", "account number",
+            "security code", "routing number", "routing", "account number",
+            "account holder", "cardholder", "card holder", "name on card",
+            "card expiry", "card expiration", "expiration date", "expiry date",
+            "billing", "payment details", "payment information",
             "ssn", "national id", "identity", "identity number",
             "tax id", "tax number", "national insurance", "driver license",
             "license number", "biometric", "sort code", "bank account",
@@ -148,12 +151,18 @@ class BrowserTools:
             "email", "e-mail", "eposta", "e-posta", "health", "medical",
             "sağlık", "adres", "ev adresi",
         )
-        if kind in {"password", "hidden", "file"} or autocomplete in {
+        autocomplete_tokens = set(autocomplete.split())
+        sensitive_autocomplete = {
             "current-password", "new-password", "cc-number", "cc-exp",
-            "cc-exp-month", "cc-exp-year", "cc-csc", "transaction-amount",
-            "street-address", "address-line1", "address-line2",
-            "postal-code", "tel", "email", "one-time-code",
-        } or any(term in text for term in blocked_terms):
+            "cc-exp-month", "cc-exp-year", "cc-csc", "cc-name",
+            "transaction-amount", "transaction-currency", "street-address",
+            "address-line1", "address-line2", "address-level1",
+            "address-level2", "postal-code", "tel", "email",
+            "one-time-code", "bday-day", "bday-month", "bday-year",
+        }
+        if kind in {"password", "hidden", "file"} or autocomplete_tokens.intersection(
+            sensitive_autocomplete
+        ) or any(term in text for term in blocked_terms):
             return "blocked_sensitive", "Bu özel bilgi alanına ARIA dokunmayacak."
 
         basic_identity = (
