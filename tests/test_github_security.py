@@ -37,6 +37,28 @@ def test_approval_can_only_be_used_once(policy):
         policy.consume_approval(token, REPO, "create_branch", "feature/security")
 
 
+
+@pytest.mark.parametrize("branch", [
+    "", "@", ".hidden", "feature/.hidden", "feature/name.lock",
+    "feature//name", "feature/name/", "feature/../name",
+    "feature/name\\x00bad", "feature/name\\n",
+    "feature/name\\\\bad", "feature/name with space",
+])
+def test_invalid_git_branch_names_are_rejected(policy, branch):
+    with pytest.raises(ValueError, match="feature branch"):
+        policy.issue_approval(REPO, "create_branch", branch)
+
+
+def test_invalid_default_branch_configuration_is_rejected():
+    with pytest.raises(ValueError, match="feature branch"):
+        GitHubAccessPolicy([REPO], {REPO: "bad branch"})
+
+
+def test_valid_nested_feature_branch_is_accepted(policy):
+    token = policy.issue_approval(REPO, "create_branch", "feature/security/hardening")
+    policy.consume_approval(token, REPO, "create_branch", "feature/security/hardening")
+
+
 def test_default_branch_writes_are_blocked(policy):
     with pytest.raises(PermissionError, match="default branch"):
         policy.issue_approval(REPO, "create_branch", "main")
