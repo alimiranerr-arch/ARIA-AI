@@ -163,3 +163,39 @@ def test_tool_payload_limits_must_be_positive_bounded_integers():
             "bad_limit", lambda args: None, PermissionTier.READ_ONLY,
             max_result_bytes=True,
         ))
+
+
+
+def test_registered_tool_schema_is_immutable_snapshot():
+    argument_types = {"query": str}
+    registry = ToolRegistry()
+    registry.register(ToolSpec(
+        "snapshot",
+        lambda args: args["query"],
+        PermissionTier.READ_ONLY,
+        argument_types=argument_types,
+        required_arguments=("query",),
+    ))
+    argument_types["query"] = int
+    argument_types["extra"] = bool
+    assert AgentKernel(registry).run_step(
+        TaskContext(), "snapshot", {"query": "still a string"}
+    ) == "still a string"
+
+
+@pytest.mark.parametrize("name", ["", "Uppercase", "bad name", "bad/name", "x" * 65])
+def test_invalid_tool_names_are_rejected(name):
+    registry = ToolRegistry()
+    with pytest.raises(ValueError, match="Tool name"):
+        registry.register(ToolSpec(name, lambda args: None, PermissionTier.READ_ONLY))
+
+
+def test_invalid_permission_and_description_are_rejected():
+    registry = ToolRegistry()
+    with pytest.raises(ValueError, match="permission"):
+        registry.register(ToolSpec("bad_permission", lambda args: None, "external"))
+    with pytest.raises(ValueError, match="description"):
+        registry.register(ToolSpec(
+            "bad_description", lambda args: None, PermissionTier.READ_ONLY,
+            description="x" * 513,
+        ))
