@@ -183,3 +183,45 @@ def test_control_handoff_to_aria_allows_execution():
     )
     assert seen == ["one"]
     assert report.succeeded
+
+
+
+def test_emergency_stop_signals_active_tool_cancel_handler():
+    from threading import Event, Thread
+
+    started = Event()
+    stopped = Event()
+    finished = Event()
+    registry = ToolRegistry()
+
+    def handler(args):
+        started.set()
+        finished.wait(timeout=2)
+        return "finished"
+
+    registry.register(ToolSpec(
+        "wait", handler, PermissionTier.READ_ONLY,
+        cancel_handler=lambda: (stopped.set(), finished.set()),
+    ))
+    control = AgentControl(initial_owner=ControlOwner.ARIA)
+    executor = AgentExecutor(AgentKernel(registry), control=control)
+    context = TaskContext()
+    plan = TaskPlan("Stop active tool", (make_step("one", "wait"),))
+    reports = []
+    worker = Thread(target=lambda: reports.append(executor.execute(plan, context)))
+    worker.start()
+
+    assert started.wait(timeout=1)
+    executor.emergency_stop(context)
+    worker.join(timeout=2)
+
+    assert not worker.is_alive()
+    assert stopped.is_set()
+    assert reports[0].status == TaskStatus.EMERGENCY_STOPPED.value
+    assert context.status is TaskStatus.EMERGENCY_STOPPED
+
+
+def test_emergency_stop_requires_configured_control():
+    executor = AgentExecutor(AgentKernel(ToolRegistry()))
+    with pytest.raises(RuntimeError, match="requires"):
+        executor.emergency_stop(TaskContext())
