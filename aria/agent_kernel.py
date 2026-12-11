@@ -48,6 +48,7 @@ class ToolSpec:
     required_arguments: tuple[str, ...] = ()
     max_argument_bytes: int = 16_384
     max_result_bytes: int = 65_536
+    cancel_handler: Callable[[], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -71,6 +72,8 @@ class TaskContext:
         self._events: list[AgentEvent] = []
         self._max_events = max_events
         self._sequence = 0
+        self._cancel_callbacks: dict[int, Callable[[], None]] = {}
+        self._next_cancel_callback = 0
         self.record("task_created", {"task_id": self.task_id})
 
     def record(self, kind: str, detail: Mapping[str, Any] | None = None) -> AgentEvent:
@@ -89,12 +92,43 @@ class TaskContext:
         with self._lock:
             return tuple(self._events)
 
+    def add_cancel_callback(self, callback: Callable[[], None]) -> int | None:
+        """Register a trusted cooperative stop hook; invoke immediately if already cancelled."""
+        if not callable(callback):
+            raise TypeError("cancel callback must be callable")
+        with self._lock:
+            if self._cancel.is_set():
+                callback_id = None
+            else:
+                self._next_cancel_callback += 1
+                callback_id = self._next_cancel_callback
+                self._cancel_callbacks[callback_id] = callback
+                return callback_id
+        try:
+            callback()
+        except Exception as exc:
+            self.record("cancel_callback_failed", {"error_type": type(exc).__name__})
+        return None
+
+    def remove_cancel_callback(self, callback_id: int | None) -> None:
+        if callback_id is None:
+            return
+        with self._lock:
+            self._cancel_callbacks.pop(callback_id, None)
+
     def cancel(self) -> None:
         self._cancel.set()
         with self._lock:
             if self.status not in {TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED}:
                 self.status = TaskStatus.CANCELLED
+            callbacks = tuple(self._cancel_callbacks.values())
+            self._cancel_callbacks.clear()
         self.record("task_cancelled")
+        for callback in callbacks:
+            try:
+                callback()
+            except Exception as exc:
+                self.record("cancel_callback_failed", {"error_type": type(exc).__name__})
 
     def raise_if_cancelled(self) -> None:
         if self._cancel.is_set():
@@ -170,6 +204,8 @@ class ToolRegistry:
             or not callable(spec.handler)
         ):
             raise ValueError("Tool name or trusted handler is invalid")
+        if spec.cancel_handler is not None and not callable(spec.cancel_handler):
+            raise ValueError("cancel_handler must be callable when provided")
         if not isinstance(spec.permission, PermissionTier):
             raise ValueError("Tool permission must be a PermissionTier")
         if not isinstance(spec.description, str) or len(spec.description) > 512:
@@ -242,13 +278,20 @@ class ToolRegistry:
             context.record("tool_blocked", {"tool": name, "reason": "approval_required"})
             raise ApprovalRequired("This action requires explicit, action-specific user approval.")
         context.record("tool_started", {"tool": name, "permission": spec.permission.value})
+        callback_id = None
+        if spec.cancel_handler is not None:
+            callback_id = context.add_cancel_callback(spec.cancel_handler)
         try:
+            context.raise_if_cancelled()
             result = _bounded_json_value(
                 spec.handler(dict(arguments)), max_bytes=spec.max_result_bytes
             )
+            context.raise_if_cancelled()
         except Exception as exc:
             context.record("tool_failed", {"tool": name, "error_type": type(exc).__name__})
             raise
+        finally:
+            context.remove_cancel_callback(callback_id)
         context.record("tool_succeeded", {"tool": name})
         return result
 
