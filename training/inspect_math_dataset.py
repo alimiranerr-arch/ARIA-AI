@@ -12,7 +12,7 @@ from pathlib import Path
 
 
 def normalize_question(value: str) -> str:
-    return re.sub(r"\\s+", " ", value).strip().casefold()
+    return re.sub(r"\s+", " ", value).strip().casefold()
 
 
 def inspect_jsonl(path: Path) -> dict:
@@ -94,7 +94,7 @@ def main() -> None:
     report = inspect_jsonl(args.input)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(
-        json.dumps(report, ensure_ascii=False, indent=2) + "\\n",
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
