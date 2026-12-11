@@ -1,5 +1,6 @@
 import pytest
 
+from aria.agent_approval import AgentApprovalManager
 from aria.agent_executor import AgentExecutor
 from aria.agent_kernel import (
     AgentKernel, ApprovalRequired, PermissionTier, TaskContext, TaskStatus,
@@ -68,8 +69,15 @@ def test_external_step_runs_when_trusted_caller_approves_exact_step():
     registry = ToolRegistry()
     registry.register(ToolSpec("publish", lambda args: "published", PermissionTier.EXTERNAL))
     plan = TaskPlan("Publish", (make_step("publish_step", "publish"),))
+    context = TaskContext()
+    approvals = AgentApprovalManager()
+    token = approvals.issue_approval(
+        context, plan.steps[0], authenticated_user_id="user-1"
+    )
     report = AgentExecutor(AgentKernel(registry)).execute(
-        plan, TaskContext(), approved_external_steps=frozenset({"publish_step"})
+        plan, context, approval_manager=approvals,
+        approval_tokens={"publish_step": token},
+        authenticated_user_id="user-1",
     )
     assert report.succeeded
     assert report.steps[0].result == "published"
@@ -81,7 +89,8 @@ def test_approval_for_unknown_step_is_rejected():
     registry.register(ToolSpec("lookup", lambda args: "ok", PermissionTier.READ_ONLY))
     with pytest.raises(ValueError, match="outside this plan"):
         AgentExecutor(AgentKernel(registry)).execute(
-            plan, TaskContext(), approved_external_steps=frozenset({"other"})
+            plan, TaskContext(), approval_tokens={"other": "fake"},
+            approval_manager=AgentApprovalManager(), authenticated_user_id="user-1",
         )
 
 
@@ -96,3 +105,26 @@ def test_cancelled_context_does_not_execute_tools():
     )
     assert seen == []
     assert report.status == TaskStatus.CANCELLED.value
+
+
+
+def test_executor_rejects_approval_for_modified_action_payload():
+    registry = ToolRegistry()
+    registry.register(ToolSpec("publish", lambda args: "published", PermissionTier.EXTERNAL))
+    original = make_step("publish_step", "publish")
+    modified = PlanStep(
+        step_id="publish_step", objective="Publish", tool_name="publish",
+        arguments={"step": "changed"},
+        success_criteria=("The publisher confirms completion",),
+    )
+    context = TaskContext()
+    approvals = AgentApprovalManager()
+    token = approvals.issue_approval(context, original, authenticated_user_id="user-1")
+    plan = TaskPlan("Publish", (modified,))
+    report = AgentExecutor(AgentKernel(registry)).execute(
+        plan, context, approval_manager=approvals,
+        approval_tokens={"publish_step": token},
+        authenticated_user_id="user-1",
+    )
+    assert report.status == TaskStatus.FAILED.value
+    assert report.steps[0].error_type == "PermissionError"
