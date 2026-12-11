@@ -1,9 +1,13 @@
+import os
 from pathlib import Path
 
 import pytest
 
 from aria.agent_kernel import AgentKernel, TaskContext, ToolRegistry
 from aria.agent_workspace import WorkspacePathError, WorkspaceTools
+
+
+pytestmark = pytest.mark.skipif(os.name != "posix", reason="Descriptor-anchored workspace tests require POSIX")
 
 
 def make_tools(tmp_path):
