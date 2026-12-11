@@ -51,6 +51,8 @@ def _expression_tokens(text: str, *, from_end: bool) -> str | None:
     if not selected:
         return None
     boundary = end if from_end else start
+    if from_end and text[:boundary].strip():
+        return None
     if not from_end and boundary < len(text) and text[boundary] in "²³⁴⁵⁶⁷⁸⁹":
         return None
     if from_end and boundary > 0 and text[boundary - 1] in "²³⁴⁵⁶⁷⁸⁹":
