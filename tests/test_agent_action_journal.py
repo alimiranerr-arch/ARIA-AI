@@ -107,3 +107,26 @@ def test_invalid_configuration_and_task_ids_rejected():
         ActionJournal(max_actions=0)
     with pytest.raises(ValueError):
         ActionJournal().record_success("", "Edit", Reversibility.IRREVERSIBLE)
+
+
+
+def test_new_successful_action_invalidates_stale_redo_but_keeps_audit_history():
+    state = []
+    journal = ActionJournal()
+    first_id = journal.record_success(
+        "task-1", "First change", Reversibility.REVERSIBLE,
+        undo=lambda: state.append("undo-first"),
+        redo=lambda: state.append("redo-first"),
+    )
+    journal.undo(task_id="task-1")
+    second_id = journal.record_success(
+        "task-1", "Different new change", Reversibility.REVERSIBLE,
+        undo=lambda: state.append("undo-second"),
+        redo=lambda: state.append("redo-second"),
+    )
+
+    assert journal.history[0][0] == first_id
+    assert journal.history[0][3] == ActionState.REDO_INVALIDATED.value
+    assert journal.history[1][0] == second_id
+    with pytest.raises(RedoUnavailable):
+        journal.redo(task_id="task-1")
