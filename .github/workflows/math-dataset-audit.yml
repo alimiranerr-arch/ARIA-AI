@@ -32,6 +32,11 @@ jobs:
           python training/inspect_math_dataset.py \
             --input data/candidate/bilge-tiny-mathqs.jsonl \
             --report data/candidate/math-audit-report.json
+      - name: Compare final numeric mentions with provided answers (heuristic only)
+        run: |
+          python training/verify_math_answers.py \\
+            --input data/candidate/bilge-tiny-mathqs.jsonl \\
+            --report data/candidate/math-answer-check.json
       - name: Upload candidate and audit report
         uses: actions/upload-artifact@v4
         with:
@@ -39,4 +44,5 @@ jobs:
           path: |
             data/candidate/bilge-tiny-mathqs.jsonl
             data/candidate/math-audit-report.json
+            data/candidate/math-answer-check.json
           retention-days: 14
