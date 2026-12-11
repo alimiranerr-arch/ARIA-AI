@@ -62,7 +62,7 @@ class WorkspaceTools:
     def _duplicate_root_fd(self) -> int:
         with self._root_lock:
             if self._closed:
-                raise RuntimeError(\"Workspace tools are closed\")
+                raise RuntimeError("Workspace tools are closed")
             return os.dup(self._root_fd)
 
     @staticmethod
