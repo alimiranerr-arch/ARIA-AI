@@ -80,6 +80,10 @@ class AgentExecutor:
 
         results: list[StepResult] = []
         control_blocked_status: TaskStatus | None = None
+        context.record("plan_started", {
+            "objective": plan.objective[:256],
+            "total_steps": len(ordered_steps),
+        })
         for step in ordered_steps:
             if context.status is TaskStatus.CANCELLED:
                 break
@@ -106,6 +110,10 @@ class AgentExecutor:
                     "control_state": snapshot.state.value,
                 })
                 break
+            context.record("step_started", {
+                "step_id": step.step_id,
+                "tool": step.tool_name,
+            })
             try:
                 external_approval = False
                 token = tokens.get(step.step_id)
@@ -124,12 +132,22 @@ class AgentExecutor:
                     external_approval=external_approval,
                 )
             except Exception as exc:
+                error_type = type(exc).__name__
+                context.record("step_failed", {
+                    "step_id": step.step_id,
+                    "tool": step.tool_name,
+                    "error_type": error_type,
+                })
                 results.append(StepResult(
                     step_id=step.step_id,
                     status="failed",
-                    error_type=type(exc).__name__,
+                    error_type=error_type,
                 ))
                 break
+            context.record("step_succeeded", {
+                "step_id": step.step_id,
+                "tool": step.tool_name,
+            })
             results.append(StepResult(
                 step_id=step.step_id,
                 status="succeeded",
