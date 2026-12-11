@@ -2,8 +2,8 @@
 
 ## Preserved programming sources
 
-The 15 unique user-provided YouTube references (14 language labels; Swift was
-sent twice) are stored in `data/programming_video_sources.json`. The catalogue
+The 15 unique user-provided YouTube references cover 15 programming languages.
+Swift was repeated in the user's message and is stored once. They are stored in `data/programming_video_sources.json`. The catalogue
 preserves the exact submitted URLs. It is a reference list, not evidence that
 videos have been watched, reviewed, or learned.
 
