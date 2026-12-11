@@ -5,13 +5,14 @@ application code may register handlers; model output is never executed as code.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import json
 import math
 from enum import Enum
 from threading import Event, RLock
 from time import time
 from typing import Any, Callable, Mapping
+from types import MappingProxyType
 from uuid import uuid4
 
 
@@ -155,8 +156,21 @@ class ToolRegistry:
         self._lock = RLock()
 
     def register(self, spec: ToolSpec) -> None:
-        if not isinstance(spec, ToolSpec) or not spec.name or not callable(spec.handler):
-            raise ValueError("A named tool with a callable trusted handler is required")
+        if not isinstance(spec, ToolSpec):
+            raise ValueError("A ToolSpec is required")
+        if (
+            not isinstance(spec.name, str)
+            or not spec.name
+            or len(spec.name) > 64
+            or not spec.name[0].islower()
+            or any(ch not in "abcdefghijklmnopqrstuvwxyz0123456789_.-" for ch in spec.name)
+            or not callable(spec.handler)
+        ):
+            raise ValueError("Tool name or trusted handler is invalid")
+        if not isinstance(spec.permission, PermissionTier):
+            raise ValueError("Tool permission must be a PermissionTier")
+        if not isinstance(spec.description, str) or len(spec.description) > 512:
+            raise ValueError("Tool description must be a string of at most 512 characters")
         if not isinstance(spec.argument_types, Mapping) or any(
             not isinstance(key, str) or not key or not isinstance(value, type)
             for key, value in spec.argument_types.items()
@@ -174,10 +188,17 @@ class ToolRegistry:
                 raise ValueError(f"{limit_name} must be between 1 and 1048576")
         if not set(spec.required_arguments).issubset(spec.argument_types):
             raise ValueError("Every required argument must have a declared type")
+        # Snapshot the schema so caller-owned dictionaries cannot mutate a
+        # registered tool's validation contract after registration.
+        frozen_spec = replace(
+            spec,
+            argument_types=MappingProxyType(dict(spec.argument_types)),
+            required_arguments=tuple(spec.required_arguments),
+        )
         with self._lock:
-            if spec.name in self._tools:
-                raise ValueError(f"Tool already registered: {spec.name}")
-            self._tools[spec.name] = spec
+            if frozen_spec.name in self._tools:
+                raise ValueError(f"Tool already registered: {frozen_spec.name}")
+            self._tools[frozen_spec.name] = frozen_spec
 
     def describe(self) -> tuple[tuple[str, str, str], ...]:
         with self._lock:
