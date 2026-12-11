@@ -134,7 +134,7 @@ These are orchestration primitives, not a complete autonomous agent. Natural-lan
 The descriptor-anchored local workspace tools currently require POSIX
 `O_DIRECTORY` and `O_NOFOLLOW`. Windows currently fails closed; a native
 reparse-point-safe backend is not implemented. See
-[`docs/windows-workspace-backend.md`](docs/windows-workspace-backend.md)
+[`docs/windows-workspace-backend.md`](docs/windows-workspace-backend.md); [`Windows workspace API feasibility review`](docs/windows-workspace-api-review.md)
 for the security and testing requirements. CI runs the project test suite on
 both Ubuntu and Windows, but a passing Windows CI run does not imply that the
 workspace backend is available there.
