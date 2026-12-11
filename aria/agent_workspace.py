@@ -44,16 +44,16 @@ class WorkspaceTools:
         self._closed = False
 
     def close(self) -> None:
-        \"\"\"Close the pinned workspace-root descriptor exactly once.\"\"\"
+        """Close the pinned workspace-root descriptor exactly once."""
         with self._root_lock:
             if not self._closed:
                 os.close(self._root_fd)
                 self._closed = True
 
-    def __enter__(self) -> \"WorkspaceTools\":
+    def __enter__(self) -> "WorkspaceTools":
         with self._root_lock:
             if self._closed:
-                raise RuntimeError(\"Workspace tools are closed\")
+                raise RuntimeError("Workspace tools are closed")
         return self
 
     def __exit__(self, exc_type: Any, exc: Any, traceback: Any) -> None:
