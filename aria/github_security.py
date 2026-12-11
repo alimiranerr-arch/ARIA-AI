@@ -41,10 +41,11 @@ class GitHubAccessPolicy:
         default_branches: Mapping[str, str],
     ) -> None:
         self._allowed = {self._normalize_repository(repo) for repo in allowed_repositories}
-        self._defaults = {
-            self._normalize_repository(repo): branch
-            for repo, branch in default_branches.items()
-        }
+        self._defaults = {}
+        for repo, branch in default_branches.items():
+            normalized = self._normalize_repository(repo)
+            self._validate_branch(branch)
+            self._defaults[normalized] = branch
         if not self._allowed:
             raise ValueError("At least one explicitly allowed repository is required.")
         if not set(self._defaults).issubset(self._allowed):
@@ -67,16 +68,24 @@ class GitHubAccessPolicy:
 
     @staticmethod
     def _validate_branch(branch: str) -> None:
+        """Apply Git's ref-name safety rules to a single branch name."""
+        if not isinstance(branch, str) or not branch or branch == "@":
+            raise ValueError("A valid non-default feature branch is required.")
+        components = branch.split("/")
         if (
-            not isinstance(branch, str)
-            or not branch
-            or branch.startswith("/")
+            branch.startswith("/")
             or branch.endswith(("/", "."))
-            or branch in {".", ".."}
+            or "//" in branch
             or ".." in branch
             or "@{" in branch
             or _BRANCH_FORBIDDEN.search(branch)
-            or "//" in branch
+            or _BRANCH_CONTROL.search(branch)
+            or any(
+                not part
+                or part.startswith(".")
+                or part.endswith(".lock")
+                for part in components
+            )
         ):
             raise ValueError("A valid non-default feature branch is required.")
 
