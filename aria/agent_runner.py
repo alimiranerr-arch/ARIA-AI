@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from aria.agent_approval import AgentApprovalManager
+from aria.agent_control import AgentControl
 from aria.agent_executor import AgentExecutor, PlanExecutionReport
 from aria.agent_kernel import AgentKernel, TaskContext
 from aria.agent_planner import TaskPlan
@@ -24,14 +25,17 @@ class AgentRunResult:
 class AgentRunner:
     """Connect planner, registry allowlist, and executor without granting rights."""
 
-    def __init__(self, kernel: AgentKernel, planner: PlannerProvider) -> None:
+    def __init__(self, kernel: AgentKernel, planner: PlannerProvider, *, control: AgentControl | None = None) -> None:
         if not isinstance(kernel, AgentKernel):
             raise TypeError("kernel must be an AgentKernel")
         if not callable(getattr(planner, "create_plan", None)):
             raise TypeError("planner must implement create_plan(request)")
+        if control is not None and not isinstance(control, AgentControl):
+            raise TypeError("control must be an AgentControl")
         self.kernel = kernel
         self.planner = planner
-        self.executor = AgentExecutor(kernel)
+        self.control = control
+        self.executor = AgentExecutor(kernel, control=control)
 
     def run(
         self,
