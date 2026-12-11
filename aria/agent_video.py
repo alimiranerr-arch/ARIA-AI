@@ -68,6 +68,11 @@ class VideoIntake:
         candidate = Path(raw)
         if candidate.is_absolute() or any(part in {"..", ""} for part in candidate.parts):
             raise VideoIntakeError("Only safe relative workspace paths are allowed")
+        cursor = self.root
+        for part in candidate.parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise VideoIntakeError("Symbolic links are not allowed in video workspace paths")
         resolved = (self.root / candidate).resolve(strict=must_exist)
         try:
             resolved.relative_to(self.root)
