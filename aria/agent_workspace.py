@@ -9,6 +9,7 @@ from __future__ import annotations
 import errno
 import os
 import stat
+import threading
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -39,6 +40,30 @@ class WorkspaceTools:
             raise RuntimeError("Secure workspace operations require POSIX O_DIRECTORY and O_NOFOLLOW")
         self._directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
         self._root_fd = os.open(self.root, self._directory_flags)
+        self._root_lock = threading.Lock()
+        self._closed = False
+
+    def close(self) -> None:
+        \"\"\"Close the pinned workspace-root descriptor exactly once.\"\"\"
+        with self._root_lock:
+            if not self._closed:
+                os.close(self._root_fd)
+                self._closed = True
+
+    def __enter__(self) -> \"WorkspaceTools\":
+        with self._root_lock:
+            if self._closed:
+                raise RuntimeError(\"Workspace tools are closed\")
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, traceback: Any) -> None:
+        self.close()
+
+    def _duplicate_root_fd(self) -> int:
+        with self._root_lock:
+            if self._closed:
+                raise RuntimeError(\"Workspace tools are closed\")
+            return os.dup(self._root_fd)
 
     @staticmethod
     def _parts(raw_path: str, *, allow_root: bool = False) -> tuple[str, ...]:
@@ -56,7 +81,7 @@ class WorkspaceTools:
         return parts
 
     def _open_directory(self, parts: tuple[str, ...]) -> int:
-        descriptor = os.dup(self._root_fd)
+        descriptor = self._duplicate_root_fd()
         try:
             for part in parts:
                 next_descriptor = os.open(part, self._directory_flags, dir_fd=descriptor)
