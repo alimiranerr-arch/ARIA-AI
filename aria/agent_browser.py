@@ -158,7 +158,7 @@ class BrowserTools:
 
         basic_identity = (
             kind == "date"
-            or autocomplete in {"bday", "given-name", "family-name"}
+            or autocomplete in {"bday", "given-name", "family-name", "name"}
             or any(term in text for term in (
                 "birth date", "date of birth", "birthday", "doğum tarihi",
                 "dogum tarihi", "first name", "given-name", "last name",
@@ -276,11 +276,19 @@ class BrowserTools:
                 type: el.getAttribute('type') || 'text',
                 name: el.getAttribute('name') || '',
                 id: el.id || '',
+                tag: el.tagName.toLowerCase(),
+                visible: !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length),
+                disabled: !!el.disabled,
+                readonly: !!el.readOnly,
                 placeholder: el.getAttribute('placeholder') || '',
                 aria_label: el.getAttribute('aria-label') || '',
                 autocomplete: el.getAttribute('autocomplete') || '',
                 label: el.labels ? Array.from(el.labels).map(x => x.innerText || '').join(' ').slice(0, 240) : ''
             })""")
+            if not metadata["visible"] or metadata["disabled"] or metadata["readonly"]:
+                raise BrowserAccessError("Hidden, disabled, or read-only fields cannot be filled")
+            if metadata["tag"] not in {"input", "textarea"}:
+                raise BrowserAccessError("Only visible text inputs and textareas can be filled")
             category, instruction = self._classify_field(metadata)
             if category == "blocked_sensitive":
                 raise BrowserAccessError("ARIA will not fill sensitive personal or financial fields")
