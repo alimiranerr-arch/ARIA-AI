@@ -261,6 +261,25 @@ was reached. Both videos still need visual review, and the bounded candidate
 scan may report truncation for large comparisons.
 
 
+
+### Searchable Blender knowledge records
+
+Each Blender analysis also emits bounded `blender_knowledge_records` built
+from the observed operation graph. Records index operation names, summaries,
+visible interaction methods, shortcuts, menu paths, observed parameters,
+Geometry Nodes labels, and viewport outcome descriptions. Each record keeps
+its event timestamp, confidence, uncertainty, and visual/audio/OCR evidence
+indexes. The provider-neutral helper `search_blender_knowledge_records`
+ranks supplied records using transparent lexical token overlap.
+
+This is currently an in-memory result format and search helper, not a durable
+cross-session database or automatic ingestion of arbitrary YouTube URLs.
+Source videos are not retained by these records, and `training_approved`
+remains false. A future persistent library must separately record source
+rights, user approval, and provenance before storing material across sessions
+or considering any training use. Search scores are lexical relevance hints,
+not semantic understanding.
+
 ### Evidence-linked procedure drafts
 
 Blender analysis responses now include a `procedure_recipe` draft assembled from
