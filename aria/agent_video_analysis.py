@@ -96,9 +96,9 @@ def _build_operation_graph(events: Sequence[Mapping[str, Any]]) -> dict[str, Any
             "summary": event["summary"],
             "before_state": before_state[:500] if isinstance(before_state, str) else None,
             "after_state": after_state[:500] if isinstance(after_state, str) else None,
-            "interaction_method": interaction_method[:160] if isinstance(interaction_method, str) else None,
-            "shortcut": shortcut[:80] if isinstance(shortcut, str) else None,
-            "menu_path": menu_path[:240] if isinstance(menu_path, str) else None,
+            "interaction_method": interaction_method[:160] if isinstance(interaction_method, str) and interaction_method.strip().casefold() not in {"", "unknown", "n/a"} else None,
+            "shortcut": shortcut[:80] if isinstance(shortcut, str) and shortcut.strip().casefold() not in {"", "unknown", "n/a"} else None,
+            "menu_path": menu_path[:240] if isinstance(menu_path, str) and menu_path.strip().casefold() not in {"", "unknown", "n/a"} else None,
             "parameters": {
                 str(key)[:80]: value[:160] if isinstance(value, str) else value
                 for key, value in list(parameters.items())[:30]
