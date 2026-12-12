@@ -20,6 +20,9 @@ class PlannerRequest:
     available_tools: tuple[str, ...]
     constraints: tuple[str, ...] = ()
     max_steps: int = 20
+    tool_catalog: tuple[
+        tuple[str, str, str, tuple[str, ...], tuple[str, ...]], ...
+    ] = ()
 
 
 class PlannerProvider(Protocol):
@@ -41,6 +44,9 @@ def request_plan(
     *,
     constraints: tuple[str, ...] = (),
     max_steps: int = 20,
+    tool_catalog: tuple[
+        tuple[str, str, str, tuple[str, ...], tuple[str, ...]], ...
+    ] = (),
 ) -> TaskPlan:
     """Ask an injected provider for a plan and enforce trusted tool allowlisting."""
     if not isinstance(goal, str) or not goal.strip():
@@ -60,11 +66,34 @@ def request_plan(
     if not callable(getattr(provider, "create_plan", None)):
         raise TypeError("provider must implement create_plan(request)")
 
+    if not isinstance(tool_catalog, tuple):
+        raise ValueError("tool_catalog must be a tuple")
+    catalog_names = []
+    for item in tool_catalog:
+        if (
+            not isinstance(item, tuple) or len(item) != 5
+            or not isinstance(item[0], str)
+            or not isinstance(item[1], str)
+            or not isinstance(item[2], str)
+            or not isinstance(item[3], tuple)
+            or not isinstance(item[4], tuple)
+            or any(not isinstance(value, str) for value in item[3] + item[4])
+            or not set(item[4]).issubset(item[3])
+        ):
+            raise ValueError("tool_catalog contains an invalid descriptor")
+        catalog_names.append(item[0])
+    if catalog_names and (
+        len(set(catalog_names)) != len(catalog_names)
+        or set(catalog_names) != set(available_tools)
+    ):
+        raise ValueError("tool_catalog must describe exactly the available tools")
+
     request = PlannerRequest(
         goal=goal.strip(),
         available_tools=available_tools,
         constraints=constraints,
         max_steps=max_steps,
+        tool_catalog=tool_catalog,
     )
     try:
         plan = provider.create_plan(request)
