@@ -909,3 +909,26 @@ def test_blender_analysis_emits_evidence_linked_procedure_draft():
     assert step["parameters_observed"]["Segments"] == "3"
     assert step["visual_evidence"] == [0]
     assert "incomplete" in recipe["limitations"]
+
+
+def test_procedure_recipe_marks_steps_with_missing_evidence_for_review():
+    event = _event()
+    event["blender_context"] = {
+        "operation": "Adjust modifier",
+        "parameters": {},
+        "before_state": "Cube selected",
+    }
+    event["visual_evidence"] = [0]
+    event["audio_evidence"] = []
+    event["ocr_evidence"] = []
+    result = VideoAnalyzer(StaticProvider([event])).analyze(_request())
+    recipe = result["procedure_recipe"]
+    step = recipe["steps"][0]
+
+    assert step["evidence_counts"] == {"visual": 1, "audio": 0, "ocr": 0}
+    assert step["review_required"] is True
+    assert "no_audio_evidence" in step["review_flags"]
+    assert "no_parameters_observed" in step["review_flags"]
+    assert "state_transition_incomplete" in step["review_flags"]
+    assert recipe["review_required_step_count"] == 1
+    assert recipe["execution_ready"] is False
