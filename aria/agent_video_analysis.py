@@ -913,12 +913,31 @@ class VideoAnalyzer:
                 or width <= 0 or height <= 0 or x + width > 1.001 or y + height > 1.001
             ):
                 raise VideoAnalysisError("OCR bounding box must be normalized to the source frame")
+            screen_region = observation.get("screen_region_hint", "unknown")
+            region_confidence = observation.get("region_hint_confidence", 0.0)
+            region_method = observation.get("region_hint_method", "not_available")
+            if (
+                not isinstance(screen_region, str)
+                or screen_region not in {
+                    "top_band", "bottom_band", "left_band", "right_band",
+                    "central_area", "unknown",
+                }
+                or isinstance(region_confidence, bool)
+                or not isinstance(region_confidence, (int, float))
+                or not 0 <= region_confidence <= 1
+                or not isinstance(region_method, str)
+                or len(region_method) > 80
+            ):
+                raise VideoAnalysisError("OCR region hint fields are invalid")
             checked_ocr.append({
                 "frame_index": frame_index,
                 "timestamp_seconds": stamp,
                 "text": text,
                 "confidence": float(confidence),
                 "bbox_normalized": [x, y, width, height],
+                "screen_region_hint": screen_region,
+                "region_hint_confidence": float(region_confidence),
+                "region_hint_method": region_method,
             })
 
         return VideoAnalysisRequest(
@@ -1013,6 +1032,49 @@ class VideoAnalyzer:
                 raise VideoAnalysisError("OCR evidence is not temporally aligned with its event")
             if not isinstance(context, Mapping) or not isinstance(uncertainty, str) or len(uncertainty) > MAX_TEXT_CHARS:
                 raise VideoAnalysisError("Domain context or uncertainty is invalid")
+            ui_region_evidence = context.get("ui_region_evidence", [])
+            if not isinstance(ui_region_evidence, list) or len(ui_region_evidence) > 30:
+                raise VideoAnalysisError("UI region evidence must be a bounded list")
+            checked_ui_regions: list[dict[str, Any]] = []
+            allowed_editors = {
+                "3d_viewport", "outliner", "properties", "timeline",
+                "shader_editor", "geometry_node_editor", "uv_editor",
+                "image_editor", "text_editor", "dope_sheet", "graph_editor",
+                "unknown",
+            }
+            for region in ui_region_evidence:
+                if not isinstance(region, Mapping):
+                    raise VideoAnalysisError("Each UI region evidence item must be an object")
+                editor = region.get("editor", "unknown")
+                frame_refs = region.get("evidence_frame_indexes", [])
+                ocr_refs = region.get("ocr_observation_indexes", [])
+                anchors = region.get("visual_anchors", [])
+                region_confidence = region.get("confidence", 0.0)
+                region_uncertainty = region.get("uncertainty", "")
+                if (
+                    not isinstance(editor, str) or editor not in allowed_editors
+                    or not isinstance(frame_refs, list) or not frame_refs
+                    or any(type(index) is not int or index not in visual for index in frame_refs)
+                    or not isinstance(ocr_refs, list) or len(ocr_refs) > 30
+                    or any(type(index) is not int or index not in ocr for index in ocr_refs)
+                    or not isinstance(anchors, list) or len(anchors) > 12
+                    or any(not isinstance(anchor, str) or not anchor or len(anchor) > 160 for anchor in anchors)
+                    or isinstance(region_confidence, bool)
+                    or not isinstance(region_confidence, (int, float))
+                    or not 0 <= region_confidence <= 1
+                    or not isinstance(region_uncertainty, str) or len(region_uncertainty) > 500
+                ):
+                    raise VideoAnalysisError("UI region evidence fields or citations are invalid")
+                checked_ui_regions.append({
+                    "editor": editor,
+                    "evidence_frame_indexes": list(dict.fromkeys(frame_refs))[:20],
+                    "ocr_observation_indexes": list(dict.fromkeys(ocr_refs))[:30],
+                    "visual_anchors": anchors[:12],
+                    "confidence": float(region_confidence),
+                    "uncertainty": region_uncertainty,
+                })
+            context = dict(context)
+            context["ui_region_evidence"] = checked_ui_regions
             geometry_outcome = context.get("geometry_outcome")
             if geometry_outcome is not None:
                 if not isinstance(geometry_outcome, Mapping):
