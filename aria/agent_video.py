@@ -240,7 +240,7 @@ class VideoIntake:
             "video.extract_frames", lambda args: self.extract_frames(
                 args["relative_path"], args["output_directory"],
                 interval_seconds=args.get("interval_seconds", 2),
-                max_frames=args.get("max_frames", 60),
+                max_frames=args.get("max_frames", 300),
             ), PermissionTier.WORKSPACE,
             "Extract bounded timestamped frames from a local video.",
             argument_types={
