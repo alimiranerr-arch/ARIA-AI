@@ -66,6 +66,50 @@ class VideoEvent:
     ocr_evidence: tuple[int, ...] = ()
 
 
+def _bounded_geometry_node_graph(value: Any) -> dict[str, Any]:
+    """Keep only bounded, explicitly observed Geometry Nodes structure."""
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
+        return {"nodes": [], "links": [], "available": False}
+    nodes: list[dict[str, Any]] = []
+    links: list[dict[str, Any]] = []
+    for raw_node in list(value)[:100]:
+        if not isinstance(raw_node, Mapping):
+            continue
+        node_type = raw_node.get("node_type")
+        label = raw_node.get("label")
+        if not isinstance(node_type, str) or not isinstance(label, str):
+            continue
+        inputs: list[dict[str, str]] = []
+        raw_inputs = raw_node.get("inputs", [])
+        if isinstance(raw_inputs, Sequence) and not isinstance(raw_inputs, (str, bytes)):
+            for raw_input in list(raw_inputs)[:50]:
+                if isinstance(raw_input, Mapping):
+                    socket, socket_value = raw_input.get("socket"), raw_input.get("value")
+                    if isinstance(socket, str) and isinstance(socket_value, str):
+                        inputs.append({"socket": socket[:100], "value": socket_value[:160]})
+        node_links = raw_node.get("links", [])
+        if isinstance(node_links, Sequence) and not isinstance(node_links, (str, bytes)):
+            for raw_link in list(node_links)[:100]:
+                if isinstance(raw_link, Mapping):
+                    source, target = raw_link.get("from_socket"), raw_link.get("to_socket")
+                    if isinstance(source, str) and isinstance(target, str):
+                        links.append({
+                            "node_label": label[:120],
+                            "from_socket": source[:100],
+                            "to_socket": target[:100],
+                        })
+        nodes.append({
+            "node_type": node_type[:120],
+            "label": label[:120],
+            "inputs": inputs,
+        })
+    return {
+        "nodes": nodes,
+        "links": links[:200],
+        "available": bool(nodes or links),
+    }
+
+
 def _build_operation_graph(events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Build a cautious chronological graph; edges do not imply causation."""
     ordered_events = sorted(
@@ -86,6 +130,7 @@ def _build_operation_graph(events: Sequence[Mapping[str, Any]]) -> dict[str, Any
         shortcut = context.get("shortcut")
         menu_path = context.get("menu_path")
         parameters = context.get("parameters")
+        geometry_node_graph = _bounded_geometry_node_graph(context.get("node_graph", []))
         nodes.append({
             "event_id": f"event-{index}",
             "event_index": index,
@@ -106,6 +151,7 @@ def _build_operation_graph(events: Sequence[Mapping[str, Any]]) -> dict[str, Any
                     isinstance(value, (str, int, float, bool)) or value is None
                 )
             } if isinstance(parameters, Mapping) else {},
+            "geometry_node_graph": geometry_node_graph,
             "visual_evidence": list(event.get("visual_evidence", [])),
             "audio_evidence": list(event.get("audio_evidence", [])),
             "ocr_evidence": list(event.get("ocr_evidence", [])),
