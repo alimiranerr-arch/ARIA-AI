@@ -113,7 +113,7 @@
   one domain. It counts matched records, distinct sources, review states, observed
   event types, and records with visual/audio/OCR evidence. Accepted records form
   the default active coverage; pending records are included only by an explicit
-  option and rejected records never contribute. Its evidence percentage is the
+  option, while rejected and needs-correction records never contribute. Its evidence percentage is the
   share of active matched records with at least one evidence reference, not a
   completeness score or learner mastery measure. The result retains source IDs,
   timestamps, event indexes, evidence references, and review states, and explicitly
