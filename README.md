@@ -24,7 +24,7 @@ This repository is an early research scaffold, not a finished assistant. No capa
 | Data preparation | Reviewed text JSONL pipeline with deduplication, document-level splits, and manifest |
 | Vision | Randomly initialized image patch encoder prototype |
 | Image-text fusion | Experimental architecture that lets text positions attend to image tokens |
-| Video preprocessing | Local metadata inspection, timestamped frame extraction, and mono WAV extraction adapters; no semantic video model or transcription yet |
+| Video preprocessing | Local metadata inspection, timestamped frame extraction, mono WAV extraction, and an optional injected local transcription adapter; no bundled speech model or semantic video model |
 | Image data preparation | Local image-caption metadata validation, content hashing, and splits |
 | Voice | Planned; not implemented |
 | Android / Windows apps | Planned; not implemented |
@@ -130,10 +130,10 @@ The initial Agent Mode foundations are implemented as small, testable components
 - [Agent approval manager](aria/agent_approval.py) and [atomic store backends](aria/agent_approval_store.py): issue short-lived, one-use tokens bound to the exact task, step, tool arguments, and authenticated user. SQLite provides durable single-host storage; in-memory storage remains available for tests. No authenticated app server or production consent UI exists. See [approval security requirements](docs/agent-approval-security.md), the [store contract](docs/agent-approval-store-contract.md), and the [future UI integration contract](docs/agent-approval-ui-contract.md).
 - [Control state](aria/agent_control.py) and [executor integration](aria/agent_executor.py): enforce user/ARIA ownership, pause, emergency-stop state, and cooperative cancellation of active tools that provide a cancellation hook. The executor records plan and step lifecycle events.
 - [Action journal](aria/agent_action_journal.py): process-local guarded undo/redo callbacks with reversibility classes. It is not yet connected to the executor or durable storage.
-- [Workspace tools](aria/agent_workspace.py): bounded POSIX-only file listing, reading, creation, and SHA-256-guarded replacement; Windows fails closed for these descriptor-anchored operations.
+- [Workspace tools](aria/agent_workspace.py): bounded POSIX-only file listing, reading, creation, and SHA-256-guarded replacement; Windows remains fail-closed pending the native handle-relative backend specified in [the Windows workspace security design](docs/windows-workspace-security-design.md).
 - [Browser tools](aria/agent_browser.py): allowlisted HTTPS navigation, read-only form-field inspection without reading entered values, and approval-gated interactions. Sensitive/financial fields are blocked; nickname/player-name and basic identity fields trigger a user-choice prompt before filling.
 - [Python code inspection](aria/agent_code_review.py): bounded, read-only AST parsing for syntax, imports, definitions, and advisory risky-operation warnings. It never executes supplied code and is not a sandbox.
-- [Video tools](aria/agent_video.py): bounded local ffprobe metadata inspection, timestamped frame extraction, and mono WAV extraction through FFmpeg. This is preprocessing only, not semantic understanding or speech transcription.
+- [Video tools](aria/agent_video.py): bounded local ffprobe metadata inspection, timestamped frame extraction, and mono WAV extraction through FFmpeg. [Audio adapter](aria/agent_audio.py) validates local PCM WAV files and can call an explicitly injected trusted transcription provider; no ASR model is bundled. These are preprocessing/integration tools, not semantic video understanding.
 - [Control panel contract](docs/agent-control-panel-contract.md): specifies the future authenticated UI and remaining integration/release gates. The visual panel is not implemented.
 - [Kernel tests](tests/test_agent_kernel.py), [planner tests](tests/test_agent_planner.py), [planner interface tests](tests/test_agent_planner_interface.py), [plan JSON parser tests](tests/test_agent_plan_json.py), [JSON planner adapter tests](tests/test_agent_plan_json_provider.py), [local Ollama tests](tests/test_agent_local_ollama.py), and [executor tests](tests/test_agent_executor.py).
 
