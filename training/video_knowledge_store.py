@@ -284,6 +284,120 @@ class VideoKnowledgeStore:
             "limitations": "Keyword overlap only; results are not semantic matches and do not imply training approval.",
         }
 
+    def related(
+        self,
+        query: str,
+        *,
+        domain: str | None = None,
+        limit: int = 10,
+        include_pending: bool = True,
+        allow_cross_domain: bool = False,
+    ) -> dict[str, Any]:
+        """Find evidence-linked records related by explicit shared vocabulary.
+
+        This is a lexical relationship hint, not a semantic or causal graph.
+        Rejected records are always excluded.
+        """
+        if not isinstance(query, str) or not query.strip() or len(query) > 500:
+            raise VideoKnowledgeStoreError("Related query must contain 1 to 500 characters")
+        if domain is not None and domain not in ALLOWED_DOMAINS:
+            raise VideoKnowledgeStoreError("Unsupported knowledge domain")
+        if type(limit) is not int or not 1 <= limit <= 25:
+            raise VideoKnowledgeStoreError("limit must be between 1 and 25")
+        if type(include_pending) is not bool or type(allow_cross_domain) is not bool:
+            raise VideoKnowledgeStoreError("Related-search flags must be booleans")
+        query_terms = _search_tokens(query)
+        if not query_terms:
+            return {"seed_count": 0, "links": [], "method": "shared_lexical_evidence"}
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                """SELECT record_id, domain, source_id, source_ref, timestamp_seconds,
+                          title, summary, search_text, evidence_json, content_json,
+                          review_status, approved_for_training, created_at
+                   FROM knowledge_records ORDER BY created_at DESC LIMIT 10000"""
+            ).fetchall()
+        finally:
+            connection.close()
+
+        eligible = [
+            row for row in rows
+            if row["review_status"] != "rejected"
+            and (include_pending or row["review_status"] == "accepted")
+            and (allow_cross_domain or domain is None or row["domain"] == domain)
+        ]
+        token_sets = {row["record_id"]: _search_tokens(
+            " ".join((row["title"], row["summary"], row["search_text"]))
+        ) for row in eligible}
+        seeds = []
+        for row in eligible:
+            if domain is not None and row["domain"] != domain:
+                continue
+            overlap = query_terms & token_sets[row["record_id"]]
+            if overlap:
+                seeds.append((len(overlap) / len(query_terms), row, overlap))
+        seeds.sort(key=lambda item: (item[0], item[1]["created_at"]), reverse=True)
+        seeds = seeds[:3]
+        links = []
+        seen_pairs: set[tuple[str, str]] = set()
+        for seed_score, seed, seed_terms in seeds:
+            candidates = []
+            for candidate in eligible:
+                if candidate["record_id"] == seed["record_id"]:
+                    continue
+                if candidate["source_id"] == seed["source_id"] and candidate["event_index"] if "event_index" in candidate.keys() else False:
+                    continue
+                shared = seed_terms & token_sets[candidate["record_id"]]
+                # Require at least two shared terms, or one distinctive technical token.
+                distinctive = {term for term in shared if len(term) >= 5 or any(ch in term for ch in "+#_.")}
+                if len(shared) < 2 and not distinctive:
+                    continue
+                if domain is not None and not allow_cross_domain and candidate["domain"] != domain:
+                    continue
+                score = len(shared) / max(1, len(seed_terms))
+                candidates.append((score, candidate, shared))
+            candidates.sort(key=lambda item: (item[0], item[1]["created_at"]), reverse=True)
+            for score, candidate, shared in candidates[:limit]:
+                pair = tuple(sorted((seed["record_id"], candidate["record_id"])))
+                if pair in seen_pairs:
+                    continue
+                seen_pairs.add(pair)
+                links.append({
+                    "relationship_type": "shared_terms",
+                    "match_score": round(score, 4),
+                    "shared_terms": sorted(shared)[:20],
+                    "reason": "These records use overlapping source-derived terms; this does not establish semantic equivalence or causation.",
+                    "seed": {
+                        "record_id": seed["record_id"], "domain": seed["domain"],
+                        "source_id": seed["source_id"], "source_ref": seed["source_ref"],
+                        "timestamp_seconds": seed["timestamp_seconds"],
+                        "title": seed["title"], "summary": seed["summary"],
+                        "evidence": json.loads(seed["evidence_json"]),
+                        "review_status": seed["review_status"],
+                    },
+                    "related": {
+                        "record_id": candidate["record_id"], "domain": candidate["domain"],
+                        "source_id": candidate["source_id"], "source_ref": candidate["source_ref"],
+                        "timestamp_seconds": candidate["timestamp_seconds"],
+                        "title": candidate["title"], "summary": candidate["summary"],
+                        "evidence": json.loads(candidate["evidence_json"]),
+                        "review_status": candidate["review_status"],
+                        "approved_for_training": bool(candidate["approved_for_training"]),
+                    },
+                })
+        links.sort(key=lambda item: item["match_score"], reverse=True)
+        return {
+            "seed_count": len(seeds),
+            "links": links[:limit],
+            "method": "shared_lexical_evidence",
+            "filters": {
+                "domain": domain, "include_pending": include_pending,
+                "allow_cross_domain": allow_cross_domain,
+                "rejected_records_excluded": True,
+            },
+            "limitations": "Keyword overlap only. Links are review hints, not semantic matches, causal claims, or training approval.",
+        }
+
     def review_queue(
         self, *, domain: str | None = None, limit: int = 25
     ) -> dict[str, Any]:
@@ -424,6 +538,20 @@ class VideoKnowledgeStore:
             PermissionTier.READ_ONLY,
             "Search the persistent evidence-linked Blender and programming video knowledge library.",
             argument_types={"query": str, "domain": str, "limit": int},
+            required_arguments=("query",),
+            max_argument_bytes=4096,
+            max_result_bytes=1_048_576,
+        ))
+        registry.register(ToolSpec(
+            "video.knowledge_related",
+            lambda args: self.related(
+                args["query"], domain=args.get("domain"), limit=args.get("limit", 10),
+                include_pending=args.get("include_pending", True),
+                allow_cross_domain=args.get("allow_cross_domain", False),
+            ),
+            PermissionTier.READ_ONLY,
+            "Find evidence-linked knowledge records sharing source-derived terms; results are review hints, not semantic conclusions.",
+            argument_types={"query": str, "domain": str, "limit": int, "include_pending": bool, "allow_cross_domain": bool},
             required_arguments=("query",),
             max_argument_bytes=4096,
             max_result_bytes=1_048_576,
