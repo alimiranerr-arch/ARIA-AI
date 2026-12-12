@@ -40,6 +40,8 @@ class FasterWhisperLocalTranscriber:
         self.beam_size = beam_size
         self._model_factory = model_factory
         self._model = None
+        self.last_language = None
+        self.last_language_probability = None
 
     def _load_model(self):
         if self._model is None:
@@ -64,12 +66,14 @@ class FasterWhisperLocalTranscriber:
         if not path.is_file() or path.suffix.lower() != ".wav":
             raise ValueError("ASR input must be an existing local WAV file")
         model = self._load_model()
-        segments, _info = model.transcribe(
+        segments, info = model.transcribe(
             str(path),
             beam_size=self.beam_size,
             vad_filter=True,
             word_timestamps=False,
         )
+        self.last_language = getattr(info, "language", None)
+        self.last_language_probability = getattr(info, "language_probability", None)
         output: list[dict[str, Any]] = []
         for segment in segments:
             text = getattr(segment, "text", "")
