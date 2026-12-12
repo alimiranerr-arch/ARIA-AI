@@ -1,7 +1,7 @@
-"""High-level local Blender video analysis orchestration for Agent Mode.
+"""High-level multi-domain local video analysis orchestration for Agent Mode.
 
-This composes local FFmpeg preprocessing, an optional timestamped ASR adapter,
-and a provider-backed VideoAnalyzer. It does not bundle or train any model.
+Blender and programming lessons share media intake while retaining distinct
+analysis domains. This module does not bundle or train any model.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from training.video_source_catalog import VideoSourceCatalog
 
 
 class BlenderVideoPipeline:
-    """Compose media intake and evidence-grounded Blender analysis."""
+    """Compose media intake for Blender, programming, and general lessons."""
 
     def __init__(
         self,
@@ -53,7 +53,10 @@ class BlenderVideoPipeline:
         interval_seconds: int = 2,
         max_frames: int = 300,
         user_question: str = "",
+        domain: str = "blender",
     ) -> dict[str, Any]:
+        if domain not in {"blender", "programming", "general"}:
+            raise ValueError("domain must be blender, programming, or general")
         metadata = self.intake.probe(relative_path)
         extracted = self.intake.extract_frames_scene_aware(
             relative_path,
@@ -93,7 +96,7 @@ class BlenderVideoPipeline:
             transcript=transcript_segments,
             ocr_observations=ocr_result["observations"],
             user_question=user_question,
-            domain="blender",
+            domain=domain,
         )
         analysis = self.analyzer.analyze(request)
         return {
@@ -136,15 +139,17 @@ class BlenderVideoPipeline:
                 interval_seconds=arguments.get("interval_seconds", 2),
                 max_frames=arguments.get("max_frames", 300),
                 user_question=arguments.get("user_question", ""),
+                domain=arguments.get("domain", "blender"),
             ),
             PermissionTier.WORKSPACE,
-            "Inspect and analyze an authorized local Blender tutorial video with timestamped evidence.",
+            "Inspect an authorized local Blender, programming, or general tutorial video with timestamped evidence; choose its analysis domain.",
             argument_types={
                 "path": str,
                 "output_directory": str,
                 "interval_seconds": int,
                 "max_frames": int,
                 "user_question": str,
+                "domain": str,
             },
             required_arguments=("path", "output_directory"),
             max_argument_bytes=16_384,
