@@ -823,3 +823,54 @@ def test_geometry_outcome_requires_visual_evidence_and_is_compared():
     }
     with pytest.raises(VideoAnalysisError, match="visual evidence"):
         VideoAnalyzer(StaticProvider([invalid_event])).analyze(_request())
+
+
+
+def test_alternative_geometry_method_candidate_requires_similar_outcome_and_different_graphs():
+    def make_graph(operation, event_type, node_type, label, observed_change):
+        return {
+            "nodes": [{
+                "event_index": 0,
+                "operation": operation,
+                "event_type": event_type,
+                "summary": operation,
+                "start_seconds": 1.0,
+                "geometry_node_graph": {
+                    "available": True,
+                    "nodes": [{
+                        "node_type": node_type,
+                        "label": label,
+                        "inputs": [{"socket": "Value", "value": "1"}],
+                    }],
+                    "links": [],
+                },
+                "geometry_outcome": {
+                    "object_or_region": "Cube",
+                    "before_observation": "A regular cube.",
+                    "after_observation": "A cube with a rounded edge.",
+                    "observed_change": observed_change,
+                    "evidence_frame_indexes": [0],
+                    "confidence": 0.8,
+                    "uncertainty": "",
+                },
+            }]
+        }
+
+    first = make_graph(
+        "Bevel modifier setup", "modifier", "GeometryNodeSetPosition",
+        "Set Position", "Cube edge appears rounded.",
+    )
+    second = make_graph(
+        "Procedural edge treatment", "geometry_nodes", "GeometryNodeMeshCube",
+        "Cube Primitive", "Rounded cube edge is visible.",
+    )
+    result = compare_blender_operation_graphs(
+        first, second, minimum_similarity=0.35
+    )
+
+    assert result["matches"] == []
+    assert len(result["alternative_method_candidates"]) == 1
+    candidate = result["alternative_method_candidates"][0]
+    assert candidate["semantic_equivalence_confirmed"] is False
+    assert candidate["geometry_graph_difference"]["available"] is True
+    assert candidate["geometry_graph_difference"]["first_node_count"] == 1
