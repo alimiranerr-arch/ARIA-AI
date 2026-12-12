@@ -511,6 +511,150 @@ class VideoKnowledgeStore:
             "limitations": "Only same-named structured fields are compared. Differences are review candidates, not verified contradictions; source context and versions must be checked by a human.",
         }
 
+    def draft_lesson(
+        self,
+        query: str,
+        *,
+        domain: str,
+        limit: int = 20,
+        include_pending: bool = False,
+    ) -> dict[str, Any]:
+        """Compose a source-cited lesson outline from reviewed knowledge records.
+
+        The outline preserves each observation as a separate source-linked unit.
+        It does not invent prerequisites, fill gaps, validate code, or train a model.
+        """
+        if not isinstance(query, str) or not query.strip() or len(query) > 500:
+            raise VideoKnowledgeStoreError("Lesson query must contain 1 to 500 characters")
+        if domain not in ALLOWED_DOMAINS:
+            raise VideoKnowledgeStoreError("A single supported lesson domain is required")
+        if type(limit) is not int or not 2 <= limit <= 50:
+            raise VideoKnowledgeStoreError("Lesson limit must be between 2 and 50")
+        if type(include_pending) is not bool:
+            raise VideoKnowledgeStoreError("include_pending must be a boolean")
+        terms = _search_tokens(query)
+        if not terms:
+            return {
+                "status": "insufficient_evidence", "topic_query": query,
+                "domain": domain, "source_count": 0, "sections": [],
+                "limitations": ["No searchable topic terms were found."],
+            }
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                """SELECT record_id, domain, source_id, source_ref, event_index,
+                          timestamp_seconds, title, summary, search_text,
+                          evidence_json, content_json, review_status,
+                          approved_for_training, created_at
+                   FROM knowledge_records
+                   WHERE domain = ?
+                   ORDER BY created_at DESC LIMIT 10000""",
+                (domain,),
+            ).fetchall()
+        finally:
+            connection.close()
+
+        matches = []
+        for row in rows:
+            if row["review_status"] == "rejected":
+                continue
+            if not include_pending and row["review_status"] != "accepted":
+                continue
+            content_data = json.loads(row["content_json"])
+            searchable = " ".join((
+                row["title"], row["summary"], row["search_text"],
+                json.dumps(content_data.get("domain_context", {}), ensure_ascii=False, default=str),
+            ))
+            overlap = terms & _search_tokens(searchable)
+            if overlap:
+                matches.append((len(overlap) / len(terms), row, content_data, overlap))
+        matches.sort(key=lambda item: (item[0], item[1]["created_at"]), reverse=True)
+        matches = matches[:limit]
+        source_ids = {row["source_id"] for _, row, _, _ in matches}
+        sections = []
+        objectives = []
+        references = []
+        for score, row, record, overlap in matches:
+            context = record.get("domain_context", {})
+            if not isinstance(context, Mapping):
+                context = {}
+            evidence = json.loads(row["evidence_json"])
+            section = {
+                "section_title": row["title"],
+                "source_observation": row["summary"],
+                "source_id": row["source_id"],
+                "source_ref": row["source_ref"],
+                "timestamp_seconds": row["timestamp_seconds"],
+                "event_index": row["event_index"],
+                "evidence": evidence,
+                "review_status": row["review_status"],
+                "match_score": round(score, 4),
+                "observed_context": {
+                    str(key): value for key, value in list(context.items())[:30]
+                    if isinstance(key, str)
+                },
+                "confidence": record.get("confidence"),
+                "uncertainty": record.get("uncertainty", ""),
+                "review_required": bool(record.get("review_required", True)),
+            }
+            sections.append(section)
+            if row["summary"]:
+                objectives.append({
+                    "objective": row["summary"],
+                    "source_id": row["source_id"],
+                    "timestamp_seconds": row["timestamp_seconds"],
+                    "evidence": evidence,
+                })
+            references.append({
+                "source_id": row["source_id"],
+                "source_ref": row["source_ref"],
+                "timestamp_seconds": row["timestamp_seconds"],
+                "event_index": row["event_index"],
+                "evidence": evidence,
+                "review_status": row["review_status"],
+            })
+
+        # Keep topic-level disagreements visible; never silently choose a value.
+        differences = self.compare(
+            query, domain=domain, limit=20, include_pending=include_pending
+        )
+        source_disagreement_candidates = differences.get("candidates", [])
+        status = "draft" if len(source_ids) >= 2 and sections else "insufficient_evidence"
+        return {
+            "status": status,
+            "topic_query": query,
+            "domain": domain,
+            "source_count": len(source_ids),
+            "record_count": len(sections),
+            "review_policy": {
+                "accepted_only_by_default": True,
+                "include_pending_requested": include_pending,
+                "rejected_records_excluded": True,
+            },
+            "learning_objectives": objectives[:20],
+            "sections": sections,
+            "practice_exercises": [],
+            "review_questions": [],
+            "unresolved_value_differences": source_disagreement_candidates,
+            "references": references,
+            "quality": {
+                "evidence_coverage": "source references and available visual/audio/OCR indexes retained per section",
+                "requires_human_review": True,
+                "code_correctness_verified": False,
+                "prerequisites_inferred": False,
+                "course_certified": False,
+                "model_weights_updated": False,
+                "approved_for_training": False,
+            },
+            "limitations": [
+                "This is a retrieval-based lesson draft, not model training.",
+                "Sections preserve source observations; chronology across different videos is not treated as a dependency order.",
+                "No missing steps, prerequisites, code, outputs, or explanations are invented.",
+                "Practice and review questions are left empty until a reviewed pedagogical authoring stage exists.",
+                "Different observed values remain unresolved for human verification.",
+            ],
+        }
+
     def review_queue(
         self, *, domain: str | None = None, limit: int = 25
     ) -> dict[str, Any]:
@@ -679,6 +823,19 @@ class VideoKnowledgeStore:
             "Compare explicitly observed same-field values across relevant sources and return human-review candidates, never automatic contradiction verdicts.",
             argument_types={"query": str, "domain": str, "limit": int, "include_pending": bool},
             required_arguments=("query",),
+            max_argument_bytes=4096,
+            max_result_bytes=1_048_576,
+        ))
+        registry.register(ToolSpec(
+            "video.knowledge_lesson_draft",
+            lambda args: self.draft_lesson(
+                args["query"], domain=args["domain"], limit=args.get("limit", 20),
+                include_pending=args.get("include_pending", False),
+            ),
+            PermissionTier.READ_ONLY,
+            "Compose a source-cited draft lesson from accepted knowledge records in one domain; no facts, prerequisites, exercises, or training approval are invented.",
+            argument_types={"query": str, "domain": str, "limit": int, "include_pending": bool},
+            required_arguments=("query", "domain"),
             max_argument_bytes=4096,
             max_result_bytes=1_048_576,
         ))
