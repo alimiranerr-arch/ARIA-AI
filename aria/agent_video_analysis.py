@@ -68,8 +68,12 @@ class VideoEvent:
 
 def _build_operation_graph(events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Build a cautious chronological graph; edges do not imply causation."""
+    ordered_events = sorted(
+        enumerate(events),
+        key=lambda pair: (pair[1]["start_seconds"], pair[1]["end_seconds"], pair[0]),
+    )
     nodes: list[dict[str, Any]] = []
-    for index, event in enumerate(events):
+    for index, (_source_index, event) in enumerate(ordered_events):
         context = event.get("blender_context", {})
         if not isinstance(context, Mapping):
             context = {}
@@ -117,6 +121,121 @@ def _build_operation_graph(events: Sequence[Mapping[str, Any]]) -> dict[str, Any
         "interpretation": (
             "Edges express observed chronology only, not causation. State continuity "
             "is marked only when both adjacent states were explicitly described."
+        ),
+    }
+
+
+def _operation_tokens(node: Mapping[str, Any]) -> frozenset[str]:
+    """Normalize visible operation labels without external semantic guessing."""
+    import re
+    raw = " ".join(
+        str(node.get(key, ""))
+        for key in ("operation", "event_type", "summary")
+    ).casefold()
+    return frozenset(token for token in re.findall(r"[a-z0-9_]+", raw) if len(token) > 1)
+
+
+def compare_blender_operation_graphs(
+    first_graph: Mapping[str, Any],
+    second_graph: Mapping[str, Any],
+    *,
+    minimum_similarity: float = 0.5,
+) -> dict[str, Any]:
+    """Compare two evidence-linked video graphs using transparent token overlap.
+
+    This is a lexical comparison aid, not semantic equivalence or model training.
+    """
+    if not isinstance(first_graph, Mapping) or not isinstance(second_graph, Mapping):
+        raise VideoAnalysisError("Both operation graphs must be mappings")
+    if (
+        isinstance(minimum_similarity, bool)
+        or not isinstance(minimum_similarity, (int, float))
+        or not math.isfinite(float(minimum_similarity))
+        or not 0.0 <= float(minimum_similarity) <= 1.0
+    ):
+        raise VideoAnalysisError("minimum_similarity must be between 0 and 1")
+    first_nodes, second_nodes = first_graph.get("nodes"), second_graph.get("nodes")
+    if (
+        not isinstance(first_nodes, Sequence) or isinstance(first_nodes, (str, bytes))
+        or not isinstance(second_nodes, Sequence) or isinstance(second_nodes, (str, bytes))
+        or len(first_nodes) > MAX_EVENTS or len(second_nodes) > MAX_EVENTS
+    ):
+        raise VideoAnalysisError("Each graph must contain a bounded node list")
+
+    def validate_nodes(nodes: Sequence[Any]) -> list[Mapping[str, Any]]:
+        checked: list[Mapping[str, Any]] = []
+        for node in nodes:
+            if (
+                not isinstance(node, Mapping)
+                or not isinstance(node.get("operation"), str)
+                or not isinstance(node.get("summary"), str)
+                or not isinstance(node.get("event_type"), str)
+                or isinstance(node.get("start_seconds"), bool)
+                or not isinstance(node.get("start_seconds"), (int, float))
+                or not math.isfinite(float(node["start_seconds"]))
+            ):
+                raise VideoAnalysisError("Operation graph contains an invalid node")
+            checked.append(node)
+        return checked
+
+    left = validate_nodes(first_nodes)
+    right = validate_nodes(second_nodes)
+    pairs: list[dict[str, Any]] = []
+    used_right: set[int] = set()
+    for left_index, left_node in enumerate(left):
+        left_tokens = _operation_tokens(left_node)
+        best: tuple[float, int] | None = None
+        for right_index, right_node in enumerate(right):
+            if right_index in used_right:
+                continue
+            right_tokens = _operation_tokens(right_node)
+            union = left_tokens | right_tokens
+            score = len(left_tokens & right_tokens) / len(union) if union else 0.0
+            candidate = (score, -right_index)
+            if best is None or candidate > (best[0], -best[1]):
+                best = (score, right_index)
+        if best is None or best[0] < float(minimum_similarity):
+            continue
+        score, right_index = best
+        used_right.add(right_index)
+        right_node = right[right_index]
+        pairs.append({
+            "first_event_index": left_node.get("event_index", left_index),
+            "second_event_index": right_node.get("event_index", right_index),
+            "first_operation": left_node["operation"],
+            "second_operation": right_node["operation"],
+            "similarity": round(score, 4),
+            "first_timestamp_seconds": float(left_node["start_seconds"]),
+            "second_timestamp_seconds": float(right_node["start_seconds"]),
+            "first_evidence": {
+                "visual": list(left_node.get("visual_evidence", [])),
+                "audio": list(left_node.get("audio_evidence", [])),
+                "ocr": list(left_node.get("ocr_evidence", [])),
+            },
+            "second_evidence": {
+                "visual": list(right_node.get("visual_evidence", [])),
+                "audio": list(right_node.get("audio_evidence", [])),
+                "ocr": list(right_node.get("ocr_evidence", [])),
+            },
+        })
+    return {
+        "status": "compared",
+        "method": "normalized_token_jaccard",
+        "matches": pairs,
+        "unmatched_first_event_indexes": [
+            node.get("event_index", index)
+            for index, node in enumerate(left)
+            if not any(pair["first_event_index"] == node.get("event_index", index) for pair in pairs)
+        ],
+        "unmatched_second_event_indexes": [
+            node.get("event_index", index)
+            for index, node in enumerate(right)
+            if index not in used_right
+        ],
+        "limitations": (
+            "Lexical overlap only: matches are candidates, not proof of equivalent Blender "
+            "operations. Review timestamps and cited evidence. No video is retained or used "
+            "to train model weights by this comparison."
         ),
     }
 
