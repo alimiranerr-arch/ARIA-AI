@@ -207,7 +207,7 @@ class OllamaLocalVideoProvider:
                         "before_observation": "appearance supported by earlier supplied frame, otherwise unknown",
                         "after_observation": "appearance supported by later supplied frame, otherwise unknown",
                         "observed_change": "directly visible geometric or shading change, otherwise unknown",
-                        "evidence_frame_indexes": ["only indexes from supplied frame manifest"],
+                        "evidence_frame_indexes": [0],  # integer frame indexes from supplied manifest only
                         "confidence": "number from 0 to 1",
                         "uncertainty": "what cannot be established from the supplied frames",
                     },
