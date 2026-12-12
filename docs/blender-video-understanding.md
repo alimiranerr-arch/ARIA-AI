@@ -76,7 +76,8 @@ Do not hallucinate hidden settings from the final render.
   segments, but no ASR model is bundled.
 - `aria/agent_video_analysis.py` defines a provider-neutral, evidence-indexed
   analysis contract and validates timestamped events, including temporal
-  alignment between cited evidence and each event.
+  alignment between cited evidence and each event. Results include frame paths,
+  timestamps, and transcript excerpts for cited observations.
 - `aria/agent_ollama_video.py` can send bounded local JPEG frame batches to an
   explicitly installed Ollama vision model over loopback only. It is an
   experimental adapter, not yet end-to-end validated; no model is bundled.
