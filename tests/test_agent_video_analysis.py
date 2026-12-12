@@ -187,7 +187,7 @@ def test_composed_video_pipeline_uses_timestamped_audio_and_visual_evidence(tmp_
             audio.writeframes(b"\\x00\\x00" * 16_000)
         return {"audio_file": output_file}
 
-    monkeypatch.setattr(intake, "extract_frames", fake_extract_frames)
+    monkeypatch.setattr(intake, "extract_frames_scene_aware", fake_extract_frames)
     monkeypatch.setattr(intake, "extract_audio", fake_extract_audio)
     audio = AudioTranscriber(
         tmp_path,
@@ -363,3 +363,68 @@ def test_video_request_rejects_ocr_timestamp_not_matching_frame():
                 "bbox_normalized": [0.1, 0.2, 0.3, 0.1],
             }],
         )
+
+
+def test_composed_pipeline_includes_optional_timestamped_ocr(tmp_path: Path, monkeypatch):
+    from aria.agent_video import VideoIntake, VideoMetadata
+    from aria.agent_video_ocr import TesseractVideoOCR
+    from aria.agent_video_pipeline import BlenderVideoPipeline
+
+    intake = VideoIntake(tmp_path)
+    monkeypatch.setattr(
+        intake,
+        "probe",
+        lambda _path: VideoMetadata(
+            path="lesson.mp4",
+            size_bytes=100,
+            duration_seconds=3.0,
+            width=640,
+            height=480,
+            has_audio=False,
+            video_codec="h264",
+            audio_codec=None,
+        ),
+    )
+    monkeypatch.setattr(
+        intake,
+        "extract_frames_scene_aware",
+        lambda *_args, **_kwargs: {
+            "output_directory": "frames",
+            "frame_count": 1,
+            "interval_seconds": 2,
+            "requested_interval_seconds": 2,
+            "frames": [{
+                "path": "frames/frame-0001.jpg",
+                "timestamp_seconds": 1.0,
+                "kind": "uniform",
+            }],
+        },
+    )
+    ocr = TesseractVideoOCR(tmp_path)
+    observations = [{
+        "frame_index": 0,
+        "timestamp_seconds": 1.0,
+        "text": "Geometry Nodes",
+        "confidence": 0.95,
+        "bbox_normalized": [0.1, 0.2, 0.4, 0.08],
+    }]
+    monkeypatch.setattr(
+        ocr,
+        "analyze_frames",
+        lambda _frames: {
+            "status": "completed",
+            "engine": "tesseract",
+            "observation_count": 1,
+            "observations": observations,
+        },
+    )
+    event = _event()
+    event["visual_evidence"] = []
+    event["ocr_evidence"] = [0]
+    pipeline = BlenderVideoPipeline(intake, VideoAnalyzer(StaticProvider([event])), ocr=ocr)
+
+    result = pipeline.analyze_file("lesson.mp4", "frames")
+
+    assert result["ocr_status"] == "completed"
+    assert result["ocr_observations"] == 1
+    assert result["analysis"]["events"][0]["ocr_evidence_details"][0]["text"] == "Geometry Nodes"
