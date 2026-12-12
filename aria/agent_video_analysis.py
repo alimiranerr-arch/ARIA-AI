@@ -709,6 +709,74 @@ def compare_blender_operation_graphs(
     }
 
 
+def _build_video_knowledge_records(
+    events: Sequence[Mapping[str, Any]], domain: str
+) -> list[dict[str, Any]]:
+    """Create review-only, searchable notes for either learning domain."""
+    import json
+    records: list[dict[str, Any]] = []
+    for index, event in enumerate(events[:MAX_EVENTS]):
+        if not isinstance(event, Mapping):
+            continue
+        context = event.get("domain_context", {})
+        if not isinstance(context, Mapping):
+            context = {}
+        safe_context: dict[str, Any] = {}
+        searchable_values: list[str] = []
+        for key, value in list(context.items())[:40]:
+            if not isinstance(key, str):
+                continue
+            if isinstance(value, (str, int, float, bool)) or value is None:
+                safe_value = value[:2000] if isinstance(value, str) else value
+            elif isinstance(value, (list, tuple)):
+                safe_value = [
+                    item[:500] if isinstance(item, str) else item
+                    for item in list(value)[:30]
+                    if isinstance(item, (str, int, float, bool)) or item is None
+                ]
+            elif isinstance(value, Mapping):
+                safe_value = {
+                    str(child_key)[:100]: (
+                        child_value[:500] if isinstance(child_value, str) else child_value
+                    )
+                    for child_key, child_value in list(value.items())[:30]
+                    if isinstance(child_key, str)
+                    and (isinstance(child_value, (str, int, float, bool)) or child_value is None)
+                }
+            else:
+                continue
+            safe_context[key[:100]] = safe_value
+            searchable_values.append(key)
+            searchable_values.append(json.dumps(safe_value, ensure_ascii=False, default=str)[:2000])
+        event_type = str(event.get("event_type", "observation"))[:100]
+        summary = str(event.get("summary", ""))[:MAX_TEXT_CHARS]
+        timestamp = float(event.get("start_seconds", 0.0))
+        title = event_type.replace("_", " ").strip().title() or "Video observation"
+        visual = list(event.get("visual_evidence", []))[:100]
+        audio = list(event.get("audio_evidence", []))[:100]
+        ocr = list(event.get("ocr_evidence", []))[:100]
+        confidence = float(event.get("confidence", 0.0))
+        search_text = " ".join([domain, event_type, summary, *searchable_values])[:16_000]
+        records.append({
+            "event_index": index,
+            "timestamp_seconds": timestamp,
+            "title": title[:240],
+            "summary": summary,
+            "search_text": search_text,
+            "domain_context": safe_context,
+            "visual_evidence": visual,
+            "audio_evidence": audio,
+            "ocr_evidence": ocr,
+            "confidence": confidence,
+            "uncertainty": str(event.get("uncertainty", ""))[:MAX_TEXT_CHARS],
+            "review_required": confidence < 0.75,
+            "review_status": "pending",
+            "approved_for_training": False,
+            "source_video_retained": False,
+        })
+    return records
+
+
 class VideoAnalysisProvider:
     """Protocol-like base contract for an explicitly configured analyzer."""
 
@@ -981,6 +1049,7 @@ class VideoAnalyzer:
         events.sort(key=lambda event: (event.start_seconds, event.end_seconds))
         event_records = [
             {
+                "event_index": event_index,
                 "start_seconds": event.start_seconds,
                 "end_seconds": event.end_seconds,
                 "event_type": event.event_type,
@@ -1018,7 +1087,7 @@ class VideoAnalyzer:
                 "confidence": event.confidence,
                 "uncertainty": event.uncertainty,
             }
-            for event in events
+            for event_index, event in enumerate(events)
         ]
 
         answer = None
@@ -1086,6 +1155,11 @@ class VideoAnalyzer:
             "blender_knowledge_records": (
                 _build_blender_knowledge_records(operation_graph)
                 if isinstance(operation_graph, Mapping) else []
+            ),
+            "knowledge_records": (
+                _build_blender_knowledge_records(operation_graph)
+                if request.domain == "blender" and isinstance(operation_graph, Mapping)
+                else _build_video_knowledge_records(event_records, request.domain)
             ),
             "evidence_policy": "Every event is grounded in supplied frame, transcript, and/or OCR evidence indexes.",
         }
