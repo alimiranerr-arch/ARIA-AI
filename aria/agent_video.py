@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 import shutil
 import subprocess
-from typing import Any
+from typing import Any, Sequence
 
 from aria.agent_kernel import PermissionTier, ToolRegistry, ToolSpec
 
@@ -200,8 +200,9 @@ class VideoIntake:
         interval_seconds: int = 2,
         max_frames: int = 300,
         scene_threshold: float = 0.12,
+        focus_timestamps: Sequence[float] = (),
     ) -> dict[str, Any]:
-        """Combine full-video uniform samples with detected visual scene changes."""
+        """Combine uniform, scene-change, and question-focused evidence frames."""
         if type(max_frames) is not int or not 1 <= max_frames <= MAX_FRAMES:
             raise VideoIntakeError(f"max_frames must be between 1 and {MAX_FRAMES}")
         if (
@@ -210,104 +211,155 @@ class VideoIntake:
             or not 0.05 <= float(scene_threshold) <= 0.9
         ):
             raise VideoIntakeError("scene_threshold must be between 0.05 and 0.9")
+        if not isinstance(focus_timestamps, Sequence) or isinstance(focus_timestamps, (str, bytes)):
+            raise VideoIntakeError("focus_timestamps must be a sequence of timestamps")
+        if len(focus_timestamps) > 20:
+            raise VideoIntakeError("At most 20 question-focused timestamps are allowed")
 
-        uniform_budget = max_frames if max_frames == 1 else max(1, max_frames // 2)
-        scene_budget = max_frames - uniform_budget
+        metadata = self.probe(relative_path)
+        clean_focus: list[float] = []
+        for value in focus_timestamps:
+            if (
+                isinstance(value, bool) or not isinstance(value, (int, float))
+                or not math.isfinite(float(value))
+                or not 0 <= float(value) <= metadata.duration_seconds
+            ):
+                raise VideoIntakeError("A question-focused timestamp is invalid")
+            stamp = float(value)
+            if not any(abs(stamp - prior) < 0.5 for prior in clean_focus):
+                clean_focus.append(stamp)
+
+        focus_budget = min(len(clean_focus), max_frames // 4)
+        clean_focus = clean_focus[:focus_budget]
+        remaining_budget = max_frames - focus_budget
+        uniform_budget = remaining_budget if remaining_budget == 1 else max(1, remaining_budget // 2)
+        scene_budget = remaining_budget - uniform_budget
         base = self.extract_frames(
             relative_path,
             output_directory,
             interval_seconds=interval_seconds,
             max_frames=uniform_budget,
         )
-        if scene_budget == 0:
-            base["sampling_strategy"] = "uniform"
-            base["scene_frames_added"] = 0
-            return base
-
-        metadata = self.probe(relative_path)
         source = self._workspace_path(relative_path, must_exist=True)
         output = self._workspace_path(output_directory, must_exist=False)
         if not output.is_dir():
             raise VideoIntakeError("Scene-aware output directory is unavailable")
-        scene_dir = output / "scene-changes"
-        if scene_dir.exists() or scene_dir.is_symlink():
-            shutil.rmtree(output, ignore_errors=True)
-            raise VideoIntakeError("Scene-change output directory already exists")
-        scene_dir.mkdir(mode=0o700)
-        pattern = scene_dir / "scene-%04d.jpg"
-        scene_filter = (
-            f"select='gt(scene,{float(scene_threshold):.3f})',"
-            "scale='min(1920,iw)':-2,showinfo"
-        )
-        try:
-            completed = subprocess.run(
-                [
-                    self.ffmpeg, "-nostdin", "-v", "info", "-i", str(source),
-                    "-vf", scene_filter, "-vsync", "vfr",
-                    "-frames:v", str(scene_budget), "-q:v", "4", "-n", str(pattern),
-                ],
-                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                check=False,
-                timeout=max(self.timeout_seconds, min(300, int(metadata.duration_seconds) + 30)),
-                shell=False,
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            shutil.rmtree(output, ignore_errors=True)
-            raise VideoIntakeError("Scene-change detection could not be completed") from exc
 
-        scene_files = sorted(scene_dir.glob("scene-*.jpg"))
-        scene_log = completed.stderr.decode("utf-8", errors="replace") if completed.stderr else ""
-        scene_timestamps = [
-            float(value) for value in re.findall(
-                r"pts_time:([+-]?(?:\d+(?:\.\d*)?|\.\d+))", scene_log
+        scene_records: list[dict[str, Any]] = []
+        if scene_budget > 0:
+            scene_dir = output / "scene-changes"
+            if scene_dir.exists() or scene_dir.is_symlink():
+                shutil.rmtree(output, ignore_errors=True)
+                raise VideoIntakeError("Scene-change output directory already exists")
+            scene_dir.mkdir(mode=0o700)
+            pattern = scene_dir / "scene-%04d.jpg"
+            scene_filter = (
+                f"select='gt(scene,{float(scene_threshold):.3f})',"
+                "scale='min(1920,iw)':-2,showinfo"
             )
-        ]
-        if (
-            completed.returncode != 0
-            or len(scene_files) != len(scene_timestamps)
-            or len(scene_files) > scene_budget
-            or any(not 0 <= stamp <= metadata.duration_seconds for stamp in scene_timestamps)
-            or any(path.stat().st_size > MAX_FRAME_BYTES for path in scene_files)
-        ):
-            shutil.rmtree(output, ignore_errors=True)
-            raise VideoIntakeError("Scene-change extraction failed or timestamps were unavailable")
+            try:
+                completed = subprocess.run(
+                    [
+                        self.ffmpeg, "-nostdin", "-v", "info", "-i", str(source),
+                        "-vf", scene_filter, "-vsync", "vfr",
+                        "-frames:v", str(scene_budget), "-q:v", "4", "-n", str(pattern),
+                    ],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    check=False,
+                    timeout=max(self.timeout_seconds, min(300, int(metadata.duration_seconds) + 30)),
+                    shell=False,
+                )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                shutil.rmtree(output, ignore_errors=True)
+                raise VideoIntakeError("Scene-change detection could not be completed") from exc
+            scene_files = sorted(scene_dir.glob("scene-*.jpg"))
+            scene_log = completed.stderr.decode("utf-8", errors="replace") if completed.stderr else ""
+            scene_timestamps = [
+                float(value) for value in re.findall(
+                    r"pts_time:([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))", scene_log
+                )
+            ]
+            if (
+                completed.returncode != 0
+                or len(scene_files) != len(scene_timestamps)
+                or len(scene_files) > scene_budget
+                or any(not 0 <= stamp <= metadata.duration_seconds for stamp in scene_timestamps)
+                or any(path.stat().st_size > MAX_FRAME_BYTES for path in scene_files)
+            ):
+                shutil.rmtree(output, ignore_errors=True)
+                raise VideoIntakeError("Scene-change extraction failed or timestamps were unavailable")
+            scene_records = [
+                {
+                    "path": path.relative_to(self.root).as_posix(),
+                    "timestamp_seconds": stamp,
+                    "kind": "scene_change",
+                }
+                for path, stamp in zip(scene_files, scene_timestamps)
+            ]
 
-        scene_records = [
-            {
-                "path": path.relative_to(self.root).as_posix(),
-                "timestamp_seconds": stamp,
-                "kind": "scene_change",
-            }
-            for path, stamp in zip(scene_files, scene_timestamps)
-        ]
-        uniform_records = [
-            {**frame, "kind": "uniform"}
-            for frame in base["frames"]
-        ]
+        focus_records: list[dict[str, Any]] = []
+        for index, requested_stamp in enumerate(clean_focus):
+            target = output / f"focus-{index + 1:03d}.jpg"
+            try:
+                focused = subprocess.run(
+                    [
+                        self.ffmpeg, "-nostdin", "-v", "info",
+                        "-ss", f"{requested_stamp:.3f}", "-i", str(source),
+                        "-frames:v", "1", "-vf", "scale='min(1920,iw)':-2,showinfo",
+                        "-q:v", "4", "-n", str(target),
+                    ],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    check=False, timeout=self.timeout_seconds, shell=False,
+                )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                shutil.rmtree(output, ignore_errors=True)
+                raise VideoIntakeError("Question-focused frame extraction failed") from exc
+            focus_log = focused.stderr.decode("utf-8", errors="replace") if focused.stderr else ""
+            focus_times = re.findall(
+                r"pts_time:([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))", focus_log
+            )
+            if (
+                focused.returncode != 0 or not target.is_file()
+                or target.stat().st_size <= 0 or target.stat().st_size > MAX_FRAME_BYTES
+                or len(focus_times) != 1
+            ):
+                shutil.rmtree(output, ignore_errors=True)
+                raise VideoIntakeError("Question-focused frame timestamp could not be verified")
+            actual_stamp = float(focus_times[0])
+            if not 0 <= actual_stamp <= metadata.duration_seconds:
+                shutil.rmtree(output, ignore_errors=True)
+                raise VideoIntakeError("Question-focused frame timestamp is outside the video")
+            focus_records.append({
+                "path": target.relative_to(self.root).as_posix(),
+                "timestamp_seconds": actual_stamp,
+                "kind": "question_focus",
+                "requested_timestamp_seconds": requested_stamp,
+            })
+
+        uniform_records = [{**frame, "kind": "uniform"} for frame in base["frames"]]
         combined = sorted(
-            uniform_records + scene_records,
+            uniform_records + scene_records + focus_records,
             key=lambda frame: frame["timestamp_seconds"],
         )
-        # A scene detector can select a frame already represented by the
-        # uniform sampler; retain one evidence frame for near-identical times.
         deduplicated: list[dict[str, Any]] = []
         for frame in combined:
             if (
                 deduplicated
                 and abs(frame["timestamp_seconds"] - deduplicated[-1]["timestamp_seconds"]) < 0.25
             ):
+                # Prefer the question-focused evidence when two samplers overlap.
+                if frame.get("kind") == "question_focus":
+                    deduplicated[-1] = frame
                 continue
             deduplicated.append(frame)
-        total_bytes = sum(
-            (self.root / frame["path"]).stat().st_size for frame in deduplicated
-        )
+        total_bytes = sum((self.root / frame["path"]).stat().st_size for frame in deduplicated)
         if (
             len(deduplicated) > max_frames
             or total_bytes > MAX_FRAME_OUTPUT_BYTES
             or any((self.root / frame["path"]).stat().st_size > MAX_FRAME_BYTES for frame in deduplicated)
         ):
             shutil.rmtree(output, ignore_errors=True)
-            raise VideoIntakeError("Combined scene-aware frames exceeded the output budget")
+            raise VideoIntakeError("Combined evidence frames exceeded the output budget")
 
         return {
             **base,
@@ -315,7 +367,12 @@ class VideoIntake:
             "frames": deduplicated,
             "timestamps_seconds": [frame["timestamp_seconds"] for frame in deduplicated],
             "scene_frames_added": len(scene_records),
-            "sampling_strategy": "uniform_plus_scene_changes",
+            "question_focus_frames_added": len(focus_records),
+            "question_focus_timestamps": clean_focus,
+            "sampling_strategy": (
+                "uniform_plus_scene_changes_plus_question_focus"
+                if focus_records else "uniform_plus_scene_changes"
+            ),
             "scene_threshold": float(scene_threshold),
         }
 
