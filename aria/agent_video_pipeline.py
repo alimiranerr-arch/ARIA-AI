@@ -14,6 +14,7 @@ from aria.agent_video import VideoIntake
 from aria.agent_video_analysis import VideoAnalyzer
 from aria.agent_video_ocr import TesseractVideoOCR
 from training.video_source_catalog import VideoSourceCatalog
+from training.video_knowledge_store import VideoKnowledgeStore
 
 
 class BlenderVideoPipeline:
@@ -44,6 +45,7 @@ class BlenderVideoPipeline:
         self.audio_transcriber = audio_transcriber
         self.ocr = ocr
         self.source_catalog = VideoSourceCatalog(intake.root)
+        self.knowledge_store = VideoKnowledgeStore(intake.root)
 
     def analyze_file(
         self,
@@ -99,6 +101,19 @@ class BlenderVideoPipeline:
             domain=domain,
         )
         analysis = self.analyzer.analyze(request)
+        knowledge_storage = {
+            "status": "not_stored",
+            "inserted": 0,
+            "duplicates_skipped": 0,
+            "approved_for_training": False,
+        }
+        if analysis.get("analysis_performed") and analysis.get("knowledge_records"):
+            knowledge_storage = self.knowledge_store.add_records(
+                analysis["knowledge_records"],
+                domain=domain,
+                source_id=f"local-video:{relative_path}",
+                source_ref=relative_path,
+            )
         return {
             "status": "completed" if analysis.get("analysis_performed") else "preprocessed",
             "source": relative_path,
@@ -126,6 +141,8 @@ class BlenderVideoPipeline:
             "ocr_observations": ocr_result["observation_count"],
             "ocr_engine": ocr_result.get("engine"),
             "transcript_text_without_timestamps": transcript_text if not transcript_segments else None,
+            "knowledge_storage": knowledge_storage,
+            "knowledge_library": self.knowledge_store.stats(),
             "analysis": analysis,
         }
 
@@ -156,3 +173,4 @@ class BlenderVideoPipeline:
             max_result_bytes=1_048_576,
         ))
         self.source_catalog.register(registry)
+        self.knowledge_store.register(registry)
