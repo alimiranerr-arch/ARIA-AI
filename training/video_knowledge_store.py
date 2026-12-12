@@ -26,6 +26,14 @@ MAX_TOTAL_RECORDS = 100_000
 ALLOWED_DOMAINS = {"blender", "programming", "general"}
 
 
+def _search_tokens(value: str) -> set[str]:
+    """Tokenize multilingual prose while preserving common code-language symbols."""
+    return {
+        token for token in re.findall(r"[\w+#.-]+", value.casefold(), flags=re.UNICODE)
+        if token and token not in {".", "-", "+", "#"}
+    }
+
+
 class VideoKnowledgeStoreError(ValueError):
     """Raised when a knowledge-store path, record, or query is invalid."""
 
@@ -220,7 +228,7 @@ class VideoKnowledgeStore:
             raise VideoKnowledgeStoreError("Unsupported search domain")
         if type(limit) is not int or not 1 <= limit <= 50:
             raise VideoKnowledgeStoreError("limit must be between 1 and 50")
-        terms = set(re.findall(r"[a-z0-9_]+", query.casefold()))
+        terms = _search_tokens(query)
         if not terms:
             return {"count": 0, "results": [], "method": "lexical_token_overlap"}
         connection = self._connect()
@@ -238,7 +246,7 @@ class VideoKnowledgeStore:
             connection.close()
         ranked = []
         for row in rows:
-            tokens = set(re.findall(r"[a-z0-9_]+", row["search_text"].casefold()))
+            tokens = _search_tokens(row["search_text"])
             overlap = terms & tokens
             if overlap:
                 ranked.append((len(overlap) / len(terms), row))
