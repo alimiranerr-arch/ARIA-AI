@@ -24,10 +24,15 @@
   Ollama model already installed on the same machine. It is restricted to a
   loopback HTTP endpoint, disables proxies and redirects, and treats model
   output as untrusted. No model is downloaded or bundled.
-- `aria/agent_video.py` provides a scene-aware sampler used by the composed
-  pipeline. It combines uniform full-video coverage with a bounded second pass
-  for FFmpeg-detected visual scene changes. This is not frame-by-frame capture
-  and can still miss brief UI actions.
+- `aria/agent_video.py` provides a bounded scene-aware sampler used by the
+  composed pipeline. It combines uniform full-video coverage with FFmpeg-
+  detected visual scene changes. When timestamped narration is available, the
+  pipeline token-matches the user's question against transcript segments and
+  reserves up to one quarter of the frame budget (maximum 20 requested moments)
+  for extra frames around the most relevant segment midpoints. Each focused
+  frame retains its actual FFmpeg timestamp and is labeled
+  `question_focus`. This is sparse sampling, not frame-by-frame capture, and
+  it can still miss brief UI actions.
 - `aria/agent_video_ocr.py` optionally runs a preinstalled local Tesseract
   engine on extracted frames. It records word-level text, normalized bounding
   boxes, confidence, and source-frame timestamps.
