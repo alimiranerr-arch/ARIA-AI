@@ -86,7 +86,7 @@ class TesseractVideoOCR:
     @staticmethod
     def _jpeg_dimensions(path: Path) -> tuple[int, int]:
         data = path.read_bytes()
-        if len(data) < 4 or not data.startswith(b"\\xff\\xd8"):
+        if len(data) < 4 or not data.startswith(b"\xff\xd8"):
             raise VideoOCRError("OCR input is not a valid JPEG")
         offset = 2
         while offset + 4 <= len(data):
@@ -153,7 +153,6 @@ class TesseractVideoOCR:
                     confidence = float(row["conf"])
                     left, top = int(row["left"]), int(row["top"])
                     width, height = int(row["width"]), int(row["height"])
-                    image_width, image_height = image_width, image_height
                 except (KeyError, TypeError, ValueError) as exc:
                     raise VideoOCRError("Tesseract returned malformed TSV data") from exc
                 if (
