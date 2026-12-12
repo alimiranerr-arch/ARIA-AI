@@ -797,6 +797,127 @@ class VideoKnowledgeStore:
         finally:
             connection.close()
 
+    def topic_progress(
+        self,
+        query: str,
+        *,
+        domain: str,
+        include_pending: bool = False,
+        limit: int = 100,
+    ) -> dict[str, Any]:
+        """Report source/evidence coverage for a topic, never learner mastery."""
+        if not isinstance(query, str) or not query.strip() or len(query) > 500:
+            raise VideoKnowledgeStoreError("Topic query must contain 1 to 500 characters")
+        if domain not in ALLOWED_DOMAINS:
+            raise VideoKnowledgeStoreError("Unsupported knowledge domain")
+        if type(include_pending) is not bool:
+            raise VideoKnowledgeStoreError("include_pending must be a boolean")
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise VideoKnowledgeStoreError("Topic progress limit must be between 1 and 500")
+        terms = _search_tokens(query)
+        if not terms:
+            return {
+                "query": query, "domain": domain, "matched_records": 0,
+                "status": "insufficient_evidence", "source_count": 0,
+                "evidence_coverage": {"records_with_evidence": 0, "records_without_evidence": 0, "percent": None},
+                "review_status_counts": {}, "observed_event_types": [],
+                "content_coverage_is_not_mastery": True,
+                "learner_mastery_measured": False,
+            }
+
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                """SELECT record_id, source_id, source_ref, event_index, timestamp_seconds,
+                          title, summary, search_text, evidence_json, content_json,
+                          review_status, approved_for_training
+                   FROM knowledge_records WHERE domain = ?
+                   ORDER BY created_at DESC LIMIT 10000""",
+                (domain,),
+            ).fetchall()
+        finally:
+            connection.close()
+
+        matched = []
+        for row in rows:
+            searchable = " ".join((row["title"], row["summary"], row["search_text"]))
+            overlap = terms & _search_tokens(searchable)
+            if overlap:
+                matched.append((len(overlap) / len(terms), row))
+        matched.sort(key=lambda item: (item[0], item[1]["timestamp_seconds"]), reverse=True)
+        matched = matched[:limit]
+
+        status_counts: dict[str, int] = {}
+        for _, row in matched:
+            status = row["review_status"]
+            status_counts[status] = status_counts.get(status, 0) + 1
+
+        active = [
+            row for _, row in matched
+            if row["review_status"] == "accepted"
+            or (include_pending and row["review_status"] == "pending")
+        ]
+        sources = {row["source_id"] for row in active}
+        with_evidence = 0
+        event_types: dict[str, int] = {}
+        evidence_types = {"visual": 0, "audio": 0, "ocr": 0}
+        observations = []
+        for row in active:
+            evidence = json.loads(row["evidence_json"])
+            has_evidence = any(evidence.get(kind) for kind in evidence_types)
+            if has_evidence:
+                with_evidence += 1
+            for kind in evidence_types:
+                if evidence.get(kind):
+                    evidence_types[kind] += 1
+            details = json.loads(row["content_json"])
+            event_type = details.get("event_type")
+            if isinstance(event_type, str) and event_type.strip():
+                event_types[event_type] = event_types.get(event_type, 0) + 1
+            observations.append({
+                "record_id": row["record_id"],
+                "source_id": row["source_id"],
+                "source_ref": row["source_ref"],
+                "timestamp_seconds": row["timestamp_seconds"],
+                "event_index": row["event_index"],
+                "title": row["title"],
+                "summary": row["summary"],
+                "evidence": evidence,
+                "review_status": row["review_status"],
+                "approved_for_training": bool(row["approved_for_training"]),
+            })
+
+        active_count = len(active)
+        return {
+            "query": query,
+            "domain": domain,
+            "status": "coverage_found" if active_count else "insufficient_evidence",
+            "matched_records": len(matched),
+            "active_records": active_count,
+            "source_count": len(sources),
+            "review_status_counts": status_counts,
+            "pending_excluded_from_active_coverage": not include_pending,
+            "rejected_records_excluded_from_active_coverage": True,
+            "evidence_coverage": {
+                "records_with_evidence": with_evidence,
+                "records_without_evidence": active_count - with_evidence,
+                "percent": round(100 * with_evidence / active_count, 1) if active_count else None,
+                "by_type_record_counts": evidence_types,
+            },
+            "observed_event_types": [
+                {"event_type": name, "record_count": count}
+                for name, count in sorted(event_types.items(), key=lambda item: (-item[1], item[0]))[:30]
+            ],
+            "source_linked_observations": observations[:50],
+            "coverage_definition": (
+                "Lexical topic matches among stored records in this domain. Evidence coverage is the share "
+                "of active records with at least one visual, audio, or OCR reference; it is not topic mastery."
+            ),
+            "content_coverage_is_not_mastery": True,
+            "learner_mastery_measured": False,
+            "model_weights_updated": False,
+        }
+
     def stats(self) -> dict[str, Any]:
         connection = self._connect()
         try:
@@ -886,6 +1007,20 @@ class VideoKnowledgeStore:
             argument_types={"domain": str, "limit": int},
             required_arguments=(),
             max_argument_bytes=2048,
+            max_result_bytes=1_048_576,
+        ))
+        registry.register(ToolSpec(
+            "video.knowledge_topic_progress",
+            lambda args: self.topic_progress(
+                args["query"], domain=args["domain"],
+                include_pending=args.get("include_pending", False),
+                limit=args.get("limit", 100),
+            ),
+            PermissionTier.READ_ONLY,
+            "Report topic-matched source and evidence coverage in one domain; never infer learner mastery or model training.",
+            argument_types={"query": str, "domain": str, "include_pending": bool, "limit": int},
+            required_arguments=("query", "domain"),
+            max_argument_bytes=4096,
             max_result_bytes=1_048_576,
         ))
         registry.register(ToolSpec(
