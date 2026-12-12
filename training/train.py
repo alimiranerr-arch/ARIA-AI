@@ -110,6 +110,11 @@ def main() -> None:
     else:
         print(f"Validation file not found ({args.validation_data}); validation is disabled.")
 
+    if not args.resume:
+        torch.manual_seed(args.seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(args.seed)
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     config = ARIAConfig(max_seq_len=args.seq_len)
     model = ARIAModel(config).to(device)
@@ -136,11 +141,6 @@ def main() -> None:
         if device.type == "cuda" and "cuda_rng_states" in checkpoint:
             torch.cuda.set_rng_state_all(checkpoint["cuda_rng_states"])
         print(f"Resuming from optimizer step {start_step}.")
-
-    else:
-        torch.manual_seed(args.seed)
-        if torch.cuda.is_available():
-            torch.cuda.manual_seed_all(args.seed)
 
     target_step = start_step + args.steps
     print(f"Device: {device}; parameters: {sum(p.numel() for p in model.parameters()):,}")
