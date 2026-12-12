@@ -97,9 +97,14 @@ class VideoAnalyzer:
         duration = float(duration_seconds)
         if not 0 < duration <= 30 * 60:
             raise VideoAnalysisError("Video duration must be within the 30-minute limit")
-        if len(frame_paths) != len(frame_timestamps) or not 1 <= len(frame_paths) <= MAX_FRAMES:
+        if (
+            not isinstance(frame_paths, Sequence) or isinstance(frame_paths, (str, bytes))
+            or not isinstance(frame_timestamps, Sequence) or isinstance(frame_timestamps, (str, bytes))
+            or len(frame_paths) != len(frame_timestamps)
+            or not 1 <= len(frame_paths) <= MAX_FRAMES
+        ):
             raise VideoAnalysisError("Provide 1..600 matching frame paths and timestamps")
-        if domain not in {"blender", "general"}:
+        if not isinstance(domain, str) or domain not in {"blender", "general"}:
             raise VideoAnalysisError("Supported analysis domains are blender and general")
         if not isinstance(user_question, str) or len(user_question) > 2_000:
             raise VideoAnalysisError("user_question must be text of at most 2000 characters")
@@ -123,8 +128,11 @@ class VideoAnalyzer:
             frames.append(FrameReference(path, stamp))
             previous = stamp
 
-        if len(transcript) > MAX_TRANSCRIPT_SEGMENTS:
-            raise VideoAnalysisError("Transcript contains too many segments")
+        if (
+            not isinstance(transcript, Sequence) or isinstance(transcript, (str, bytes))
+            or len(transcript) > MAX_TRANSCRIPT_SEGMENTS
+        ):
+            raise VideoAnalysisError("Transcript must be a bounded sequence of timestamped segments")
         segments: list[TranscriptSegment] = []
         previous_start = -1.0
         for item in transcript:
