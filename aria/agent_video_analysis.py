@@ -238,6 +238,24 @@ def _build_blender_procedure_recipe(
         parameters = node.get("parameters", {})
         if not isinstance(parameters, Mapping):
             parameters = {}
+        visual = list(node.get("visual_evidence", []))[:100]
+        audio = list(node.get("audio_evidence", []))[:100]
+        ocr = list(node.get("ocr_evidence", []))[:100]
+        review_flags: list[str] = []
+        if not visual:
+            review_flags.append("no_visual_evidence")
+        if not audio:
+            review_flags.append("no_audio_evidence")
+        if not ocr:
+            review_flags.append("no_ocr_evidence")
+        if not node.get("interaction_method") and not node.get("shortcut") and not node.get("menu_path"):
+            review_flags.append("interaction_method_not_identified")
+        if not parameters:
+            review_flags.append("no_parameters_observed")
+        if not node.get("before_state") or not node.get("after_state"):
+            review_flags.append("state_transition_incomplete")
+        if not geometry.get("observed_change") or str(geometry.get("observed_change")).casefold() == "unknown":
+            review_flags.append("viewport_result_not_identified")
         steps.append({
             "step_number": len(steps) + 1,
             "timestamp_seconds": node.get("start_seconds"),
@@ -250,9 +268,14 @@ def _build_blender_procedure_recipe(
             "before_state_observed": node.get("before_state"),
             "after_state_observed": node.get("after_state"),
             "viewport_result_observed": geometry.get("observed_change"),
-            "visual_evidence": list(node.get("visual_evidence", []))[:100],
-            "audio_evidence": list(node.get("audio_evidence", []))[:100],
-            "ocr_evidence": list(node.get("ocr_evidence", []))[:100],
+            "visual_evidence": visual,
+            "audio_evidence": audio,
+            "ocr_evidence": ocr,
+            "evidence_counts": {
+                "visual": len(visual), "audio": len(audio), "ocr": len(ocr),
+            },
+            "review_required": bool(review_flags) or float(node.get("confidence", 0.0)) < 0.75,
+            "review_flags": review_flags,
             "confidence": node.get("confidence", 0.0),
             "uncertainty": geometry.get(
                 "uncertainty",
@@ -264,6 +287,7 @@ def _build_blender_procedure_recipe(
         "title": "Observed Blender procedure",
         "step_count": len(steps),
         "steps": steps,
+        "review_required_step_count": sum(1 for step in steps if step["review_required"]),
         "execution_ready": False,
         "limitations": (
             "This is a draft reconstructed from sampled video evidence. Missing clicks, "
@@ -271,7 +295,6 @@ def _build_blender_procedure_recipe(
             "may make the sequence incomplete. Verify every step in Blender before use."
         ),
     }
-
 
 def _operation_tokens(node: Mapping[str, Any]) -> frozenset[str]:
     """Normalize visible operation labels without external semantic guessing."""
