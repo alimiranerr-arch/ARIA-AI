@@ -13,6 +13,7 @@ from aria.agent_kernel import PermissionTier, ToolRegistry, ToolSpec
 from aria.agent_video import VideoIntake
 from aria.agent_video_analysis import VideoAnalyzer
 from aria.agent_video_ocr import TesseractVideoOCR
+from training.video_source_catalog import VideoSourceCatalog
 
 
 class BlenderVideoPipeline:
@@ -42,6 +43,7 @@ class BlenderVideoPipeline:
         self.analyzer = analyzer
         self.audio_transcriber = audio_transcriber
         self.ocr = ocr
+        self.source_catalog = VideoSourceCatalog(intake.root)
 
     def analyze_file(
         self,
@@ -148,3 +150,4 @@ class BlenderVideoPipeline:
             max_argument_bytes=16_384,
             max_result_bytes=1_048_576,
         ))
+        self.source_catalog.register(registry)
