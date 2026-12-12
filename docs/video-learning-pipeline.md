@@ -193,6 +193,20 @@ languages, UI scales, and tutorial styles.
   tracks, four distinct source slots per language, and a target of 600 videos.
 - The current counters intentionally remain at zero: no 600-video set has been
   verified, ingested, or analyzed. Empty source slots are not fabricated URLs.
+- The local Ollama vision adapter has a separate programming-tutorial prompt and
+  schema. It extracts only legible code, named APIs, commands, errors, observed
+  debugging changes, outputs, project paths, tools, and dependencies, each tied
+  to frame/transcript/OCR evidence. It must not complete cropped code, invent
+  fixes, or predict output.
+- Programming analysis now returns a learner-facing `teaching_module` draft
+  containing evidence-linked lesson steps, learning objectives, practice
+  exercises, and source-grounded review questions. Missing code or details are
+  marked explicitly. Exercises are drafts for human review, not proof that the
+  code is correct or safe to run.
+- To analyze an authorized local programming tutorial, call
+  `video.analyze_file` with `domain="programming"`; Blender remains a separate
+  `domain="blender"` path. The complete analysis, including the teaching
+  module, is included in the pipeline result.
 - ARIA has two substantial parallel learning pillars: software development (the 150-language / 600-video curriculum) and Blender as a separate 3D specialty. Blender covers modeling, sculpting, UV mapping, materials, lighting, rigging, animation, simulation, Geometry Nodes, rendering, and Blender Python. Blender is not excluded and is not counted among the 150 programming-language tracks.
 - For each source, the intended sequence is URL/title verification, rights and
   access review, authorized transcript or local-media intake, timestamped
