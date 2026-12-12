@@ -616,3 +616,54 @@ def test_video_analyzer_registers_cross_video_comparison_tool():
 
     assert result["status"] == "compared"
     assert len(result["matches"]) == 1
+
+
+
+def test_cross_video_comparison_reports_method_and_order_differences():
+    first = {
+        "nodes": [
+            {
+                "event_index": 0, "operation": "Add Bevel Modifier",
+                "event_type": "modifier", "summary": "Bevel modifier added.",
+                "start_seconds": 1.0, "interaction_method": "keyboard shortcut",
+                "shortcut": "Ctrl+B", "menu_path": None,
+                "parameters": {"segments": 3}, "visual_evidence": [0],
+            },
+            {
+                "event_index": 1, "operation": "Move Camera",
+                "event_type": "camera", "summary": "Camera moved.",
+                "start_seconds": 2.0, "interaction_method": "toolbar",
+                "shortcut": None, "menu_path": None,
+                "parameters": {}, "visual_evidence": [1],
+            },
+        ]
+    }
+    second = {
+        "nodes": [
+            {
+                "event_index": 4, "operation": "Move Camera",
+                "event_type": "camera", "summary": "Camera moved.",
+                "start_seconds": 5.0, "interaction_method": "toolbar",
+                "shortcut": None, "menu_path": None,
+                "parameters": {}, "visual_evidence": [4],
+            },
+            {
+                "event_index": 5, "operation": "Add Bevel Modifier",
+                "event_type": "modifier", "summary": "Bevel modifier added.",
+                "start_seconds": 6.0, "interaction_method": "menu",
+                "shortcut": None, "menu_path": "Add Modifier > Bevel",
+                "parameters": {"segments": 5}, "visual_evidence": [5],
+            },
+        ]
+    }
+
+    result = compare_blender_operation_graphs(first, second, minimum_similarity=0.45)
+
+    bevel = next(pair for pair in result["matches"] if pair["first_event_index"] == 0)
+    assert bevel["interaction_method_comparison"]["different"] is True
+    assert bevel["shortcut_comparison"]["first"] == "Ctrl+B"
+    assert bevel["menu_path_comparison"]["second"] == "Add Modifier > Bevel"
+    assert bevel["parameter_comparison"]["first"]["segments"] == 3
+    assert bevel["parameter_comparison"]["second"]["segments"] == 5
+    assert result["order_comparison"]["matched_operations_reordered"] is True
+    assert result["order_comparison"]["causality_claimed"] is False
