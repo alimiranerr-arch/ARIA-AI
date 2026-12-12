@@ -456,12 +456,16 @@ def compare_blender_operation_graphs(
             },
         })
     alternative_method_candidates: list[dict[str, Any]] = []
+    candidate_pairs_checked = 0
     for left_index, left_node in enumerate(left):
         left_event_index = left_node.get("event_index", left_index)
         left_tokens = _outcome_tokens(left_node)
         if len(left_tokens) < 2:
             continue
         for right_index, right_node in enumerate(right):
+            candidate_pairs_checked += 1
+            if candidate_pairs_checked > 10_000:
+                break
             right_event_index = right_node.get("event_index", right_index)
             right_tokens = _outcome_tokens(right_node)
             union = left_tokens | right_tokens
@@ -498,7 +502,7 @@ def compare_blender_operation_graphs(
             })
             if len(alternative_method_candidates) >= 100:
                 break
-        if len(alternative_method_candidates) >= 100:
+        if len(alternative_method_candidates) >= 100 or candidate_pairs_checked > 10_000:
             break
 
     matched_order = [pair["second_event_index"] for pair in pairs]
@@ -511,6 +515,7 @@ def compare_blender_operation_graphs(
         "method": "normalized_token_jaccard",
         "matches": pairs,
         "alternative_method_candidates": alternative_method_candidates,
+        "alternative_method_scan_truncated": candidate_pairs_checked > 10_000,
         "order_comparison": {
             "matched_operations_reordered": order_changed,
             "interpretation": (
