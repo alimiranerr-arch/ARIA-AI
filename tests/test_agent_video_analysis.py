@@ -874,3 +874,38 @@ def test_alternative_geometry_method_candidate_requires_similar_outcome_and_diff
     assert candidate["semantic_equivalence_confirmed"] is False
     assert candidate["geometry_graph_difference"]["available"] is True
     assert candidate["geometry_graph_difference"]["first_node_count"] == 1
+
+
+
+def test_blender_analysis_emits_evidence_linked_procedure_draft():
+    event = _event()
+    event["blender_context"] = {
+        "operation": "Add bevel modifier",
+        "interaction_method": "F3 search",
+        "shortcut": "F3",
+        "menu_path": "Object > Add Modifier > Bevel",
+        "parameters": {"Amount": "0.2", "Segments": "3"},
+        "before_state": "Cube has sharp edges.",
+        "after_state": "Cube has softened edges.",
+        "geometry_outcome": {
+            "object_or_region": "Cube",
+            "before_observation": "Sharp edges.",
+            "after_observation": "Edges look softened.",
+            "observed_change": "Visible edges are softened.",
+            "evidence_frame_indexes": [0],
+            "confidence": 0.85,
+            "uncertainty": "Exact modifier settings may be partially obscured.",
+        },
+    }
+    result = VideoAnalyzer(StaticProvider([event])).analyze(_request())
+    recipe = result["procedure_recipe"]
+
+    assert recipe["status"] == "draft"
+    assert recipe["execution_ready"] is False
+    assert recipe["step_count"] == 1
+    step = recipe["steps"][0]
+    assert step["action_observed"] == "Add bevel modifier"
+    assert step["shortcut"] == "F3"
+    assert step["parameters_observed"]["Segments"] == "3"
+    assert step["visual_evidence"] == [0]
+    assert "incomplete" in recipe["limitations"]
