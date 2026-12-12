@@ -613,3 +613,21 @@ class VideoAnalyzer:
             max_argument_bytes=1_048_576,
             max_result_bytes=1_048_576,
         ))
+        registry.register(ToolSpec(
+            "video.compare_blender_graphs",
+            lambda arguments: compare_blender_operation_graphs(
+                arguments["first_graph"],
+                arguments["second_graph"],
+                minimum_similarity=arguments.get("minimum_similarity", 0.5),
+            ),
+            PermissionTier.WORKSPACE,
+            "Compare two previously analyzed Blender tutorial operation graphs without retaining source videos.",
+            argument_types={
+                "first_graph": dict,
+                "second_graph": dict,
+                "minimum_similarity": float,
+            },
+            required_arguments=("first_graph", "second_graph"),
+            max_argument_bytes=1_048_576,
+            max_result_bytes=1_048_576,
+        ))
