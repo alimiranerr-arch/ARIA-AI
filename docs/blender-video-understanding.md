@@ -64,22 +64,32 @@ Do not hallucinate hidden settings from the final render.
 ## Current code boundary
 
 - `aria/agent_video.py` performs bounded local metadata inspection, frame
-  extraction, and audio extraction. It is preprocessing only.
+  extraction, and audio extraction. Extracted frames include FFmpeg presentation
+  timestamps parsed from the frame log; extraction fails closed if timestamps
+  cannot be matched to output frames.
 - `aria/agent_audio.py` validates WAV input and delegates to an explicitly
-  injected transcription callable. No ASR model is bundled.
+  injected transcription callable. It accepts plain text or timestamped
+  segments, but no ASR model is bundled.
 - `aria/agent_video_analysis.py` defines a provider-neutral, evidence-indexed
-  analysis contract and validates timestamped events. It does not include a
-  vision model, OCR engine, ASR engine, or Blender scene parser.
+  analysis contract and validates timestamped events, including temporal
+  alignment between cited evidence and each event.
+- `aria/agent_ollama_video.py` can send bounded local JPEG frame batches to an
+  explicitly installed Ollama vision model over loopback only. It is an
+  experimental adapter, not yet end-to-end validated; no model is bundled.
+- The local vision model may read visible Blender UI text, but OCR accuracy has
+  not been measured. No dedicated OCR engine or Blender project parser is
+  bundled.
 - `training/video_transcript_ingest.py` parses user-supplied SRT/VTT captions
   into timestamped review records; training approval remains false.
 
 ## Milestones
 
 ### A. Reliable media timeline
-- Produce real frame timestamps rather than assuming every extracted frame
-  lands exactly on the requested interval.
+- Verify FFmpeg presentation timestamps against real sample videos on supported
+  platforms.
 - Add scene-change-aware and question-focused frame sampling.
-- Add timestamped ASR segments and language metadata.
+- Integrate a vetted ASR provider that emits timestamped segments and language
+  metadata; the current adapter only defines the provider contract.
 - Enforce workspace-safe access for generated frames and audio.
 
 ### B. Blender visual perception
