@@ -180,6 +180,10 @@ def _build_operation_graph(events: Sequence[Mapping[str, Any]]) -> dict[str, Any
                 )
             } if isinstance(parameters, Mapping) else {},
             "geometry_node_graph": geometry_node_graph,
+            "ui_region_evidence": [
+                dict(region) for region in context.get("ui_region_evidence", [])
+                if isinstance(region, Mapping)
+            ][:30],
             "geometry_outcome": {
                 "object_or_region": geometry_outcome.get("object_or_region", "unknown"),
                 "before_observation": geometry_outcome.get("before_observation", "unknown"),
@@ -729,11 +733,22 @@ def _build_video_knowledge_records(
             if isinstance(value, (str, int, float, bool)) or value is None:
                 safe_value = value[:2000] if isinstance(value, str) else value
             elif isinstance(value, (list, tuple)):
-                safe_value = [
-                    item[:500] if isinstance(item, str) else item
-                    for item in list(value)[:30]
-                    if isinstance(item, (str, int, float, bool)) or item is None
-                ]
+                safe_items: list[Any] = []
+                for item in list(value)[:30]:
+                    if isinstance(item, str):
+                        safe_items.append(item[:500])
+                    elif isinstance(item, (int, float, bool)) or item is None:
+                        safe_items.append(item)
+                    elif isinstance(item, Mapping):
+                        safe_items.append({
+                            str(child_key)[:100]: (
+                                child_value[:500] if isinstance(child_value, str) else child_value
+                            )
+                            for child_key, child_value in list(item.items())[:20]
+                            if isinstance(child_key, str)
+                            and (isinstance(child_value, (str, int, float, bool)) or child_value is None)
+                        })
+                safe_value = safe_items
             elif isinstance(value, Mapping):
                 safe_value = {
                     str(child_key)[:100]: (
