@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import struct
 import subprocess
+import tempfile
 from time import monotonic
 from typing import Any, Sequence
 
@@ -131,24 +132,33 @@ class TesseractVideoOCR:
         if not math.isfinite(timestamp) or timestamp < 0:
             raise VideoOCRError("Frame timestamp must be finite and non-negative")
         try:
-            completed = subprocess.run(
-                [
-                    self.executable, str(path), "stdout",
-                    "-l", self.languages, "--psm", "11", "tsv",
-                ],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                check=False,
-                timeout=self.timeout_seconds,
-                shell=False,
-            )
+            # Spool stdout to a temporary file so a malformed or compromised OCR
+            # executable cannot force an unbounded in-memory capture.
+            with tempfile.TemporaryFile(mode="w+b") as output_file:
+                completed = subprocess.run(
+                    [
+                        self.executable, str(path), "stdout",
+                        "-l", self.languages, "--psm", "11", "tsv",
+                    ],
+                    stdin=subprocess.DEVNULL,
+                    stdout=output_file,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                    timeout=self.timeout_seconds,
+                    shell=False,
+                )
+                if completed.returncode != 0:
+                    raise VideoOCRError("Tesseract OCR failed")
+                if output_file.tell() > MAX_TSV_BYTES:
+                    raise VideoOCRError("Tesseract OCR exceeded its output limit")
+                output_file.seek(0)
+                tsv_output = output_file.read(MAX_TSV_BYTES + 1)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise VideoOCRError("Local Tesseract OCR could not complete") from exc
-        if completed.returncode != 0 or len(completed.stdout) > MAX_TSV_BYTES:
-            raise VideoOCRError("Tesseract OCR failed or exceeded its output limit")
+        if len(tsv_output) > MAX_TSV_BYTES:
+            raise VideoOCRError("Tesseract OCR exceeded its output limit")
         try:
-            reader = csv.DictReader(io.StringIO(completed.stdout.decode("utf-8")))
+            reader = csv.DictReader(io.StringIO(tsv_output.decode("utf-8")))
             observations: list[dict[str, Any]] = []
             for row in reader:
                 text = (row.get("text") or "").strip()
