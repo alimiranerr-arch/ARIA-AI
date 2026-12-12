@@ -109,6 +109,16 @@
   executed automatically. These are source-recall prompts, not adaptive
   teaching or validated assessment. The result is an unvalidated retrieval-based draft, not a
   certified course, semantic synthesis, or model training.
+- `video.knowledge_curriculum_map` maps stored programming knowledge records
+  onto all 150 planned language tracks and separately maps Blender records onto
+  its listed focus areas. Matching is conservative exact-name token overlap,
+  with extra phrase requirements for one-letter language names. Accepted records
+  are included by default; pending records require an explicit option, and rejected
+  or needs-correction records are excluded. The report shows linked records,
+  distinct sources, review states, and which curriculum labels still have no linked
+  knowledge. This does not fill or verify the 600 planned video slots, certify that
+  a language or Blender topic is fully covered, measure learner mastery, or train
+  model weights. It is a source-coverage map, not a completion certificate.
 - `video.knowledge_topic_progress` reports topic-matched content coverage within
   one domain. It counts matched records, distinct sources, review states, observed
   event types, and records with visual/audio/OCR evidence. Accepted records form
