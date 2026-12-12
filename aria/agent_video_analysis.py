@@ -606,14 +606,50 @@ def _build_programming_teaching_module(
             f"Explain the source-observed {event_type.replace('_', ' ')}: "
             f"{(concept or api or command or summary)[:120]}."
         )
+        activity = None
+        activity_instruction = None
         if event_type in {"concept_explanation", "syntax", "api_usage", "code_written"}:
+            activity = "explain_and_reproduce"
+            activity_instruction = (
+                "Explain the observed idea in your own words. If the complete code is readable, "
+                "recreate only that demonstrated portion in a separate practice file and compare "
+                "it with the cited source. Do not fill gaps in cropped or unreadable code."
+            )
+        elif event_type == "output_observed" and (code or output):
+            activity = "trace_observed_output"
+            activity_instruction = (
+                "Trace the visible code or described operation and explain how it relates to "
+                "the output actually shown. Do not invent missing execution steps."
+            )
+        elif event_type in {"error_observed", "debugging_step"} and (error or fix):
+            activity = "debugging_evidence_review"
+            activity_instruction = (
+                "Describe the observed error, then identify only the correction shown or spoken. "
+                "State whether the source actually demonstrates a successful result."
+            )
+        elif event_type == "command_execution" and command:
+            activity = "command_intent_review"
+            activity_instruction = (
+                "Explain what the displayed command appears intended to do using the source "
+                "explanation. Do not run it; inspect its effects and permissions first."
+            )
+        elif event_type == "project_structure" and project_path:
+            activity = "project_structure_map"
+            activity_instruction = (
+                "Draw a small map of the visible project paths and describe only relationships "
+                "explicitly shown or explained in the source."
+            )
+        elif event_type == "tooling" and (language or project_path):
+            activity = "tooling_identification"
+            activity_instruction = (
+                "Identify the editor, compiler, runtime, or tool explicitly named by the source "
+                "and explain the role the video demonstrates."
+            )
+        if activity:
             exercises.append({
                 "exercise_number": len(exercises) + 1,
-                "type": "review_or_reproduce",
-                "instruction": (
-                    "Reproduce the demonstrated idea in a separate practice file, then compare "
-                    "your result with the source evidence. Do not copy hidden or unreadable code."
-                ),
+                "type": activity,
+                "instruction": activity_instruction,
                 "source_event_step": step_number,
                 "required_source_evidence": {
                     "visual_frame_indexes": visual,
@@ -621,6 +657,7 @@ def _build_programming_teaching_module(
                     "ocr_observation_indexes": ocr,
                 },
                 "exercise_status": "draft_requires_human_review" if missing else "guided_practice_draft",
+                "execution_required": False,
             })
     return {
         "status": "draft" if lessons else "insufficient_evidence",
@@ -659,6 +696,10 @@ def _build_programming_teaching_module(
             "steps_requiring_review": sum(1 for item in lessons if item["review_required"]),
             "steps_with_code_safety_review": sum(1 for item in lessons if item["code_review"]["security_review_required"]),
             "practice_exercises": len(exercises),
+            "exercise_types": sorted({item["type"] for item in exercises}),
+            "steps_with_source_linked_practice": len({
+                item["source_event_step"] for item in exercises
+            }),
         },
         "not_a_certified_course": True,
         "limitations": (
