@@ -14,8 +14,9 @@
 - `aria/agent_whisper_local.py` optionally adapts an already-installed local
   Faster-Whisper model to timestamped segments. The `faster-whisper` package and
   model directory must be installed separately; ARIA does not download weights.
-- `aria/agent_video_analysis.py` validates timestamped Blender events and
-  checks that cited frame, transcript, and OCR evidence is temporally aligned.
+- `aria/agent_video_analysis.py` validates timestamped domain-specific events
+  (Blender, programming, or general) and checks that cited frame, transcript,
+  and OCR evidence is temporally aligned.
   Events retain OCR word text, confidence, normalized bounding boxes, and
   source-frame timestamps. It registers the workspace-scoped
   `video.analyze_blender` Agent tool.
