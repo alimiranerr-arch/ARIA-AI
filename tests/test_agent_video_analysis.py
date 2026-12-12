@@ -6,7 +6,7 @@ import pytest
 from aria.agent_kernel import AgentKernel, TaskContext, ToolRegistry
 from aria.agent_ollama_video import OllamaLocalVideoProvider
 from aria.agent_video_analysis import (
-    VideoAnalysisError, VideoAnalyzer, compare_blender_operation_graphs,
+    VideoAnalysisError, VideoAnalyzer, compare_blender_operation_graphs,\n    search_blender_knowledge_records,
 )
 
 
@@ -932,3 +932,42 @@ def test_procedure_recipe_marks_steps_with_missing_evidence_for_review():
     assert "state_transition_incomplete" in step["review_flags"]
     assert recipe["review_required_step_count"] == 1
     assert recipe["execution_ready"] is False
+
+
+def test_analysis_emits_searchable_evidence_linked_blender_knowledge_records():
+    event = _event()
+    event["blender_context"] = {
+        "operation": "Add Bevel Modifier",
+        "parameters": {"Segments": "3", "Amount": "0.2"},
+        "node_graph": [{
+            "node_type": "GeometryNodeSetPosition",
+            "label": "Set Position",
+            "inputs": [{"socket": "Offset", "value": "1, 0, 0"}],
+            "links": [],
+        }],
+        "geometry_outcome": {
+            "object_or_region": "Cube",
+            "observed_change": "The visible edges appear rounded.",
+            "evidence_frame_indexes": [0],
+            "confidence": 0.8,
+            "uncertainty": "Only one viewport angle is visible.",
+        },
+    }
+    result = VideoAnalyzer(StaticProvider([event])).analyze(_request())
+    records = result["blender_knowledge_records"]
+
+    assert len(records) == 1
+    assert records[0]["title"] == "Add Bevel Modifier"
+    assert "GeometryNodeSetPosition" in records[0]["search_text"]
+    assert records[0]["visual_evidence"] == [0]
+    assert records[0]["training_approved"] is False
+    matches = search_blender_knowledge_records(records, "Bevel Segments")
+    assert len(matches) == 1
+    assert matches[0]["match_score"] > 0
+
+
+def test_blender_knowledge_search_validates_query_and_limit():
+    with pytest.raises(VideoAnalysisError, match="query"):
+        search_blender_knowledge_records([], " ")
+    with pytest.raises(VideoAnalysisError, match="limit"):
+        search_blender_knowledge_records([], "bevel", limit=0)
