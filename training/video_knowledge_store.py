@@ -1,0 +1,303 @@
+"""Durable, workspace-scoped knowledge storage for analyzed ARIA videos.
+
+Records preserve domain, source provenance, timestamps, and evidence references.
+They remain review-only; persistence never grants training approval.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import re
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+from aria.agent_kernel import PermissionTier, ToolRegistry, ToolSpec
+
+
+MAX_RECORDS_PER_BATCH = 300
+MAX_RECORD_BYTES = 131_072
+MAX_DATABASE_BYTES = 268_435_456
+MAX_TOTAL_RECORDS = 100_000
+ALLOWED_DOMAINS = {"blender", "programming", "general"}
+
+
+class VideoKnowledgeStoreError(ValueError):
+    """Raised when a knowledge-store path, record, or query is invalid."""
+
+
+class VideoKnowledgeStore:
+    """SQLite-backed durable knowledge library, confined to one workspace."""
+
+    def __init__(
+        self,
+        workspace: str | os.PathLike[str],
+        relative_path: str = ".aria/knowledge/video_knowledge.sqlite3",
+    ) -> None:
+        root = Path(workspace).expanduser().resolve(strict=True)
+        if not root.is_dir():
+            raise NotADirectoryError("Knowledge workspace must be a directory")
+        candidate = Path(relative_path)
+        if candidate.is_absolute() or any(part in {"..", ""} for part in candidate.parts):
+            raise VideoKnowledgeStoreError("Knowledge database path must be workspace-relative")
+        cursor = root
+        for part in candidate.parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise VideoKnowledgeStoreError("Symbolic links are not allowed in knowledge-store paths")
+        resolved = (root / candidate).resolve(strict=False)
+        try:
+            resolved.relative_to(root)
+        except ValueError as exc:
+            raise VideoKnowledgeStoreError("Knowledge database path escapes the workspace") from exc
+        if resolved.exists() and (resolved.is_symlink() or not resolved.is_file()):
+            raise VideoKnowledgeStoreError("Knowledge database must be a regular file")
+        self.root = root
+        self.path = resolved
+
+    def _connect(self) -> sqlite3.Connection:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        if self.path.is_symlink():
+            raise VideoKnowledgeStoreError("Knowledge database cannot be a symbolic link")
+        if self.path.exists() and self.path.stat().st_size > MAX_DATABASE_BYTES:
+            raise VideoKnowledgeStoreError("Knowledge database exceeds its size limit")
+        connection = sqlite3.connect(str(self.path), timeout=5.0)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA busy_timeout = 5000")
+        connection.execute("PRAGMA journal_mode = DELETE")
+        connection.execute("PRAGMA synchronous = FULL")
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS knowledge_records (
+                record_id TEXT PRIMARY KEY,
+                domain TEXT NOT NULL CHECK(domain IN ('blender','programming','general')),
+                source_id TEXT NOT NULL,
+                source_ref TEXT NOT NULL,
+                event_index INTEGER NOT NULL,
+                timestamp_seconds REAL NOT NULL,
+                title TEXT NOT NULL,
+                summary TEXT NOT NULL,
+                search_text TEXT NOT NULL,
+                evidence_json TEXT NOT NULL,
+                content_json TEXT NOT NULL,
+                review_status TEXT NOT NULL DEFAULT 'pending',
+                approved_for_training INTEGER NOT NULL DEFAULT 0 CHECK(approved_for_training = 0),
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_knowledge_domain_created ON knowledge_records(domain, created_at)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_knowledge_source ON knowledge_records(source_id)"
+        )
+        connection.commit()
+        return connection
+
+    @staticmethod
+    def _json_bytes(value: Any) -> bytes:
+        try:
+            return json.dumps(
+                value, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+            ).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise VideoKnowledgeStoreError("Knowledge record must contain finite JSON values") from exc
+
+    def add_records(
+        self,
+        records: Sequence[Mapping[str, Any]],
+        *,
+        domain: str,
+        source_id: str,
+        source_ref: str = "",
+    ) -> dict[str, Any]:
+        if domain not in ALLOWED_DOMAINS:
+            raise VideoKnowledgeStoreError("Unsupported knowledge domain")
+        if not isinstance(source_id, str) or not source_id.strip() or len(source_id) > 512:
+            raise VideoKnowledgeStoreError("source_id must contain 1 to 512 characters")
+        if not isinstance(source_ref, str) or len(source_ref) > 2048:
+            raise VideoKnowledgeStoreError("source_ref is invalid")
+        if not isinstance(records, Sequence) or isinstance(records, (str, bytes)) or len(records) > MAX_RECORDS_PER_BATCH:
+            raise VideoKnowledgeStoreError("Knowledge batch must contain at most 300 records")
+
+        prepared: list[tuple[Any, ...]] = []
+        now = datetime.now(timezone.utc).isoformat()
+        for index, record in enumerate(records):
+            if not isinstance(record, Mapping):
+                raise VideoKnowledgeStoreError("Every knowledge record must be an object")
+            title = record.get("title", "Untitled video observation")
+            summary = record.get("summary", "")
+            search_text = record.get("search_text", "")
+            timestamp = record.get("timestamp_seconds", 0.0)
+            if (
+                not isinstance(title, str) or not title.strip() or len(title) > 240
+                or not isinstance(summary, str) or len(summary) > 4000
+                or not isinstance(search_text, str) or len(search_text) > 16000
+                or isinstance(timestamp, bool) or not isinstance(timestamp, (int, float))
+                or not math.isfinite(float(timestamp)) or float(timestamp) < 0
+            ):
+                raise VideoKnowledgeStoreError("Knowledge record fields are invalid")
+            evidence = {
+                "visual": record.get("visual_evidence", []),
+                "audio": record.get("audio_evidence", []),
+                "ocr": record.get("ocr_evidence", []),
+            }
+            for key, refs in evidence.items():
+                if not isinstance(refs, list) or len(refs) > 100 or any(type(item) is not int or item < 0 for item in refs):
+                    raise VideoKnowledgeStoreError("Evidence references are invalid")
+            event_index = record.get("event_index", index)
+            if type(event_index) is not int or not 0 <= event_index <= 100_000:
+                raise VideoKnowledgeStoreError("event_index is invalid")
+            content = dict(record)
+            content.update({
+                "domain": domain,
+                "source_id": source_id,
+                "source_ref": source_ref,
+                "review_status": "pending",
+                "approved_for_training": False,
+            })
+            encoded = self._json_bytes(content)
+            if len(encoded) > MAX_RECORD_BYTES:
+                raise VideoKnowledgeStoreError("A knowledge record exceeds its byte limit")
+            record_id = hashlib.sha256(
+                f"{domain}\0{source_id}\0{event_index}\0{float(timestamp):.3f}\0{summary}".encode("utf-8")
+            ).hexdigest()
+            prepared.append((
+                record_id, domain, source_id, source_ref, event_index, float(timestamp),
+                title.strip(), summary, search_text,
+                self._json_bytes(evidence).decode("utf-8"),
+                encoded.decode("utf-8"), "pending", 0, now,
+            ))
+
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            current = connection.execute("SELECT COUNT(*) FROM knowledge_records").fetchone()[0]
+            if current + len(prepared) > MAX_TOTAL_RECORDS:
+                raise VideoKnowledgeStoreError("Knowledge library has reached its record limit")
+            before = connection.total_changes
+            connection.executemany(
+                """
+                INSERT OR IGNORE INTO knowledge_records (
+                    record_id, domain, source_id, source_ref, event_index,
+                    timestamp_seconds, title, summary, search_text, evidence_json,
+                    content_json, review_status, approved_for_training, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                prepared,
+            )
+            inserted = connection.total_changes - before
+            connection.commit()
+            return {
+                "status": "stored",
+                "inserted": inserted,
+                "duplicates_skipped": len(prepared) - inserted,
+                "review_status": "pending",
+                "approved_for_training": False,
+            }
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def search(
+        self, query: str, *, domain: str | None = None, limit: int = 10
+    ) -> dict[str, Any]:
+        if not isinstance(query, str) or not query.strip() or len(query) > 500:
+            raise VideoKnowledgeStoreError("Search query must contain 1 to 500 characters")
+        if domain is not None and domain not in ALLOWED_DOMAINS:
+            raise VideoKnowledgeStoreError("Unsupported search domain")
+        if type(limit) is not int or not 1 <= limit <= 50:
+            raise VideoKnowledgeStoreError("limit must be between 1 and 50")
+        terms = set(re.findall(r"[a-z0-9_]+", query.casefold()))
+        if not terms:
+            return {"count": 0, "results": [], "method": "lexical_token_overlap"}
+        connection = self._connect()
+        try:
+            if domain:
+                rows = connection.execute(
+                    "SELECT * FROM knowledge_records WHERE domain = ? ORDER BY created_at DESC LIMIT 10000",
+                    (domain,),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    "SELECT * FROM knowledge_records ORDER BY created_at DESC LIMIT 10000"
+                ).fetchall()
+        finally:
+            connection.close()
+        ranked = []
+        for row in rows:
+            tokens = set(re.findall(r"[a-z0-9_]+", row["search_text"].casefold()))
+            overlap = terms & tokens
+            if overlap:
+                ranked.append((len(overlap) / len(terms), row))
+        ranked.sort(key=lambda item: (item[0], item[1]["created_at"]), reverse=True)
+        results = []
+        for score, row in ranked[:limit]:
+            results.append({
+                "match_score": round(score, 4),
+                "record_id": row["record_id"],
+                "domain": row["domain"],
+                "source_id": row["source_id"],
+                "source_ref": row["source_ref"],
+                "timestamp_seconds": row["timestamp_seconds"],
+                "title": row["title"],
+                "summary": row["summary"],
+                "evidence": json.loads(row["evidence_json"]),
+                "review_status": row["review_status"],
+                "approved_for_training": bool(row["approved_for_training"]),
+                "content": json.loads(row["content_json"]),
+            })
+        return {
+            "count": len(results),
+            "results": results,
+            "method": "lexical_token_overlap",
+            "limitations": "Keyword overlap only; results are not semantic matches and do not imply training approval.",
+        }
+
+    def stats(self) -> dict[str, Any]:
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                "SELECT domain, COUNT(*) AS count FROM knowledge_records GROUP BY domain"
+            ).fetchall()
+            total = connection.execute("SELECT COUNT(*) FROM knowledge_records").fetchone()[0]
+            return {
+                "total_records": total,
+                "by_domain": {row["domain"]: row["count"] for row in rows},
+                "pending_review": total,
+                "approved_for_training": 0,
+                "model_weights_updated": False,
+                "storage": "workspace_sqlite",
+            }
+        finally:
+            connection.close()
+
+    def register(self, registry: ToolRegistry) -> None:
+        registry.register(ToolSpec(
+            "video.knowledge_search",
+            lambda args: self.search(
+                args["query"], domain=args.get("domain"), limit=args.get("limit", 10)
+            ),
+            PermissionTier.READ_ONLY,
+            "Search the persistent evidence-linked Blender and programming video knowledge library.",
+            argument_types={"query": str, "domain": str, "limit": int},
+            required_arguments=("query",),
+            max_argument_bytes=4096,
+            max_result_bytes=262144,
+        ))
+        registry.register(ToolSpec(
+            "video.knowledge_stats",
+            lambda _args: self.stats(),
+            PermissionTier.READ_ONLY,
+            "Return counts for the persistent video knowledge library and its review status.",
+            argument_types={},
+            required_arguments=(),
+            max_argument_bytes=1024,
+            max_result_bytes=16384,
+        ))
