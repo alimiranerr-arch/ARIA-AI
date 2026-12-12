@@ -113,7 +113,7 @@ class VideoSourceCatalog:
         if (curriculum_track_id is None) != (curriculum_slot is None):
             raise VideoSourceCatalogError("curriculum_track_id and curriculum_slot must be supplied together")
         if curriculum_track_id is not None:
-            if domain != "programming" or not isinstance(curriculum_track_id, str) or not re.fullmatch(r"lang-\\d{3}", curriculum_track_id):
+            if domain != "programming" or not isinstance(curriculum_track_id, str) or not re.fullmatch(r"lang-\d{3}", curriculum_track_id):
                 raise VideoSourceCatalogError("A programming curriculum track ID is required")
             if type(curriculum_slot) is not int or not 1 <= curriculum_slot <= 4:
                 raise VideoSourceCatalogError("curriculum_slot must be between 1 and 4")
@@ -184,7 +184,7 @@ class VideoSourceCatalog:
             raise VideoSourceCatalogError("Programming curriculum must contain 150 language tracks")
         if curriculum_track_id is not None and (
             not isinstance(curriculum_track_id, str)
-            or not re.fullmatch(r"lang-\\d{3}", curriculum_track_id)
+            or not re.fullmatch(r"lang-\d{3}", curriculum_track_id)
         ):
             raise VideoSourceCatalogError("curriculum_track_id is invalid")
         selected = [
