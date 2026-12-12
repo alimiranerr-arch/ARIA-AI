@@ -5,7 +5,7 @@ import pytest
 
 from aria.agent_kernel import AgentKernel, TaskContext, ToolRegistry
 from aria.agent_ollama_video import OllamaLocalVideoProvider
-from aria.agent_video_analysis import VideoAnalysisError, VideoAnalyzer
+from aria.agent_video_analysis import (\n    VideoAnalysisError, VideoAnalyzer, compare_blender_operation_graphs,\n)
 
 
 class StaticProvider:
@@ -515,3 +515,73 @@ def test_blender_operation_graph_does_not_invent_state_continuity():
     graph = VideoAnalyzer(StaticProvider([first, second])).analyze(request)["operation_graph"]
 
     assert "state_continuity_match" not in graph["edges"][0]
+
+
+
+def test_cross_video_comparison_matches_similar_operations_with_separate_evidence():
+    first = {
+        "nodes": [{
+            "event_index": 2,
+            "operation": "Add Bevel Modifier",
+            "event_type": "modifier",
+            "summary": "The instructor adds a bevel modifier.",
+            "start_seconds": 12.5,
+            "visual_evidence": [4],
+            "audio_evidence": [2],
+            "ocr_evidence": [1],
+        }]
+    }
+    second = {
+        "nodes": [{
+            "event_index": 5,
+            "operation": "Add Bevel Modifier",
+            "event_type": "modifier",
+            "summary": "A bevel modifier is added to the object.",
+            "start_seconds": 34.0,
+            "visual_evidence": [8],
+            "audio_evidence": [],
+            "ocr_evidence": [3],
+        }]
+    }
+
+    result = compare_blender_operation_graphs(first, second)
+
+    assert result["status"] == "compared"
+    assert result["method"] == "normalized_token_jaccard"
+    assert len(result["matches"]) == 1
+    assert result["matches"][0]["first_event_index"] == 2
+    assert result["matches"][0]["second_event_index"] == 5
+    assert result["matches"][0]["first_timestamp_seconds"] == 12.5
+    assert result["matches"][0]["second_timestamp_seconds"] == 34.0
+    assert result["matches"][0]["first_evidence"]["ocr"] == [1]
+
+
+def test_cross_video_comparison_reports_unmatched_operations():
+    first = {
+        "nodes": [{
+            "event_index": 0, "operation": "Add Bevel Modifier",
+            "event_type": "modifier", "summary": "Bevel modifier added.",
+            "start_seconds": 1.0,
+        }]
+    }
+    second = {
+        "nodes": [{
+            "event_index": 0, "operation": "Move Camera",
+            "event_type": "camera", "summary": "Camera moved.",
+            "start_seconds": 2.0,
+        }]
+    }
+
+    result = compare_blender_operation_graphs(first, second)
+
+    assert result["matches"] == []
+    assert result["unmatched_first_event_indexes"] == [0]
+    assert result["unmatched_second_event_indexes"] == [0]
+    assert "not proof" in result["limitations"]
+
+
+def test_cross_video_comparison_rejects_invalid_threshold_and_nodes():
+    with pytest.raises(VideoAnalysisError, match="minimum_similarity"):
+        compare_blender_operation_graphs({"nodes": []}, {"nodes": []}, minimum_similarity=1.5)
+    with pytest.raises(VideoAnalysisError, match="invalid node"):
+        compare_blender_operation_graphs({"nodes": [{"operation": 7}]}, {"nodes": []})
