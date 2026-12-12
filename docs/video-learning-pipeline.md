@@ -21,6 +21,10 @@
   Ollama model already installed on the same machine. It is restricted to a
   loopback HTTP endpoint, disables proxies and redirects, and treats model
   output as untrusted. No model is downloaded or bundled.
+- `aria/agent_video.py` provides a scene-aware sampler used by the composed
+  pipeline. It combines uniform full-video coverage with a bounded second pass
+  for FFmpeg-detected visual scene changes. This is not frame-by-frame capture
+  and can still miss brief UI actions.
 - `aria/agent_video_pipeline.py` composes local media intake, optional
   timestamped transcription, and Blender analysis into the
   workspace-scoped `video.analyze_file` Agent tool.
@@ -44,8 +48,8 @@ Records remain `review_status=pending` and
    validate it on Blender UI screenshots.
 2. Select and evaluate a local ASR model that emits accurate timestamped
    segments and language metadata.
-3. Add scene-change-aware and question-focused sampling so rapid mouse,
-   keyboard, and node-editor actions are less likely to be missed.
+3. Evaluate scene-change-aware sampling and add question-focused resampling
+   so rapid mouse, keyboard, and node-editor actions are less likely to be missed.
 4. Improve UI perception: OCR boxes, active editor, selected object, visible
    tool, mode, node names, socket links, numeric settings, and keyframe changes.
 5. Build a timestamped operation ledger and state/action graph that separates
