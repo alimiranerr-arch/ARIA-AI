@@ -60,6 +60,11 @@ class VideoKnowledgeStore:
 
     def _connect(self) -> sqlite3.Connection:
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        cursor = self.root
+        for part in self.path.parent.relative_to(self.root).parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise VideoKnowledgeStoreError("Symbolic links are not allowed in knowledge-store directories")
         if self.path.is_symlink():
             raise VideoKnowledgeStoreError("Knowledge database cannot be a symbolic link")
         if self.path.exists() and self.path.stat().st_size > MAX_DATABASE_BYTES:
@@ -239,6 +244,12 @@ class VideoKnowledgeStore:
         ranked.sort(key=lambda item: (item[0], item[1]["created_at"]), reverse=True)
         results = []
         for score, row in ranked[:limit]:
+            content = json.loads(row["content_json"])
+            details = {
+                key: content[key]
+                for key in ("domain_context", "confidence", "uncertainty", "review_required")
+                if key in content
+            }
             results.append({
                 "match_score": round(score, 4),
                 "record_id": row["record_id"],
@@ -249,9 +260,9 @@ class VideoKnowledgeStore:
                 "title": row["title"],
                 "summary": row["summary"],
                 "evidence": json.loads(row["evidence_json"]),
+                "details": details,
                 "review_status": row["review_status"],
                 "approved_for_training": bool(row["approved_for_training"]),
-                "content": json.loads(row["content_json"]),
             })
         return {
             "count": len(results),
