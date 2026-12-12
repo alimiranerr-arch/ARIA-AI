@@ -619,6 +619,43 @@ class VideoKnowledgeStore:
             query, domain=domain, limit=20, include_pending=include_pending
         )
         source_disagreement_candidates = differences.get("candidates", [])
+        # Generate only source-recall activities; do not invent steps or runnable code.
+        practice_exercises = []
+        review_questions = []
+        for section_index, section in enumerate(sections[:10]):
+            observation = section["source_observation"].strip()
+            if not observation:
+                continue
+            citation = {
+                "source_id": section["source_id"],
+                "source_ref": section["source_ref"],
+                "timestamp_seconds": section["timestamp_seconds"],
+                "event_index": section["event_index"],
+                "evidence": section["evidence"],
+            }
+            practice_exercises.append({
+                "exercise_type": "explain_source_observation",
+                "prompt": (
+                    "Videodaki bu gözlemi kendi sözlerinle açıkla; yalnızca "
+                    "kaynağın gerçekten gösterdiği veya söylediği noktaları belirt."
+                ),
+                "source_observation": observation,
+                "evidence_reference": citation,
+                "expected_answer_basis": observation,
+                "evaluation": {
+                    "criteria": ["Açıklama kaynak gözlemiyle tutarlı olmalı."],
+                    "unsupported_details_count_as_unverified": True,
+                    "automatic_execution": False,
+                    "automatic_grading": False,
+                },
+                "status": "human_review_required",
+            })
+            review_questions.append({
+                "question": "Bu kaynak bölümünde hangi olay veya kavram gözlemleniyor?",
+                "answer_basis": observation,
+                "evidence_reference": citation,
+                "status": "source_recall_only",
+            })
         status = "draft" if len(source_ids) >= 2 and sections else "insufficient_evidence"
         return {
             "status": status,
@@ -650,7 +687,7 @@ class VideoKnowledgeStore:
                 "This is a retrieval-based lesson draft, not model training.",
                 "Sections preserve source observations; chronology across different videos is not treated as a dependency order.",
                 "No missing steps, prerequisites, code, outputs, or explanations are invented.",
-                "Practice and review questions are left empty until a reviewed pedagogical authoring stage exists.",
+                "Practice and review prompts are limited to source recall; they are not adaptive teaching or automatically graded.",
                 "Different observed values remain unresolved for human verification.",
             ],
         }
