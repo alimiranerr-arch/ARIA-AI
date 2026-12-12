@@ -90,6 +90,39 @@ class BlenderVideoPipeline:
         self.source_catalog = VideoSourceCatalog(intake.root)
         self.knowledge_store = VideoKnowledgeStore(intake.root)
 
+    @classmethod
+    def with_local_ollama(
+        cls,
+        intake: VideoIntake,
+        model: str,
+        *,
+        endpoint: str = "http://127.0.0.1:11434",
+        timeout_seconds: float = 90,
+        total_timeout_seconds: float = 1_800,
+        audio_transcriber: AudioTranscriber | None = None,
+        ocr: TesseractVideoOCR | None = None,
+    ) -> "BlenderVideoPipeline":
+        """Create a pipeline with an explicitly named, already-installed local vision model.
+
+        This only wires the provider. It does not install, download, or verify the
+        model; the first analysis request will fail clearly if Ollama/model is absent.
+        """
+        from aria.agent_ollama_video import OllamaLocalVideoProvider
+
+        provider = OllamaLocalVideoProvider(
+            intake.root,
+            model,
+            endpoint=endpoint,
+            timeout_seconds=timeout_seconds,
+            total_timeout_seconds=total_timeout_seconds,
+        )
+        return cls(
+            intake,
+            VideoAnalyzer(provider),
+            audio_transcriber=audio_transcriber,
+            ocr=ocr,
+        )
+
     def analyze_file(
         self,
         relative_path: str,
