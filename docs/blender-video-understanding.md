@@ -93,7 +93,8 @@ Do not hallucinate hidden settings from the final render.
   platforms.
 - Add scene-change-aware and question-focused frame sampling.
 - Integrate a vetted ASR provider that emits timestamped segments and language
-  metadata; the current adapter only defines the provider contract.
+  metadata; the current audio adapter accepts this format, but no ASR model is
+  bundled.
 - Enforce workspace-safe access for generated frames and audio.
 
 ### B. Blender visual perception
