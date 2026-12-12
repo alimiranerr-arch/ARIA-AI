@@ -365,3 +365,10 @@ constructing the pipeline.
   video pipeline.
 - No microphone capture, speech recognition, game frontend integration, or
   end-to-end voice task has yet been executed or validated in this repository.
+
+## Explicit training-rights approval
+
+Video knowledge records are initially pending and never training-approved. A human must first accept a record's factual/source review, then separately call `VideoKnowledgeStore.approve_for_training` with the full record ID typed again, the license name and HTTPS license reference, the permission basis, reviewer identity, and review date. The store rejects approval for pending/rejected/needs-correction records and records the rights-review metadata. Existing SQLite databases are migrated from the former permanently-disabled approval constraint while preserving their records.
+
+This is an explicit human assertion, not an automated legal determination. It must only be used when the reviewer is authorized to confirm that the material may be used for model training. Approval does not itself train the model; approved records still need quality review, dataset export/preparation, and a deliberate training run. No video is considered analyzed or approved merely because its URL is catalogued.
+
