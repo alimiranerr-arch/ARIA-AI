@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import struct
 import subprocess
+from time import monotonic
 from typing import Any, Sequence
 
 MAX_FRAME_BYTES = 1 * 1024 * 1024
@@ -36,6 +37,7 @@ class TesseractVideoOCR:
         executable: str = "tesseract",
         languages: str = "eng+tur",
         timeout_seconds: int = 20,
+        total_timeout_seconds: int = 600,
         min_confidence: float = 30.0,
     ) -> None:
         root = Path(workspace).expanduser().resolve(strict=True)
@@ -47,6 +49,8 @@ class TesseractVideoOCR:
             raise ValueError("OCR languages must be a simple Tesseract language list")
         if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 120:
             raise ValueError("OCR timeout must be between 1 and 120 seconds")
+        if type(total_timeout_seconds) is not int or not 1 <= total_timeout_seconds <= 1_800:
+            raise ValueError("Total OCR timeout must be between 1 and 1800 seconds")
         if (
             isinstance(min_confidence, bool)
             or not isinstance(min_confidence, (int, float))
@@ -57,6 +61,7 @@ class TesseractVideoOCR:
         self.executable = executable
         self.languages = languages
         self.timeout_seconds = timeout_seconds
+        self.total_timeout_seconds = total_timeout_seconds
         self.min_confidence = float(min_confidence)
 
     def _frame_path(self, relative_path: str) -> Path:
@@ -188,7 +193,10 @@ class TesseractVideoOCR:
         if not isinstance(frames, Sequence) or isinstance(frames, (str, bytes)) or not 1 <= len(frames) <= 600:
             raise VideoOCRError("Provide between 1 and 600 frame records")
         all_observations: list[dict[str, Any]] = []
+        started = monotonic()
         for index, frame in enumerate(frames):
+            if monotonic() - started >= self.total_timeout_seconds:
+                raise VideoOCRError("OCR exceeded its total processing time limit")
             if not isinstance(frame, dict):
                 raise VideoOCRError("Every OCR frame record must be an object")
             all_observations.extend(self._read_frame(frame, index))
