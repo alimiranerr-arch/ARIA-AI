@@ -145,6 +145,12 @@ def _build_operation_graph(events: Sequence[Mapping[str, Any]]) -> dict[str, Any
         shortcut = context.get("shortcut")
         menu_path = context.get("menu_path")
         parameters = context.get("parameters")
+        selected_object = context.get("selected_object")
+        active_tool = context.get("active_tool")
+        selected_object_evidence = context.get("selected_object_evidence_frame_indexes", [])
+        active_tool_evidence = context.get("active_tool_evidence_frame_indexes", [])
+        operation_evidence = context.get("operation_evidence_frame_indexes", [])
+        state_change_evidence = context.get("state_change_evidence_frame_indexes", [])
         geometry_outcome = context.get("geometry_outcome", {})
         if not isinstance(geometry_outcome, Mapping):
             geometry_outcome = {}
@@ -165,6 +171,12 @@ def _build_operation_graph(events: Sequence[Mapping[str, Any]]) -> dict[str, Any
             "start_seconds": event["start_seconds"],
             "end_seconds": event["end_seconds"],
             "operation": operation[:160],
+            "selected_object": selected_object[:160] if isinstance(selected_object, str) and selected_object.strip().casefold() not in {"", "unknown", "n/a"} else None,
+            "selected_object_evidence_frame_indexes": list(selected_object_evidence[:20]) if isinstance(selected_object_evidence, list) else [],
+            "active_tool": active_tool[:160] if isinstance(active_tool, str) and active_tool.strip().casefold() not in {"", "unknown", "n/a"} else None,
+            "active_tool_evidence_frame_indexes": list(active_tool_evidence[:20]) if isinstance(active_tool_evidence, list) else [],
+            "operation_evidence_frame_indexes": list(operation_evidence[:20]) if isinstance(operation_evidence, list) else [],
+            "state_change_evidence_frame_indexes": list(state_change_evidence[:20]) if isinstance(state_change_evidence, list) else [],
             "event_type": event["event_type"],
             "summary": event["summary"],
             "before_state": before_state[:500] if isinstance(before_state, str) else None,
@@ -1047,6 +1059,30 @@ class VideoAnalyzer:
                 raise VideoAnalysisError("OCR evidence is not temporally aligned with its event")
             if not isinstance(context, Mapping) or not isinstance(uncertainty, str) or len(uncertainty) > MAX_TEXT_CHARS:
                 raise VideoAnalysisError("Domain context or uncertainty is invalid")
+            for evidence_field in (
+                "selected_object_evidence_frame_indexes",
+                "active_tool_evidence_frame_indexes",
+                "operation_evidence_frame_indexes",
+                "state_change_evidence_frame_indexes",
+            ):
+                refs = context.get(evidence_field, [])
+                if (
+                    not isinstance(refs, list) or len(refs) > 20
+                    or any(type(index) is not int or index not in visual for index in refs)
+                ):
+                    raise VideoAnalysisError(f"{evidence_field} must cite supplied visual evidence frames")
+                context = dict(context)
+                context[evidence_field] = list(dict.fromkeys(refs))
+            for observation_field in ("selected_object", "active_tool", "operation"):
+                value = context.get(observation_field, "unknown")
+                if not isinstance(value, str) or len(value) > 160:
+                    raise VideoAnalysisError(f"{observation_field} must be bounded text")
+            if context.get("selected_object", "unknown").strip().casefold() not in {"", "unknown", "n/a"} and not context["selected_object_evidence_frame_indexes"]:
+                raise VideoAnalysisError("A selected object must cite visual evidence")
+            if context.get("active_tool", "unknown").strip().casefold() not in {"", "unknown", "n/a"} and not context["active_tool_evidence_frame_indexes"]:
+                raise VideoAnalysisError("An active tool must cite visual evidence")
+            if context.get("operation", "unknown").strip().casefold() not in {"", "unknown", "n/a"} and not context["operation_evidence_frame_indexes"]:
+                raise VideoAnalysisError("A named operation must cite visual evidence")
             ui_region_evidence = context.get("ui_region_evidence", [])
             if not isinstance(ui_region_evidence, list) or len(ui_region_evidence) > 30:
                 raise VideoAnalysisError("UI region evidence must be a bounded list")
