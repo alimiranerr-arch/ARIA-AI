@@ -116,3 +116,19 @@ languages, UI scales, and tutorial styles.
 - New entries always begin with unknown rights, pending review,
   `not_ingested`, `not_analyzed`, and training approval false. A catalog entry
   is only a source lead, not evidence that ARIA has watched or learned from it.
+
+## Software-first 150-language curriculum (600-video target)
+
+- `training/programming_language_curriculum.json` defines 150 unique language
+  tracks, four distinct source slots per language, and a target of 600 videos.
+- The current counters intentionally remain at zero: no 600-video set has been
+  verified, ingested, or analyzed. Empty source slots are not fabricated URLs.
+- ARIA's primary learning domain is software development: language syntax,
+  programming fundamentals, data structures and algorithms, debugging, testing,
+  APIs, databases, systems, security, and software architecture. Blender is an
+  optional separate domain, not the curriculum's center.
+- For each source, the intended sequence is URL/title verification, rights and
+  access review, authorized transcript or local-media intake, timestamped
+  content extraction, human/evidence review, and creation of searchable
+  knowledge records. Model-weight training is a separate optional process and
+  is never implied by adding or analyzing a source.
