@@ -247,3 +247,15 @@ records side by side and flags differing observed-change descriptions. This
 does not prove that a particular node caused the result: it records a
 time-aligned visual observation, and sparse frames may miss intermediate
 operations or other causes.
+
+
+### Candidate alternative-method discovery
+
+Cross-video comparison can additionally flag candidate pairs where the recorded
+viewport-outcome descriptions overlap lexically but the captured Geometry Nodes
+snapshots differ (node types/labels, socket values, or visible links). This is
+a review aid for finding potentially different workflows that may produce a
+similar visible result. It does not establish that the final meshes are
+equivalent, that the workflows are interchangeable, or that the same result
+was reached. Both videos still need visual review, and the bounded candidate
+scan may report truncation for large comparisons.
