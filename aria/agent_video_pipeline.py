@@ -75,6 +75,7 @@ class BlenderVideoPipeline:
             duration_seconds=metadata.duration_seconds,
             frame_paths=[frame["path"] for frame in frames],
             frame_timestamps=[frame["timestamp_seconds"] for frame in frames],
+            frame_kinds=[frame.get("kind", "uniform") for frame in frames],
             transcript=transcript_segments,
             user_question=user_question,
             domain="blender",
