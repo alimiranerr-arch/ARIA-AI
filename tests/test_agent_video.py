@@ -110,3 +110,57 @@ def test_frame_sampling_spreads_across_long_video_within_budget(tmp_path: Path, 
     assert result["interval_seconds"] == 5
     assert result["frame_count"] == 4
     assert result["timestamps_seconds"] == [0.0, 5.0, 10.0, 15.0]
+
+
+def test_scene_aware_sampling_combines_uniform_and_scene_change_frames(tmp_path: Path, monkeypatch):
+    source = tmp_path / "blender-lesson.mp4"
+    source.write_bytes(b"placeholder-video")
+
+    def fake_run(args, **_kwargs):
+        if args[0] == "ffprobe":
+            payload = {
+                "streams": [{"codec_type": "video", "width": 1920, "height": 1080}],
+                "format": {"duration": "20.0"},
+            }
+            return SimpleNamespace(
+                returncode=0,
+                stdout=json.dumps(payload).encode("utf-8"),
+                stderr=b"",
+            )
+
+        pattern = args[-1]
+        if "scene-changes" in pattern:
+            timestamps = [5.0, 15.0]
+            prefix = "scene"
+        else:
+            timestamps = [0.0, 10.0]
+            prefix = "frame"
+        log = []
+        for index, timestamp in enumerate(timestamps, start=1):
+            Path(pattern.replace("%04d", f"{index:04d}")).write_bytes(b"jpeg")
+            log.append(f"pts_time:{timestamp:.6f}".encode("ascii"))
+        return SimpleNamespace(
+            returncode=0, stdout=b"", stderr=b"\\n".join(log)
+        )
+
+    monkeypatch.setattr(video_module.subprocess, "run", fake_run)
+    result = VideoIntake(tmp_path).extract_frames_scene_aware(
+        "blender-lesson.mp4", "analysis", interval_seconds=2, max_frames=4
+    )
+
+    assert result["sampling_strategy"] == "uniform_plus_scene_changes"
+    assert result["frame_count"] == 4
+    assert result["scene_frames_added"] == 2
+    assert result["timestamps_seconds"] == [0.0, 5.0, 10.0, 15.0]
+    assert [frame["kind"] for frame in result["frames"]] == [
+        "uniform", "scene_change", "uniform", "scene_change"
+    ]
+
+
+def test_scene_aware_sampling_validates_scene_threshold(tmp_path: Path):
+    source = tmp_path / "blender-lesson.mp4"
+    source.write_bytes(b"placeholder-video")
+    with pytest.raises(VideoIntakeError, match="scene_threshold"):
+        VideoIntake(tmp_path).extract_frames_scene_aware(
+            "blender-lesson.mp4", "analysis", scene_threshold=0.0
+        )
