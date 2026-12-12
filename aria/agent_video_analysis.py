@@ -140,6 +140,9 @@ def _build_operation_graph(events: Sequence[Mapping[str, Any]]) -> dict[str, Any
         shortcut = context.get("shortcut")
         menu_path = context.get("menu_path")
         parameters = context.get("parameters")
+        geometry_outcome = context.get("geometry_outcome", {})
+        if not isinstance(geometry_outcome, Mapping):
+            geometry_outcome = {}
         geometry_node_graph = _bounded_geometry_node_graph(
             context.get("node_graph", []),
             max_nodes=min(100, remaining_geometry_nodes),
@@ -172,6 +175,15 @@ def _build_operation_graph(events: Sequence[Mapping[str, Any]]) -> dict[str, Any
                 )
             } if isinstance(parameters, Mapping) else {},
             "geometry_node_graph": geometry_node_graph,
+            "geometry_outcome": {
+                "object_or_region": geometry_outcome.get("object_or_region", "unknown"),
+                "before_observation": geometry_outcome.get("before_observation", "unknown"),
+                "after_observation": geometry_outcome.get("after_observation", "unknown"),
+                "observed_change": geometry_outcome.get("observed_change", "unknown"),
+                "evidence_frame_indexes": list(geometry_outcome.get("evidence_frame_indexes", [])),
+                "confidence": geometry_outcome.get("confidence", 0.0),
+                "uncertainty": geometry_outcome.get("uncertainty", "No supported viewport outcome was identified."),
+            },
             "visual_evidence": list(event.get("visual_evidence", [])),
             "audio_evidence": list(event.get("audio_evidence", [])),
             "ocr_evidence": list(event.get("ocr_evidence", [])),
@@ -409,6 +421,20 @@ def compare_blender_operation_graphs(
             "geometry_node_graph_comparison": _compare_geometry_node_graphs(
                 left_node, right_node
             ),
+            "geometry_outcome_comparison": {
+                "first": dict(left_node.get("geometry_outcome", {})),
+                "second": dict(right_node.get("geometry_outcome", {})),
+                "observed_change_text_differs": (
+                    left_node.get("geometry_outcome", {}).get("observed_change")
+                    != right_node.get("geometry_outcome", {}).get("observed_change")
+                    if isinstance(left_node.get("geometry_outcome"), Mapping)
+                    and isinstance(right_node.get("geometry_outcome"), Mapping)
+                    and left_node.get("geometry_outcome", {}).get("observed_change") != "unknown"
+                    and right_node.get("geometry_outcome", {}).get("observed_change") != "unknown"
+                    else None
+                ),
+                "causality_claimed": False,
+            },
         })
     matched_order = [pair["second_event_index"] for pair in pairs]
     order_changed = any(
@@ -682,6 +708,34 @@ class VideoAnalyzer:
                 raise VideoAnalysisError("OCR evidence is not temporally aligned with its event")
             if not isinstance(context, Mapping) or not isinstance(uncertainty, str) or len(uncertainty) > MAX_TEXT_CHARS:
                 raise VideoAnalysisError("Blender context or uncertainty is invalid")
+            geometry_outcome = context.get("geometry_outcome")
+            if geometry_outcome is not None:
+                if not isinstance(geometry_outcome, Mapping):
+                    raise VideoAnalysisError("Geometry outcome must be an object")
+                for field in ("object_or_region", "before_observation", "after_observation", "observed_change", "uncertainty"):
+                    value = geometry_outcome.get(field, "unknown")
+                    if not isinstance(value, str) or len(value) > 500:
+                        raise VideoAnalysisError("Geometry outcome text is invalid")
+                outcome_refs = geometry_outcome.get("evidence_frame_indexes", [])
+                if (
+                    not isinstance(outcome_refs, list)
+                    or any(type(index) is not int or index not in visual for index in outcome_refs)
+                ):
+                    raise VideoAnalysisError("Geometry outcome must cite event visual evidence frames")
+                outcome_confidence = geometry_outcome.get("confidence", 0.0)
+                if (
+                    isinstance(outcome_confidence, bool)
+                    or not isinstance(outcome_confidence, (int, float))
+                    or not 0.0 <= outcome_confidence <= 1.0
+                ):
+                    raise VideoAnalysisError("Geometry outcome confidence must be between 0 and 1")
+                context = dict(context)
+                context["geometry_outcome"] = {
+                    field: geometry_outcome.get(field, "unknown")[:500]
+                    for field in ("object_or_region", "before_observation", "after_observation", "observed_change", "uncertainty")
+                }
+                context["geometry_outcome"]["evidence_frame_indexes"] = list(outcome_refs[:20])
+                context["geometry_outcome"]["confidence"] = float(outcome_confidence)
             events.append(VideoEvent(
                 float(start), float(end), str(kind), summary, tuple(visual), tuple(audio),
                 dict(context), float(confidence), uncertainty, tuple(ocr),
