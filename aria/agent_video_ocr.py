@@ -138,7 +138,7 @@ class TesseractVideoOCR:
                 ],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
                 check=False,
                 timeout=self.timeout_seconds,
                 shell=False,
