@@ -86,3 +86,18 @@ pipeline has been tested end-to-end with a compatible vision model and
 timestamped ASR provider, produces evidence-grounded answers, and passes
 independent human-reviewed evaluation across multiple Blender versions,
 languages, UI scales, and tutorial styles.
+
+## Source catalog and current candidate
+
+- `training/video_source_manifest.json` is ARIA's source catalog. It records
+  provenance, rights-review status, ingestion status, content-analysis status,
+  and training approval as separate fields.
+- The user-supplied Blender tutorial
+  (`https://www.youtube.com/watch?v=z-Xl9tGqH14`) is currently recorded as
+  `not_ingested` and `not_analyzed`. Only its page title was observed; the
+  video contents have not been inspected. Rights status is unknown and
+  training approval is false.
+- Adding a URL to the catalog does not fetch the video, copy captions, analyze
+  its contents, retain its media, or update ARIA's model weights. Continue only
+  with user-owned, licensed, or otherwise authorized media and permitted
+  caption files; do not bypass platform restrictions.
