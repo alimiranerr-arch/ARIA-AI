@@ -29,6 +29,8 @@ class BlenderVideoPipeline:
             raise TypeError("analyzer must be a VideoAnalyzer")
         if audio_transcriber is not None and not isinstance(audio_transcriber, AudioTranscriber):
             raise TypeError("audio_transcriber must be an AudioTranscriber")
+        if audio_transcriber is not None and audio_transcriber.root != intake.root:
+            raise ValueError("Video intake and audio transcription must share the same workspace")
         self.intake = intake
         self.analyzer = analyzer
         self.audio_transcriber = audio_transcriber
@@ -54,11 +56,11 @@ class BlenderVideoPipeline:
         transcript_text = None
 
         if metadata.has_audio:
+            audio_file = str(Path(output_directory) / "audio.wav")
+            audio_result = self.intake.extract_audio(relative_path, audio_file)
             if self.audio_transcriber is None:
                 transcript_status = "provider_not_configured"
             else:
-                audio_file = output_directory.rstrip("/") + "/audio.wav"
-                audio_result = self.intake.extract_audio(relative_path, audio_file)
                 transcription = self.audio_transcriber.transcribe(audio_result["audio_file"])
                 transcript_status = transcription["status"]
                 transcript_text = transcription.get("transcript")
@@ -76,7 +78,7 @@ class BlenderVideoPipeline:
         )
         analysis = self.analyzer.analyze(request)
         return {
-            "status": "completed",
+            "status": "completed" if analysis.get("analysis_performed") else "preprocessed",
             "source": relative_path,
             "duration_seconds": metadata.duration_seconds,
             "frame_count": extracted["frame_count"],
