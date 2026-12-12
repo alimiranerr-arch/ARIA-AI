@@ -50,7 +50,23 @@ def load_approved_documents(path: Path) -> list[dict[str, str]]:
                 raise ValueError(f"Line {line_number}: {field} is required")
         if record["language"].strip() not in VALID_LANGUAGES:
             raise ValueError(f"Line {line_number}: language must be tr, en, or mixed")
-        _validate_https_url(record["source_url"].strip(), "source_url", line_number)
+        source_kind = record.get("source_kind", "remote_video")
+        source_url = record["source_url"].strip()
+        if source_kind == "local_video":
+            parsed_source = urlparse(source_url)
+            if (
+                parsed_source.scheme != "local" or parsed_source.netloc != "video"
+                or not parsed_source.path.startswith("/")
+                or not isinstance(record.get("source_id"), str)
+                or not record["source_id"].strip()
+            ):
+                raise ValueError(
+                    f"Line {line_number}: local video sources need a local://video URI and source_id"
+                )
+        elif source_kind == "remote_video":
+            _validate_https_url(source_url, "source_url", line_number)
+        else:
+            raise ValueError(f"Line {line_number}: source_kind must be remote_video or local_video")
         _validate_https_url(record["license_url"].strip(), "license_url", line_number)
         review_date = record["review_date"].strip()
         try:
@@ -86,6 +102,14 @@ def load_approved_documents(path: Path) -> list[dict[str, str]]:
             "text": clean_text,
             **{field: record[field].strip() for field in REQUIRED_METADATA},
             **{field: record[field] for field in REVIEW_FLAGS},
+            **{
+                field: record[field]
+                for field in (
+                    "source_kind", "source_id", "source_ref", "record_id",
+                    "domain", "timestamp_seconds",
+                )
+                if field in record
+            },
         })
     if not documents:
         raise ValueError("No approved documents were found")
@@ -234,6 +258,14 @@ def main() -> None:
                 "split": split_name,
                 **{field: item[field] for field in REQUIRED_METADATA},
                 **{field: item[field] for field in REVIEW_FLAGS},
+                **{
+                    field: item[field]
+                    for field in (
+                        "source_kind", "source_id", "source_ref", "record_id",
+                        "domain", "timestamp_seconds",
+                    )
+                    if field in item
+                },
                 "sha256": hashlib.sha256(item["text"].encode("utf-8")).hexdigest(),
             })
     manifest_path = args.output_dir / "manifest.json"
