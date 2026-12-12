@@ -82,8 +82,8 @@
   timestamp; stores no source video; and keeps every record pending review with
   training approval false.
 - The library registers `video.knowledge_search`,
-  `video.knowledge_related`, `video.knowledge_review_queue`, and
-  `video.knowledge_stats` as read-only Agent tools. Search uses transparent
+  `video.knowledge_related`, `video.knowledge_review_queue`,
+  `video.knowledge_topic_progress`, and `video.knowledge_stats` as read-only Agent tools. Search uses transparent
   lexical token overlap, not semantic retrieval. Its tokenizer preserves
   Unicode letters and common code-language symbols such as `C++` and `C#`,
   so Turkish and multilingual queries are not reduced to ASCII-only fragments.
@@ -109,6 +109,16 @@
   executed automatically. These are source-recall prompts, not adaptive
   teaching or validated assessment. The result is an unvalidated retrieval-based draft, not a
   certified course, semantic synthesis, or model training.
+- `video.knowledge_topic_progress` reports topic-matched content coverage within
+  one domain. It counts matched records, distinct sources, review states, observed
+  event types, and records with visual/audio/OCR evidence. Accepted records form
+  the default active coverage; pending records are included only by an explicit
+  option and rejected records never contribute. Its evidence percentage is the
+  share of active matched records with at least one evidence reference, not a
+  completeness score or learner mastery measure. The result retains source IDs,
+  timestamps, event indexes, evidence references, and review states, and explicitly
+  reports that no learner mastery or model-weight update was measured. Matching
+  is lexical, not semantic; an empty library correctly reports insufficient evidence.
 - `video.knowledge_compare` compares only explicitly observed scalar values
   stored under the same structured field name (for example, a captured
   parameter) across different sources. It returns both source references,
