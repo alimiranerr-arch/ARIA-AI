@@ -199,6 +199,83 @@ def _operation_tokens(node: Mapping[str, Any]) -> frozenset[str]:
     return frozenset(token for token in re.findall(r"[a-z0-9_]+", raw) if len(token) > 1)
 
 
+def _compare_geometry_node_graphs(
+    first: Mapping[str, Any], second: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Compare only captured labels, socket text, and visible link endpoints."""
+    left_graph = first.get("geometry_node_graph", {})
+    right_graph = second.get("geometry_node_graph", {})
+    if not isinstance(left_graph, Mapping) or not isinstance(right_graph, Mapping):
+        return {"available": False, "reason": "Geometry Nodes evidence is missing"}
+    left_nodes = left_graph.get("nodes", [])
+    right_nodes = right_graph.get("nodes", [])
+    left_links = left_graph.get("links", [])
+    right_links = right_graph.get("links", [])
+    if not all(isinstance(items, list) for items in (left_nodes, right_nodes, left_links, right_links)):
+        return {"available": False, "reason": "Geometry Nodes evidence has an invalid shape"}
+
+    def node_key(node: Mapping[str, Any]) -> tuple[str, str]:
+        return (
+            str(node.get("node_type", "")).strip().casefold(),
+            str(node.get("label", "")).strip().casefold(),
+        )
+
+    left_map = {node_key(node): node for node in left_nodes if isinstance(node, Mapping)}
+    right_map = {node_key(node): node for node in right_nodes if isinstance(node, Mapping)}
+    common = left_map.keys() & right_map.keys()
+    changed_inputs: list[dict[str, Any]] = []
+    for key in sorted(common):
+        left_node, right_node = left_map[key], right_map[key]
+        def socket_map(node: Mapping[str, Any]) -> dict[str, str]:
+            raw_inputs = node.get("inputs", [])
+            if not isinstance(raw_inputs, list):
+                return {}
+            return {
+                str(item.get("socket")): str(item.get("value"))
+                for item in raw_inputs[:50]
+                if isinstance(item, Mapping) and isinstance(item.get("socket"), str)
+                and isinstance(item.get("value"), str)
+            }
+        left_inputs, right_inputs = socket_map(left_node), socket_map(right_node)
+        for socket in sorted(left_inputs.keys() | right_inputs.keys()):
+            if left_inputs.get(socket) != right_inputs.get(socket):
+                changed_inputs.append({
+                    "node_label": left_node.get("label", ""),
+                    "socket": socket,
+                    "first_value": left_inputs.get(socket),
+                    "second_value": right_inputs.get(socket),
+                })
+
+    def link_key(link: Mapping[str, Any]) -> tuple[str, str, str, str]:
+        return tuple(str(link.get(field) or "").strip().casefold() for field in (
+            "from_node", "from_socket", "to_node", "to_socket"
+        ))
+
+    left_link_set = {link_key(link) for link in left_links if isinstance(link, Mapping)}
+    right_link_set = {link_key(link) for link in right_links if isinstance(link, Mapping)}
+    return {
+        "available": bool(left_graph.get("available") and right_graph.get("available")),
+        "first_node_count": len(left_nodes),
+        "second_node_count": len(right_nodes),
+        "shared_node_count": len(common),
+        "nodes_only_in_first": [
+            {"node_type": left_map[key].get("node_type"), "label": left_map[key].get("label")}
+            for key in sorted(left_map.keys() - right_map.keys())[:100]
+        ],
+        "nodes_only_in_second": [
+            {"node_type": right_map[key].get("node_type"), "label": right_map[key].get("label")}
+            for key in sorted(right_map.keys() - left_map.keys())[:100]
+        ],
+        "changed_socket_values": changed_inputs[:200],
+        "links_only_in_first": [list(item) for item in sorted(left_link_set - right_link_set)[:200]],
+        "links_only_in_second": [list(item) for item in sorted(right_link_set - left_link_set)[:200]],
+        "interpretation": (
+            "Differences describe captured visual evidence only; absent nodes or links "
+            "may simply be off-screen or unreadable."
+        ),
+    }
+
+
 def compare_blender_operation_graphs(
     first_graph: Mapping[str, Any],
     second_graph: Mapping[str, Any],
@@ -312,6 +389,9 @@ def compare_blender_operation_graphs(
                 "first": dict(left_node.get("parameters", {})),
                 "second": dict(right_node.get("parameters", {})),
             },
+            "geometry_node_graph_comparison": _compare_geometry_node_graphs(
+                left_node, right_node
+            ),
         })
     matched_order = [pair["second_event_index"] for pair in pairs]
     order_changed = any(
