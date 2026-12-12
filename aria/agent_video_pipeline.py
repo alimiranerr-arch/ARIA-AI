@@ -5,6 +5,7 @@ and a provider-backed VideoAnalyzer. It does not bundle or train any model.
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from aria.agent_audio import AudioTranscriber
