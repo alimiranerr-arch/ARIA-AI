@@ -428,3 +428,33 @@ def test_composed_pipeline_includes_optional_timestamped_ocr(tmp_path: Path, mon
     assert result["ocr_status"] == "completed"
     assert result["ocr_observations"] == 1
     assert result["analysis"]["events"][0]["ocr_evidence_details"][0]["text"] == "Geometry Nodes"
+
+
+def test_local_ollama_video_provider_maps_ocr_evidence_indexes(tmp_path: Path):
+    frame = tmp_path / "frame.jpg"
+    frame.write_bytes(b"\\xff\\xd8fake-jpeg\\xff\\xd9")
+    event = _event()
+    event["ocr_evidence"] = [0]
+    envelope = {"message": {"content": json.dumps({"events": [event]})}}
+    opener = FakeOpener(json.dumps(envelope).encode("utf-8"))
+    provider = OllamaLocalVideoProvider(tmp_path, "local-vision-model", opener=opener)
+    request = VideoAnalyzer.build_request(
+        duration_seconds=5.0,
+        frame_paths=["frame.jpg"],
+        frame_timestamps=[1.0],
+        ocr_observations=[{
+            "frame_index": 0,
+            "timestamp_seconds": 1.0,
+            "text": "Geometry Nodes",
+            "confidence": 0.95,
+            "bbox_normalized": [0.1, 0.2, 0.4, 0.08],
+        }],
+    )
+
+    events = provider.analyze(request)
+    payload = json.loads(opener.request.data.decode("utf-8"))
+    prompt = payload["messages"][0]["content"]
+
+    assert events[0]["ocr_evidence"] == [0]
+    assert '"text": "Geometry Nodes"' in prompt
+    assert '"frame_local_index": 0' in prompt
