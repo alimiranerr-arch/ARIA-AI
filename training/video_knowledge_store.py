@@ -918,6 +918,142 @@ class VideoKnowledgeStore:
             "model_weights_updated": False,
         }
 
+    def curriculum_coverage(
+        self,
+        *,
+        include_pending: bool = False,
+        limit_per_track: int = 100,
+    ) -> dict[str, Any]:
+        """Map stored source knowledge onto planned language and Blender tracks."""
+        if type(include_pending) is not bool:
+            raise VideoKnowledgeStoreError("include_pending must be a boolean")
+        if type(limit_per_track) is not int or not 1 <= limit_per_track <= 500:
+            raise VideoKnowledgeStoreError("limit_per_track must be between 1 and 500")
+        curriculum_path = self.root / "training" / "programming_language_curriculum.json"
+        for candidate in (self.root / "training", curriculum_path):
+            if candidate.is_symlink():
+                raise VideoKnowledgeStoreError("Curriculum path cannot contain symbolic links")
+        try:
+            curriculum_path.resolve(strict=True).relative_to(self.root)
+            curriculum = json.loads(curriculum_path.read_text(encoding="utf-8"))
+        except FileNotFoundError as exc:
+            raise VideoKnowledgeStoreError("Programming curriculum file is missing from this workspace") from exc
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
+            raise VideoKnowledgeStoreError("Programming curriculum could not be read safely") from exc
+        languages = curriculum.get("languages")
+        specialties = curriculum.get("specialty_tracks", [])
+        if not isinstance(languages, list) or len(languages) != 150 or not isinstance(specialties, list):
+            raise VideoKnowledgeStoreError("Curriculum structure does not match the expected 150-language plan")
+
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                """SELECT record_id, domain, source_id, source_ref, timestamp_seconds,
+                          title, summary, search_text, evidence_json, content_json,
+                          review_status, approved_for_training
+                   FROM knowledge_records ORDER BY created_at DESC LIMIT 10000"""
+            ).fetchall()
+        finally:
+            connection.close()
+        eligible = [
+            row for row in rows
+            if row["review_status"] == "accepted"
+            or (include_pending and row["review_status"] == "pending")
+        ]
+
+        def linked_records(name: str, domain: str) -> list[sqlite3.Row]:
+            terms = _search_tokens(name)
+            if not terms:
+                return []
+            if len(terms) == 1 and len(next(iter(terms))) == 1:
+                escaped = re.escape(name)
+                phrase = re.compile(
+                    r"(?:\b" + escaped + r"\s+(?:programming|language)\b"
+                    r"|\b(?:programming|language)\s+" + escaped + r"\b)",
+                    re.IGNORECASE,
+                )
+                matches = [
+                    row for row in eligible if row["domain"] == domain
+                    and phrase.search(" ".join((row["title"], row["summary"], row["search_text"])))
+                ]
+            else:
+                matches = [
+                    row for row in eligible if row["domain"] == domain
+                    and terms.issubset(_search_tokens(
+                        " ".join((row["title"], row["summary"], row["search_text"]))
+                    ))
+                ]
+            return matches[:limit_per_track]
+
+        language_tracks = []
+        covered = 0
+        total_records = 0
+        for item in languages:
+            if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+                continue
+            name = item["name"]
+            records = linked_records(name, "programming")
+            covered += bool(records)
+            total_records += len(records)
+            counts: dict[str, int] = {}
+            for row in records:
+                counts[row["review_status"]] = counts.get(row["review_status"], 0) + 1
+            language_tracks.append({
+                "id": item.get("id"), "name": name, "category": item.get("category"),
+                "planned_video_slots": item.get("target_videos", 0),
+                "linked_knowledge_records": len(records),
+                "distinct_sources": len({row["source_id"] for row in records}),
+                "review_status_counts": counts,
+                "coverage_status": "source_knowledge_found" if records else "no_source_knowledge_yet",
+                "source_link_method": "exact_name_token_match",
+            })
+
+        blender_areas = []
+        for specialty in specialties:
+            if not isinstance(specialty, dict) or specialty.get("domain") != "blender":
+                continue
+            areas = specialty.get("focus_areas", [])
+            if not isinstance(areas, list):
+                continue
+            for area in areas:
+                if not isinstance(area, str):
+                    continue
+                records = linked_records(area, "blender")
+                blender_areas.append({
+                    "focus_area": area,
+                    "linked_knowledge_records": len(records),
+                    "distinct_sources": len({row["source_id"] for row in records}),
+                    "coverage_status": "source_knowledge_found" if records else "no_source_knowledge_yet",
+                })
+
+        return {
+            "curriculum": {
+                "planned_language_tracks": len(language_tracks),
+                "planned_video_slots": curriculum.get("target_video_count", 600),
+                "covered_language_tracks_with_knowledge": covered,
+                "language_track_coverage_percent": round(100 * covered / len(language_tracks), 1) if language_tracks else 0.0,
+                "linked_programming_knowledge_records": total_records,
+            },
+            "language_tracks": language_tracks,
+            "blender_specialty": {
+                "focus_area_count": len(blender_areas),
+                "focus_areas_with_knowledge": sum(x["linked_knowledge_records"] > 0 for x in blender_areas),
+                "focus_areas": blender_areas,
+            },
+            "filters": {
+                "include_pending": include_pending,
+                "accepted_records_included": True,
+                "rejected_and_needs_correction_excluded": True,
+                "domain_separation_preserved": True,
+            },
+            "limitations": (
+                "Exact lexical name matching only. This does not fill or verify planned video slots, "
+                "prove full topic coverage, measure learner mastery, or indicate model training."
+            ),
+            "learner_mastery_measured": False,
+            "model_weights_updated": False,
+        }
+
     def stats(self) -> dict[str, Any]:
         connection = self._connect()
         try:
@@ -1021,6 +1157,19 @@ class VideoKnowledgeStore:
             argument_types={"query": str, "domain": str, "include_pending": bool, "limit": int},
             required_arguments=("query", "domain"),
             max_argument_bytes=4096,
+            max_result_bytes=1_048_576,
+        ))
+        registry.register(ToolSpec(
+            "video.knowledge_curriculum_map",
+            lambda args: self.curriculum_coverage(
+                include_pending=args.get("include_pending", False),
+                limit_per_track=args.get("limit_per_track", 100),
+            ),
+            PermissionTier.READ_ONLY,
+            "Map stored source knowledge to the 150-language and Blender curriculum; not mastery or video-slot completion.",
+            argument_types={"include_pending": bool, "limit_per_track": int},
+            required_arguments=(),
+            max_argument_bytes=2048,
             max_result_bytes=1_048_576,
         ))
         registry.register(ToolSpec(
