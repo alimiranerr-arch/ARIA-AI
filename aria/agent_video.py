@@ -132,7 +132,7 @@ class VideoIntake:
         if type(interval_seconds) is not int or not 1 <= interval_seconds <= 30:
             raise VideoIntakeError("interval_seconds must be between 1 and 30")
         if type(max_frames) is not int or not 1 <= max_frames <= MAX_FRAMES:
-            raise VideoIntakeError("max_frames must be between 1 and 120")
+            raise VideoIntakeError(f"max_frames must be between 1 and {MAX_FRAMES}")
         source = self._workspace_path(relative_path, must_exist=True)
         output = self._workspace_path(output_directory, must_exist=False)
         if output == self.root or output.exists():
@@ -189,6 +189,132 @@ class VideoIntake:
             "timestamps_seconds": timestamps,
             "frames": frame_records,
             "semantic_analysis": "not_performed",
+        }
+
+
+    def extract_frames_scene_aware(
+        self,
+        relative_path: str,
+        output_directory: str,
+        *,
+        interval_seconds: int = 2,
+        max_frames: int = 300,
+        scene_threshold: float = 0.12,
+    ) -> dict[str, Any]:
+        """Combine full-video uniform samples with detected visual scene changes."""
+        if type(max_frames) is not int or not 1 <= max_frames <= MAX_FRAMES:
+            raise VideoIntakeError(f"max_frames must be between 1 and {MAX_FRAMES}")
+        if (
+            isinstance(scene_threshold, bool)
+            or not isinstance(scene_threshold, (int, float))
+            or not 0.05 <= float(scene_threshold) <= 0.9
+        ):
+            raise VideoIntakeError("scene_threshold must be between 0.05 and 0.9")
+
+        uniform_budget = max_frames if max_frames == 1 else max(1, max_frames // 2)
+        scene_budget = max_frames - uniform_budget
+        base = self.extract_frames(
+            relative_path,
+            output_directory,
+            interval_seconds=interval_seconds,
+            max_frames=uniform_budget,
+        )
+        if scene_budget == 0:
+            base["sampling_strategy"] = "uniform"
+            base["scene_frames_added"] = 0
+            return base
+
+        metadata = self.probe(relative_path)
+        source = self._workspace_path(relative_path, must_exist=True)
+        output = self._workspace_path(output_directory, must_exist=True)
+        scene_dir = output / "scene-changes"
+        if scene_dir.exists() or scene_dir.is_symlink():
+            shutil.rmtree(output, ignore_errors=True)
+            raise VideoIntakeError("Scene-change output directory already exists")
+        scene_dir.mkdir(mode=0o700)
+        pattern = scene_dir / "scene-%04d.jpg"
+        scene_filter = (
+            f"select='gt(scene,{float(scene_threshold):.3f})',"
+            "scale='min(1920,iw)':-2,showinfo"
+        )
+        try:
+            completed = subprocess.run(
+                [
+                    self.ffmpeg, "-nostdin", "-v", "info", "-i", str(source),
+                    "-vf", scene_filter, "-vsync", "vfr",
+                    "-frames:v", str(scene_budget), "-q:v", "4", "-n", str(pattern),
+                ],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                check=False,
+                timeout=max(self.timeout_seconds, min(300, int(metadata.duration_seconds) + 30)),
+                shell=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            shutil.rmtree(output, ignore_errors=True)
+            raise VideoIntakeError("Scene-change detection could not be completed") from exc
+
+        scene_files = sorted(scene_dir.glob("scene-*.jpg"))
+        scene_log = completed.stderr.decode("utf-8", errors="replace") if completed.stderr else ""
+        scene_timestamps = [
+            float(value) for value in re.findall(
+                r"pts_time:([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))", scene_log
+            )
+        ]
+        if (
+            completed.returncode != 0
+            or len(scene_files) != len(scene_timestamps)
+            or len(scene_files) > scene_budget
+            or any(path.stat().st_size > MAX_FRAME_BYTES for path in scene_files)
+        ):
+            shutil.rmtree(output, ignore_errors=True)
+            raise VideoIntakeError("Scene-change extraction failed or timestamps were unavailable")
+
+        scene_records = [
+            {
+                "path": path.relative_to(self.root).as_posix(),
+                "timestamp_seconds": stamp,
+                "kind": "scene_change",
+            }
+            for path, stamp in zip(scene_files, scene_timestamps)
+            if 0 <= stamp <= metadata.duration_seconds
+        ]
+        uniform_records = [
+            {**frame, "kind": "uniform"}
+            for frame in base["frames"]
+        ]
+        combined = sorted(
+            uniform_records + scene_records,
+            key=lambda frame: frame["timestamp_seconds"],
+        )
+        # A scene detector can select a frame already represented by the
+        # uniform sampler; retain one evidence frame for near-identical times.
+        deduplicated: list[dict[str, Any]] = []
+        for frame in combined:
+            if (
+                deduplicated
+                and abs(frame["timestamp_seconds"] - deduplicated[-1]["timestamp_seconds"]) < 0.25
+            ):
+                continue
+            deduplicated.append(frame)
+        total_bytes = sum(
+            (self.root / frame["path"]).stat().st_size for frame in deduplicated
+        )
+        if (
+            len(deduplicated) > max_frames
+            or total_bytes > MAX_FRAME_OUTPUT_BYTES
+            or any((self.root / frame["path"]).stat().st_size > MAX_FRAME_BYTES for frame in deduplicated)
+        ):
+            shutil.rmtree(output, ignore_errors=True)
+            raise VideoIntakeError("Combined scene-aware frames exceeded the output budget")
+
+        return {
+            **base,
+            "frame_count": len(deduplicated),
+            "frames": deduplicated,
+            "timestamps_seconds": [frame["timestamp_seconds"] for frame in deduplicated],
+            "scene_frames_added": len(scene_records),
+            "sampling_strategy": "uniform_plus_scene_changes",
+            "scene_threshold": float(scene_threshold),
         }
 
 
