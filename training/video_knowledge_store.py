@@ -457,6 +457,8 @@ class VideoKnowledgeStore:
             for right_score, right, right_content in matched[index + 1:]:
                 if left["source_id"] == right["source_id"]:
                     continue
+                if left["domain"] != right["domain"]:
+                    continue
                 right_fields = observed_fields(right_content)
                 disagreements = []
                 for field in sorted(left_fields.keys() & right_fields.keys()):
