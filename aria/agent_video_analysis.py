@@ -48,6 +48,7 @@ class VideoAnalysisRequest:
     transcript: tuple[TranscriptSegment, ...]
     domain: str = "blender"
     user_question: str = ""
+    ocr_observations: tuple[Mapping[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -61,6 +62,7 @@ class VideoEvent:
     blender_context: Mapping[str, Any]
     confidence: float
     uncertainty: str
+    ocr_evidence: tuple[int, ...] = ()
 
 
 class VideoAnalysisProvider:
@@ -91,6 +93,7 @@ class VideoAnalyzer:
         frame_timestamps: Sequence[float],
         frame_kinds: Sequence[str] | None = None,
         transcript: Sequence[Mapping[str, Any]] = (),
+        ocr_observations: Sequence[Mapping[str, Any]] = (),
         user_question: str = "",
         domain: str = "blender",
     ) -> VideoAnalysisRequest:
@@ -162,12 +165,57 @@ class VideoAnalyzer:
             segments.append(TranscriptSegment(start_f, end_f, text))
             previous_start = start_f
 
+
+        if (
+            not isinstance(ocr_observations, Sequence)
+            or isinstance(ocr_observations, (str, bytes))
+            or len(ocr_observations) > 12_000
+        ):
+            raise VideoAnalysisError("OCR observations must be a bounded sequence")
+        checked_ocr: list[Mapping[str, Any]] = []
+        for observation in ocr_observations:
+            if not isinstance(observation, Mapping):
+                raise VideoAnalysisError("OCR observations must be mappings")
+            frame_index = observation.get("frame_index")
+            timestamp = observation.get("timestamp_seconds")
+            text = observation.get("text")
+            confidence = observation.get("confidence")
+            bbox = observation.get("bbox_normalized")
+            if (
+                type(frame_index) is not int or not 0 <= frame_index < len(frames)
+                or isinstance(timestamp, bool) or not isinstance(timestamp, (int, float))
+                or not isinstance(text, str) or not text or len(text) > 256
+                or isinstance(confidence, bool) or not isinstance(confidence, (int, float))
+                or not 0 <= confidence <= 1
+                or not isinstance(bbox, Sequence) or isinstance(bbox, (str, bytes))
+                or len(bbox) != 4
+                or any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in bbox)
+            ):
+                raise VideoAnalysisError("OCR observation fields are invalid")
+            stamp = float(timestamp)
+            if abs(stamp - frames[frame_index].timestamp_seconds) > 0.001:
+                raise VideoAnalysisError("OCR timestamp must match its source frame")
+            x, y, width, height = (float(value) for value in bbox)
+            if (
+                not all(0 <= value <= 1 for value in (x, y, width, height))
+                or width <= 0 or height <= 0 or x + width > 1.001 or y + height > 1.001
+            ):
+                raise VideoAnalysisError("OCR bounding box must be normalized to the source frame")
+            checked_ocr.append({
+                "frame_index": frame_index,
+                "timestamp_seconds": stamp,
+                "text": text,
+                "confidence": float(confidence),
+                "bbox_normalized": [x, y, width, height],
+            })
+
         return VideoAnalysisRequest(
             duration_seconds=duration,
             frames=tuple(frames),
             transcript=tuple(segments),
             domain=domain,
             user_question=user_question.strip(),
+            ocr_observations=tuple(checked_ocr),
         )
 
     def analyze(self, request: VideoAnalysisRequest) -> dict[str, Any]:
@@ -202,6 +250,7 @@ class VideoAnalyzer:
             confidence = item.get("confidence")
             visual = item.get("visual_evidence", [])
             audio = item.get("audio_evidence", [])
+            ocr = item.get("ocr_evidence", [])
             context = item.get("blender_context", {})
             uncertainty = item.get("uncertainty", "")
             if (
@@ -222,7 +271,9 @@ class VideoAnalyzer:
                 raise VideoAnalysisError("visual_evidence must reference supplied frame indexes")
             if not isinstance(audio, list) or any(type(i) is not int or not 0 <= i < len(request.transcript) for i in audio):
                 raise VideoAnalysisError("audio_evidence must reference supplied transcript indexes")
-            if not visual and not audio:
+            if not isinstance(ocr, list) or any(type(i) is not int or not 0 <= i < len(request.ocr_observations) for i in ocr):
+                raise VideoAnalysisError("ocr_evidence must reference supplied OCR observation indexes")
+            if not visual and not audio and not ocr:
                 raise VideoAnalysisError("Every event must cite visual or transcript evidence")
             event_start, event_end = float(start), float(end)
             if any(
@@ -236,11 +287,16 @@ class VideoAnalyzer:
                 for index in audio
             ):
                 raise VideoAnalysisError("Transcript evidence is not temporally aligned with its event")
+            if any(
+                not event_start - 2.5 <= request.ocr_observations[index]["timestamp_seconds"] <= event_end + 2.5
+                for index in ocr
+            ):
+                raise VideoAnalysisError("OCR evidence is not temporally aligned with its event")
             if not isinstance(context, Mapping) or not isinstance(uncertainty, str) or len(uncertainty) > MAX_TEXT_CHARS:
                 raise VideoAnalysisError("Blender context or uncertainty is invalid")
             events.append(VideoEvent(
                 float(start), float(end), str(kind), summary, tuple(visual), tuple(audio),
-                dict(context), float(confidence), uncertainty,
+                dict(context), float(confidence), uncertainty, tuple(ocr),
             ))
 
         events.sort(key=lambda event: (event.start_seconds, event.end_seconds))
@@ -252,6 +308,14 @@ class VideoAnalyzer:
                 "summary": event.summary,
                 "visual_evidence": list(event.visual_evidence),
                 "audio_evidence": list(event.audio_evidence),
+                "ocr_evidence": list(event.ocr_evidence),
+                "ocr_evidence_details": [
+                    {
+                        "observation_index": index,
+                        **dict(request.ocr_observations[index]),
+                    }
+                    for index in event.ocr_evidence
+                ],
                 "visual_evidence_details": [
                     {
                         "frame_index": index,
@@ -333,7 +397,7 @@ class VideoAnalyzer:
             "answer_status": answer_status,
             "answer": answer,
             "events": event_records,
-            "evidence_policy": "Every event is grounded in supplied frame and/or transcript indexes.",
+            "evidence_policy": "Every event is grounded in supplied frame, transcript, and/or OCR evidence indexes.",
         }
 
     def register(self, registry: ToolRegistry) -> None:
