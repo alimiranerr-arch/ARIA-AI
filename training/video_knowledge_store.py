@@ -247,9 +247,13 @@ class VideoKnowledgeStore:
             content = json.loads(row["content_json"])
             details = {
                 key: content[key]
-                for key in ("domain_context", "confidence", "uncertainty", "review_required")
+                for key in ("confidence", "uncertainty", "review_required")
                 if key in content
             }
+            if "domain_context" in content:
+                details["domain_context_excerpt"] = json.dumps(
+                    content["domain_context"], ensure_ascii=False, default=str
+                )[:2000]
             results.append({
                 "match_score": round(score, 4),
                 "record_id": row["record_id"],
@@ -300,7 +304,7 @@ class VideoKnowledgeStore:
             argument_types={"query": str, "domain": str, "limit": int},
             required_arguments=("query",),
             max_argument_bytes=4096,
-            max_result_bytes=262144,
+            max_result_bytes=1_048_576,
         ))
         registry.register(ToolSpec(
             "video.knowledge_stats",
