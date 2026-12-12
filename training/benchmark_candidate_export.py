@@ -33,6 +33,8 @@ def export_candidates(database: Path, output: Path, *, domain: str | None = None
         raise ValueError("Candidate domain must be programming or blender")
     if output.exists() and output.is_dir():
         raise ValueError("Output path must be a file")
+    if output.resolve(strict=False) == database:
+        raise ValueError("Output must not overwrite the knowledge database")
     output.parent.mkdir(parents=True, exist_ok=True)
 
     uri = database.as_uri() + "?mode=ro"
