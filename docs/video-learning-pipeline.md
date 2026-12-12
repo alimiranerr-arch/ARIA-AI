@@ -1,68 +1,74 @@
-# ARIA video-learning pipeline: implementation milestones
+# ARIA video-learning pipeline
 
-## Existing transcript intake
+## Current implementation on the Agent feature branch
 
-The repository has a timestamp-preserving SRT/WebVTT caption parser at
-`training/video_transcript_ingest.py`. JSONL output retains source ID, source
-URL, caption language, cue timestamps, and text. Records are marked
-`review_status=pending` and `approved_for_training=false`.
+- `aria/agent_video.py` inspects local video metadata with ffprobe, extracts
+  up to 600 JPEG frames (maximum 256 MiB per extraction), and extracts mono
+  PCM WAV audio with FFmpeg. Frame timestamps are read from FFmpeg's
+  presentation-time log; extraction fails closed if timestamps cannot be
+  matched to the generated frames.
+- `aria/agent_audio.py` validates local WAV files and delegates to an
+  explicitly injected transcription callable. The callable may return plain
+  text or timestamped segments. Plain text is never assigned invented
+  timestamps. No speech-recognition model is bundled.
+- `aria/agent_video_analysis.py` validates timestamped Blender events and
+  checks that their cited frame/transcript evidence is temporally aligned. It
+  registers the workspace-scoped `video.analyze_blender` Agent tool.
+- `aria/agent_ollama_video.py` sends bounded JPEG batches to a vision-capable
+  Ollama model already installed on the same machine. It is restricted to a
+  loopback HTTP endpoint, disables proxies and redirects, and treats model
+  output as untrusted. No model is downloaded or bundled.
+- `aria/agent_video_pipeline.py` composes local media intake, optional
+  timestamped transcription, and Blender analysis into the
+  workspace-scoped `video.analyze_file` Agent tool.
 
-## Added local video preprocessing
+These components provide a usable integration structure, but they have not
+yet passed the combined test suite or an end-to-end evaluation against real
+Blender tutorials. A local vision model may fail to read small UI text,
+shortcuts, or dense node graphs. Do not describe the feature as reliable
+semantic video understanding until those limits are measured.
 
-`aria/agent_video.py` adds a bounded local-media intake adapter:
+## Existing caption intake
 
-- accepts supported local video files from a configured workspace;
-- checks file size, duration, dimensions, and stream metadata using ffprobe;
-- extracts a bounded number of timestamped JPEG frames using ffmpeg;
-- extracts a mono PCM WAV track for the optional local transcription adapter;
-- exposes `video.probe`, `video.extract_frames`, and `video.extract_audio` as workspace-tier tools;
-- runs subprocesses with fixed argument arrays, no shell, and time limits.
+`training/video_transcript_ingest.py` parses user-provided SRT/WebVTT captions
+while retaining source ID, source URL, language, cue timestamps, and text.
+Records remain `review_status=pending` and
+`approved_for_training=false` until rights and quality review.
 
-This is media preprocessing, **not semantic video understanding**. The new\n`aria/agent_video_analysis.py` module defines a provider-neutral event schema\nthat requires timestamped visual/transcript evidence, but it does not supply\na model that can interpret those inputs. The adapter
-does not fetch remote URLs, interpret frames, or train ARIA. Speech transcription is not bundled: a separate adapter can call an explicitly injected trusted local provider.
-FFmpeg and ffprobe must be installed by the user and explicitly configured by
-the trusted application.
+## Next implementation milestones
 
-## What remains
-
-1. Integrate a vetted local speech-recognition provider that returns timestamped transcript segments; the current adapter only accepts a provider callable and does not guarantee timestamped segments.
-2. Connect extracted frames and audio segments to a capable trained vision/audio
-   model through a pluggable analyzer interface.
-3. Produce timestamp-grounded summaries, event descriptions, and answers with
-   uncertainty.
-4. Evaluate against a small rights-cleared benchmark and independent human
-   review.
-5. Integrate into the Agent client only after privacy, resource, and quality gates.
+1. Select a vision-capable local model compatible with the user's hardware and
+   validate it on Blender UI screenshots.
+2. Integrate a vetted local ASR model that emits timestamped segments and
+   language metadata.
+3. Add scene-change-aware and question-focused sampling so rapid mouse,
+   keyboard, and node-editor actions are less likely to be missed.
+4. Improve UI perception: OCR boxes, active editor, selected object, visible
+   tool, mode, node names, socket links, numeric settings, and keyframe changes.
+5. Build a timestamped operation ledger and state/action graph that separates
+   what the video visibly shows from what the instructor says or the model
+   infers.
+6. Add question answering that cites timestamps and evidence, and explicitly
+   says when a detail is unreadable or unsupported.
+7. Create a rights-cleared Blender tutorial benchmark with human-reviewed
+   labels. Measure timestamp accuracy, event recall, shortcut/value accuracy,
+   node-graph accuracy, and unsupported-claim rate.
+8. Only after evaluation, convert approved tutorial observations into
+   structured learning material. No unreviewed upload may alter model weights.
 
 ## Rights and privacy
 
 A public video URL is not permission to download, copy captions, or train.
 Process only user-owned, licensed, or otherwise authorized media. Do not bypass
-access controls or platform restrictions. Keep provenance and timestamps with
-derived material. Do not silently upload user media to third parties or change
-model weights from unreviewed uploads.
+access controls or platform restrictions. Do not silently upload private videos
+to third-party services; the current Ollama adapter is local-only. Keep source
+provenance, rights status, timestamps, raw media, derived notes, and training
+approval as separate records.
 
 ## Completion criteria
 
-ARIA may be described as analyzing a video only after a supported end-to-end
-pipeline actually runs and produces timestamp-grounded answers that pass
-independent evaluation. Until then, this is a local preprocessing capability,
-not a working video-understanding model.
-
-
-## Local WAV transcription adapter
-
-The Agent Mode branch includes `aria/agent_audio.py`. It validates workspace-relative WAV files before passing them to an explicitly injected trusted transcription callable. Accepted audio is mono, 16-bit uncompressed PCM at 16 kHz, 24 kHz, or 48 kHz; file size and duration are bounded. If no provider is configured, the tool reports `provider_not_configured` and returns no transcript. No network provider or speech model is bundled. The current callable contract returns plain text, not timestamped segments.
-
-The adapter is preprocessing/integration infrastructure, not a speech-recognition model. A production integration still needs a vetted local ASR provider, consent and provenance handling, transcript quality checks, and tests on supported platforms.
-
-
-## Blender-first analysis contract
-
-The first domain-specific target is documented in
-[`docs/blender-video-understanding.md`](blender-video-understanding.md).
-It defines a Blender event vocabulary, cross-modal alignment, evidence-backed
-operation ledger, timestamp-grounded question answering, and a staged
-evaluation plan. The current `aria/agent_video_analysis.py` implementation
-validates a trusted provider's structured observations; it does not itself
-recognize Blender UI, OCR values, node graphs, shortcuts, or animations.
+ARIA may be described as understanding a Blender tutorial only after the
+pipeline has been tested end-to-end with a compatible vision model and
+timestamped ASR provider, produces evidence-grounded answers, and passes
+independent human-reviewed evaluation across multiple Blender versions,
+languages, UI scales, and tutorial styles.
