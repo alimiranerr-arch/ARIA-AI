@@ -217,6 +217,62 @@ def _build_operation_graph(events: Sequence[Mapping[str, Any]]) -> dict[str, Any
     }
 
 
+def _build_blender_procedure_recipe(
+    operation_graph: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Turn observed Blender events into an evidence-linked, cautious procedure."""
+    raw_nodes = operation_graph.get("nodes", [])
+    if not isinstance(raw_nodes, list):
+        return {"status": "unavailable", "steps": [], "reason": "Operation graph is invalid"}
+    steps: list[dict[str, Any]] = []
+    for node in raw_nodes[:MAX_EVENTS]:
+        if not isinstance(node, Mapping):
+            continue
+        operation = node.get("operation")
+        summary = node.get("summary")
+        if not isinstance(operation, str) or not isinstance(summary, str):
+            continue
+        geometry = node.get("geometry_outcome", {})
+        if not isinstance(geometry, Mapping):
+            geometry = {}
+        parameters = node.get("parameters", {})
+        if not isinstance(parameters, Mapping):
+            parameters = {}
+        steps.append({
+            "step_number": len(steps) + 1,
+            "timestamp_seconds": node.get("start_seconds"),
+            "action_observed": operation,
+            "explanation_from_video": summary,
+            "interaction_method": node.get("interaction_method"),
+            "shortcut": node.get("shortcut"),
+            "menu_path": node.get("menu_path"),
+            "parameters_observed": dict(list(parameters.items())[:30]),
+            "before_state_observed": node.get("before_state"),
+            "after_state_observed": node.get("after_state"),
+            "viewport_result_observed": geometry.get("observed_change"),
+            "visual_evidence": list(node.get("visual_evidence", []))[:100],
+            "audio_evidence": list(node.get("audio_evidence", []))[:100],
+            "ocr_evidence": list(node.get("ocr_evidence", []))[:100],
+            "confidence": node.get("confidence", 0.0),
+            "uncertainty": geometry.get(
+                "uncertainty",
+                "Review the cited frames; this step records an observation, not a guaranteed instruction.",
+            ),
+        })
+    return {
+        "status": "draft",
+        "title": "Observed Blender procedure",
+        "step_count": len(steps),
+        "steps": steps,
+        "execution_ready": False,
+        "limitations": (
+            "This is a draft reconstructed from sampled video evidence. Missing clicks, "
+            "brief edits, hidden panels, unreadable values, and omitted intermediate states "
+            "may make the sequence incomplete. Verify every step in Blender before use."
+        ),
+    }
+
+
 def _operation_tokens(node: Mapping[str, Any]) -> frozenset[str]:
     """Normalize visible operation labels without external semantic guessing."""
     import re
@@ -903,6 +959,7 @@ class VideoAnalyzer:
                 }
                 answer_status = "completed"
 
+        operation_graph = _build_operation_graph(event_records) if request.domain == "blender" else None
         return {
             "status": "completed",
             "analysis_performed": True,
@@ -910,7 +967,11 @@ class VideoAnalyzer:
             "answer_status": answer_status,
             "answer": answer,
             "events": event_records,
-            "operation_graph": _build_operation_graph(event_records) if request.domain == "blender" else None,
+            "operation_graph": operation_graph,
+            "procedure_recipe": (
+                _build_blender_procedure_recipe(operation_graph)
+                if isinstance(operation_graph, Mapping) else None
+            ),
             "evidence_policy": "Every event is grounded in supplied frame, transcript, and/or OCR evidence indexes.",
         }
 
