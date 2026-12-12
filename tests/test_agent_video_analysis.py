@@ -5,7 +5,9 @@ import pytest
 
 from aria.agent_kernel import AgentKernel, TaskContext, ToolRegistry
 from aria.agent_ollama_video import OllamaLocalVideoProvider
-from aria.agent_video_analysis import (\n    VideoAnalysisError, VideoAnalyzer, compare_blender_operation_graphs,\n)
+from aria.agent_video_analysis import (
+    VideoAnalysisError, VideoAnalyzer, compare_blender_operation_graphs,
+)
 
 
 class StaticProvider:
