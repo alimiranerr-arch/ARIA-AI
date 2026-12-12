@@ -246,6 +246,22 @@ class ToolRegistry:
                 for item in sorted(self._tools.values(), key=lambda tool: tool.name)
             )
 
+    def describe_for_planner(
+        self,
+    ) -> tuple[tuple[str, str, str, tuple[str, ...], tuple[str, ...]], ...]:
+        """Expose bounded tool guidance without exposing handlers or granting access."""
+        with self._lock:
+            return tuple(
+                (
+                    item.name,
+                    item.permission.value,
+                    item.description,
+                    tuple(sorted(item.argument_types)),
+                    item.required_arguments,
+                )
+                for item in sorted(self._tools.values(), key=lambda tool: tool.name)
+            )
+
     def invoke(
         self,
         name: str,
