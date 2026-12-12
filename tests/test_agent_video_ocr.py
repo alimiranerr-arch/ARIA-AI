@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from aria.agent_video_ocr import TesseractVideoOCR, VideoOCRError
+from aria.agent_video_ocr import MAX_TSV_BYTES, TesseractVideoOCR, VideoOCRError
 
 
 def _jpeg_32x16():
@@ -55,3 +55,18 @@ def test_tesseract_ocr_rejects_invalid_jpeg(tmp_path: Path):
     ocr = TesseractVideoOCR(tmp_path)
     with pytest.raises(VideoOCRError, match="valid JPEG"):
         ocr.analyze_frames([{"path": "bad.jpg", "timestamp_seconds": 0.0}])
+
+
+
+def test_tesseract_ocr_rejects_oversized_tsv_without_memory_capture(tmp_path: Path, monkeypatch):
+    frame = tmp_path / "frame.jpg"
+    frame.write_bytes(_jpeg_32x16())
+
+    def fake_run(args, **kwargs):
+        kwargs["stdout"].write(b"x" * (MAX_TSV_BYTES + 1))
+        return SimpleNamespace(returncode=0, stderr=b"")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    ocr = TesseractVideoOCR(tmp_path)
+    with pytest.raises(VideoOCRError, match="output limit"):
+        ocr.analyze_frames([{"path": "frame.jpg", "timestamp_seconds": 0.0}])
