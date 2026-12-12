@@ -7,6 +7,7 @@ is the first domain profile; observations must cite frame and/or transcript evid
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Any, Callable, Mapping, Sequence
 
 from aria.agent_kernel import PermissionTier, ToolRegistry, ToolSpec
@@ -193,7 +194,7 @@ class VideoAnalyzer:
             ):
                 raise VideoAnalysisError("OCR observation fields are invalid")
             stamp = float(timestamp)
-            if abs(stamp - frames[frame_index].timestamp_seconds) > 0.001:
+            if not math.isfinite(stamp) or abs(stamp - frames[frame_index].timestamp_seconds) > 0.001:
                 raise VideoAnalysisError("OCR timestamp must match its source frame")
             x, y, width, height = (float(value) for value in bbox)
             if (
@@ -242,6 +243,7 @@ class VideoAnalyzer:
             raise VideoAnalysisError("Provider returned too many events")
 
         events: list[VideoEvent] = []
+        total_ocr_references = 0
         for item in raw_events:
             if not isinstance(item, Mapping):
                 raise VideoAnalysisError("Every event must be a mapping")
@@ -271,8 +273,14 @@ class VideoAnalyzer:
                 raise VideoAnalysisError("visual_evidence must reference supplied frame indexes")
             if not isinstance(audio, list) or any(type(i) is not int or not 0 <= i < len(request.transcript) for i in audio):
                 raise VideoAnalysisError("audio_evidence must reference supplied transcript indexes")
-            if not isinstance(ocr, list) or any(type(i) is not int or not 0 <= i < len(request.ocr_observations) for i in ocr):
-                raise VideoAnalysisError("ocr_evidence must reference supplied OCR observation indexes")
+            if (
+                not isinstance(ocr, list) or len(ocr) > 100
+                or any(type(i) is not int or not 0 <= i < len(request.ocr_observations) for i in ocr)
+            ):
+                raise VideoAnalysisError("ocr_evidence must contain at most 100 valid OCR observation indexes")
+            total_ocr_references += len(ocr)
+            if total_ocr_references > 2_000:
+                raise VideoAnalysisError("Total OCR evidence references exceeded the global limit")
             if not visual and not audio and not ocr:
                 raise VideoAnalysisError("Every event must cite visual or transcript evidence")
             event_start, event_end = float(start), float(end)
