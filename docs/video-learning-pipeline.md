@@ -84,8 +84,10 @@
 - The library registers `video.knowledge_search`,
   `video.knowledge_review_queue`, and `video.knowledge_stats` as read-only
   Agent tools. Search uses transparent lexical token overlap, not semantic
-  retrieval. The library is durable across process restarts but is local to the
-  configured workspace.
+  retrieval. Its tokenizer preserves Unicode letters and common code-language
+  symbols such as `C++` and `C#`, so Turkish and multilingual queries are
+  not reduced to ASCII-only fragments. The library is durable across process
+  restarts but is local to the configured workspace.
 - Human review runs locally with
   `python -m training.video_knowledge_store --workspace .`. The reviewer sees
   the source, timestamp, summary, and evidence references, then chooses accept,
