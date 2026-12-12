@@ -166,6 +166,9 @@ class OllamaLocalVideoProvider:
                 "text": observation["text"],
                 "confidence": observation["confidence"],
                 "bbox_normalized": observation["bbox_normalized"],
+                "screen_region_hint": observation.get("screen_region_hint", "unknown"),
+                "region_hint_confidence": observation.get("region_hint_confidence", 0.0),
+                "region_hint_method": observation.get("region_hint_method", "not_available"),
             }
             for i, (_, observation) in enumerate(ocr_items)
         ]
@@ -231,6 +234,7 @@ class OllamaLocalVideoProvider:
             + "\nTRANSCRIPT MANIFEST: " + json.dumps(transcript_manifest, ensure_ascii=False)
             + "\nOCR MANIFEST: " + json.dumps(ocr_manifest, ensure_ascii=False)
             + "\nUse OCR text as a reading aid only; confirm its context against the corresponding image."
+            + "\nOCR screen_region_hint is a coarse layout clue, not an editor identity. Do not infer that a word belongs to the Properties, Timeline, Outliner, or another Blender editor from the region hint alone. Name a specific editor only when its visible boundaries and contents in the image support that identification; otherwise use unknown."
             + "\nFor Geometry Nodes, compare the visible node graph and the resulting viewport geometry across supplied timestamps. Record only changes directly visible in earlier/later frames. Never claim a node caused a geometry change unless the sequence and visual evidence support that limited conclusion; distinguish temporal association from proven causation. If the viewport result is absent, occluded, or too subtle, set geometry_outcome fields to unknown and explain uncertainty."
         )
 
