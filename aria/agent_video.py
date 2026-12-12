@@ -226,7 +226,9 @@ class VideoIntake:
 
         metadata = self.probe(relative_path)
         source = self._workspace_path(relative_path, must_exist=True)
-        output = self._workspace_path(output_directory, must_exist=True)
+        output = self._workspace_path(output_directory, must_exist=False)
+        if not output.is_dir():
+            raise VideoIntakeError("Scene-aware output directory is unavailable")
         scene_dir = output / "scene-changes"
         if scene_dir.exists() or scene_dir.is_symlink():
             shutil.rmtree(output, ignore_errors=True)
@@ -257,7 +259,7 @@ class VideoIntake:
         scene_log = completed.stderr.decode("utf-8", errors="replace") if completed.stderr else ""
         scene_timestamps = [
             float(value) for value in re.findall(
-                r"pts_time:([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))", scene_log
+                r"pts_time:([+-]?(?:\d+(?:\.\d*)?|\.\d+))", scene_log
             )
         ]
         if (
