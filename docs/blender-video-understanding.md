@@ -79,8 +79,10 @@ Do not hallucinate hidden settings from the final render.
   alignment between cited evidence and each event. Results include frame paths,
   timestamps, and transcript excerpts for cited observations.
 - `aria/agent_ollama_video.py` can send bounded local JPEG frame batches to an
-  explicitly installed Ollama vision model over loopback only. It is an
-  experimental adapter, not yet end-to-end validated; no model is bundled.
+  explicitly installed Ollama vision model over loopback only. It can also
+  answer a question from the validated event ledger and cite event indexes.
+  It is an experimental adapter, not yet end-to-end validated; no model is
+  bundled.
 - The local vision model may read visible Blender UI text, but OCR accuracy has
   not been measured. No dedicated OCR engine or Blender project parser is
   bundled.
