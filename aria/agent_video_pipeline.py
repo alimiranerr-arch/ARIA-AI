@@ -28,7 +28,7 @@ def _question_focus_timestamps(
     if not isinstance(question, str) or not question.strip() or not segments:
         return []
     tokens = {
-        token for token in re.findall(r"[\\w+#.-]+", question.casefold())
+        token for token in re.findall(r"[\w+#.-]+", question.casefold())
         if len(token) >= 3
     }
     if not tokens:
@@ -39,7 +39,7 @@ def _question_focus_timestamps(
         if not isinstance(text, str):
             continue
         segment_tokens = set(
-            re.findall(r"[\\w+#.-]+", text.casefold())
+            re.findall(r"[\w+#.-]+", text.casefold())
         )
         score = len(tokens & segment_tokens)
         if score:
