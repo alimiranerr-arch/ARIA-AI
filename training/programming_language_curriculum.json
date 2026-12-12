@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "purpose": "ARIA's software-first programming-language learning curriculum. This is a curriculum plan, not evidence of completed learning.",
+  "purpose": "ARIA's parallel learning plan: a 150-language software curriculum plus a substantial separate Blender 3D specialty. This is a plan, not evidence of completed learning.",
   "target_language_count": 150,
   "videos_per_language": 4,
   "target_video_count": 600,
@@ -7209,6 +7209,35 @@
           "knowledge_status": "not_created"
         }
       ]
+    }
+  ],
+  "specialty_tracks": [
+    {
+      "id": "specialty-blender",
+      "name": "Blender 3D creation and technical workflows",
+      "domain": "blender",
+      "status": "planned",
+      "target_video_count": null,
+      "target_video_count_status": "to_be_defined",
+      "focus_areas": [
+        "3D interface and workflow",
+        "modeling",
+        "sculpting",
+        "UV mapping and texturing",
+        "materials and shaders",
+        "lighting and cameras",
+        "rigging",
+        "character animation",
+        "physics and simulation",
+        "Geometry Nodes",
+        "rendering and optimization",
+        "Blender Python scripting"
+      ],
+      "source_count": 1,
+      "analyzed_video_count": 0,
+      "knowledge_records_created": 0,
+      "model_weights_updated": false,
+      "note": "Blender is a first-class parallel specialty, not excluded from ARIA and not counted among the 150 programming-language tracks. The existing user-supplied tutorial remains a candidate only; it has not been analyzed."
     }
   ]
 }
