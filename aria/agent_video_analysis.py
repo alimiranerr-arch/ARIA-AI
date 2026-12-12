@@ -494,6 +494,157 @@ def _build_blender_teaching_module(
     }
 
 
+def _build_programming_teaching_module(
+    events: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Create a source-grounded programming lesson outline from analyzed events."""
+    lessons: list[dict[str, Any]] = []
+    objectives: list[str] = []
+    exercises: list[dict[str, Any]] = []
+    allowed_types = {
+        "concept_explanation", "code_written", "syntax", "api_usage",
+        "command_execution", "error_observed", "debugging_step",
+        "test_execution", "output_observed", "project_structure", "tooling", "other",
+    }
+    for event in events[:MAX_EVENTS]:
+        if not isinstance(event, Mapping):
+            continue
+        event_type = str(event.get("event_type", "other"))
+        if event_type not in allowed_types:
+            event_type = "other"
+        summary = str(event.get("summary", "")).strip()
+        context = event.get("domain_context", {})
+        if not isinstance(context, Mapping):
+            context = {}
+        def observed_text(*keys: str) -> str | None:
+            for key in keys:
+                value = context.get(key)
+                if isinstance(value, str) and value.strip() and value.casefold() not in {"unknown", "n/a"}:
+                    return value.strip()[:MAX_TEXT_CHARS]
+            return None
+        code = observed_text("code", "code_snippet", "source_code", "snippet")
+        language = observed_text("language", "programming_language", "language_name")
+        concept = observed_text("concept", "concept_name", "topic")
+        api = observed_text("api", "api_name", "function", "method")
+        command = observed_text("command", "terminal_command", "shell_command")
+        error = observed_text("error", "error_message", "exception")
+        fix = observed_text("fix", "resolution", "correction", "debugging_action")
+        output = observed_text("output", "observed_output", "result")
+        project_path = observed_text("file_path", "project_path", "module_path")
+        if not summary and not any((code, concept, api, command, error, output)):
+            continue
+        missing: list[str] = []
+        if event_type in {"code_written", "syntax"} and not code:
+            missing.append("readable_code_not_extracted")
+        if event_type == "api_usage" and not api and not code:
+            missing.append("api_identity_not_extracted")
+        if event_type == "command_execution" and not command:
+            missing.append("command_not_extracted")
+        if event_type == "error_observed" and not error:
+            missing.append("error_text_not_extracted")
+        if event_type == "debugging_step" and not fix:
+            missing.append("debugging_change_not_extracted")
+        if event_type == "output_observed" and not output:
+            missing.append("output_not_extracted")
+        visual = list(event.get("visual_evidence", []))[:40]
+        audio = list(event.get("audio_evidence", []))[:40]
+        ocr = list(event.get("ocr_evidence", []))[:40]
+        transcript_details = event.get("audio_evidence_details", [])
+        if not isinstance(transcript_details, list):
+            transcript_details = []
+        transcript_excerpt = [
+            str(item.get("text_excerpt", ""))[:500]
+            for item in transcript_details[:20] if isinstance(item, Mapping)
+        ]
+        ocr_details = event.get("ocr_evidence_details", [])
+        if not isinstance(ocr_details, list):
+            ocr_details = []
+        screen_text = [
+            str(item.get("text", ""))[:300]
+            for item in ocr_details[:30] if isinstance(item, Mapping) and item.get("text")
+        ]
+        step_number = len(lessons) + 1
+        lesson = {
+            "lesson_step": step_number,
+            "event_type": event_type,
+            "heading": (concept or api or command or event_type.replace("_", " ").title())[:160],
+            "what_the_source_explains": summary[:MAX_TEXT_CHARS],
+            "language": language,
+            "concept": concept,
+            "code_observed": code,
+            "api_observed": api,
+            "command_observed": command,
+            "error_observed": error,
+            "debugging_change_observed": fix,
+            "output_observed": output,
+            "project_file_or_path_observed": project_path,
+            "transcript_excerpts": transcript_excerpt,
+            "on_screen_text": screen_text,
+            "evidence": {
+                "visual_frame_indexes": visual,
+                "transcript_segment_indexes": audio,
+                "ocr_observation_indexes": ocr,
+            },
+            "missing_information": missing,
+            "review_required": bool(missing) or float(event.get("confidence", 0.0)) < 0.75,
+            "confidence": event.get("confidence", 0.0),
+            "uncertainty": str(event.get("uncertainty", ""))[:MAX_TEXT_CHARS],
+        }
+        lessons.append(lesson)
+        objectives.append(
+            f"Explain the source-observed {event_type.replace('_', ' ')}: "
+            f"{(concept or api or command or summary)[:120]}."
+        )
+        if event_type in {"concept_explanation", "syntax", "api_usage", "code_written"}:
+            exercises.append({
+                "exercise_number": len(exercises) + 1,
+                "type": "review_or_reproduce",
+                "instruction": (
+                    "Reproduce the demonstrated idea in a separate practice file, then compare "
+                    "your result with the source evidence. Do not copy hidden or unreadable code."
+                ),
+                "source_event_step": step_number,
+                "required_source_evidence": {
+                    "visual_frame_indexes": visual,
+                    "transcript_segment_indexes": audio,
+                    "ocr_observation_indexes": ocr,
+                },
+                "exercise_status": "draft_requires_human_review" if missing else "guided_practice_draft",
+            })
+    return {
+        "status": "draft" if lessons else "insufficient_evidence",
+        "title": "Programming video lesson",
+        "learning_objectives": objectives[:MAX_EVENTS],
+        "language_scope": "Only languages explicitly identified by source evidence are named.",
+        "lesson_steps": lessons,
+        "practice_exercises": exercises[:MAX_EVENTS],
+        "review_questions": [
+            {
+                "question": f"What did the source demonstrate in step {item['lesson_step']}?",
+                "expected_answer_from_source": item["what_the_source_explains"][:500],
+                "evidence": item["evidence"],
+                "grading_status": "source_grounded_draft",
+            }
+            for item in lessons[:MAX_EVENTS]
+        ],
+        "coverage": {
+            "lesson_steps": len(lessons),
+            "steps_with_code": sum(1 for item in lessons if item["code_observed"]),
+            "steps_with_commands": sum(1 for item in lessons if item["command_observed"]),
+            "steps_with_errors": sum(1 for item in lessons if item["error_observed"]),
+            "steps_requiring_review": sum(1 for item in lessons if item["review_required"]),
+            "practice_exercises": len(exercises),
+        },
+        "not_a_certified_course": True,
+        "limitations": (
+            "This is an outline reconstructed from analyzed frames, OCR, and transcript evidence. "
+            "It is not proof that code is complete, correct, secure, or executable. Missing code, "
+            "dependencies, setup steps, and expected outputs must not be invented; review and run "
+            "examples in an isolated practice environment before relying on them."
+        ),
+    }
+
+
 def _build_blender_knowledge_records(
     operation_graph: Mapping[str, Any],
 ) -> list[dict[str, Any]]:
@@ -1446,7 +1597,8 @@ class VideoAnalyzer:
                     _build_blender_procedure_recipe(operation_graph)
                 )
                 if request.domain == "blender" and isinstance(operation_graph, Mapping)
-                else None
+                else _build_programming_teaching_module(event_records)
+                if request.domain == "programming" else None
             ),
             "blender_knowledge_records": (
                 _build_blender_knowledge_records(operation_graph)
