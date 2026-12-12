@@ -120,7 +120,7 @@ def main() -> None:
         temporary = args.output_json.with_name(args.output_json.name + ".tmp")
         try:
             temporary.write_text(
-                json.dumps(report, ensure_ascii=False, indent=2) + "\\n",
+                json.dumps(report, ensure_ascii=False, indent=2) + chr(10),
                 encoding="utf-8",
             )
             temporary.replace(args.output_json)
