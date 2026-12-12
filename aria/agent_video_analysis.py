@@ -233,41 +233,94 @@ class VideoAnalyzer:
             ))
 
         events.sort(key=lambda event: (event.start_seconds, event.end_seconds))
+        event_records = [
+            {
+                "start_seconds": event.start_seconds,
+                "end_seconds": event.end_seconds,
+                "event_type": event.event_type,
+                "summary": event.summary,
+                "visual_evidence": list(event.visual_evidence),
+                "audio_evidence": list(event.audio_evidence),
+                "visual_evidence_details": [
+                    {
+                        "frame_index": index,
+                        "path": request.frames[index].path,
+                        "timestamp_seconds": request.frames[index].timestamp_seconds,
+                    }
+                    for index in event.visual_evidence
+                ],
+                "audio_evidence_details": [
+                    {
+                        "segment_index": index,
+                        "start_seconds": request.transcript[index].start_seconds,
+                        "end_seconds": request.transcript[index].end_seconds,
+                        "text_excerpt": request.transcript[index].text[:256],
+                    }
+                    for index in event.audio_evidence
+                ],
+                "blender_context": dict(event.blender_context),
+                "confidence": event.confidence,
+                "uncertainty": event.uncertainty,
+            }
+            for event in events
+        ]
+
+        answer = None
+        answer_status = "not_requested" if not request.user_question else "not_available"
+        answer_method = getattr(self.provider, "answer", None)
+        if request.user_question and callable(answer_method):
+            try:
+                raw_answer = answer_method(request, event_records)
+            except Exception as exc:
+                raise VideoAnalysisError("The configured video answer provider failed") from exc
+            if raw_answer is not None:
+                if not isinstance(raw_answer, Mapping):
+                    raise VideoAnalysisError("Video answer provider must return an object")
+                answer_text = raw_answer.get("text")
+                answer_refs = raw_answer.get("event_evidence", [])
+                answer_confidence = raw_answer.get("confidence")
+                answer_uncertainty = raw_answer.get("uncertainty", "")
+                if not isinstance(answer_text, str) or not answer_text or len(answer_text) > 4_000:
+                    raise VideoAnalysisError("Video answer text is missing or too long")
+                if (
+                    not isinstance(answer_refs, list)
+                    or any(type(index) is not int or not 0 <= index < len(event_records) for index in answer_refs)
+                ):
+                    raise VideoAnalysisError("Video answer references invalid event indexes")
+                if (
+                    isinstance(answer_confidence, bool)
+                    or not isinstance(answer_confidence, (int, float))
+                    or not 0 <= answer_confidence <= 1
+                    or not isinstance(answer_uncertainty, str)
+                    or len(answer_uncertainty) > MAX_TEXT_CHARS
+                ):
+                    raise VideoAnalysisError("Video answer confidence or uncertainty is invalid")
+                if not answer_refs and (answer_confidence > 0.25 or not answer_uncertainty):
+                    raise VideoAnalysisError("An unsupported answer must be explicitly marked uncertain")
+                answer = {
+                    "text": answer_text,
+                    "event_evidence": answer_refs,
+                    "evidence_details": [
+                        {
+                            "event_index": index,
+                            "start_seconds": event_records[index]["start_seconds"],
+                            "end_seconds": event_records[index]["end_seconds"],
+                            "summary": event_records[index]["summary"],
+                        }
+                        for index in answer_refs
+                    ],
+                    "confidence": float(answer_confidence),
+                    "uncertainty": answer_uncertainty,
+                }
+                answer_status = "completed"
+
         return {
             "status": "completed",
             "analysis_performed": True,
             "domain": request.domain,
-            "events": [
-                {
-                    "start_seconds": event.start_seconds,
-                    "end_seconds": event.end_seconds,
-                    "event_type": event.event_type,
-                    "summary": event.summary,
-                    "visual_evidence": list(event.visual_evidence),
-                    "audio_evidence": list(event.audio_evidence),
-                    "visual_evidence_details": [
-                        {
-                            "frame_index": index,
-                            "path": request.frames[index].path,
-                            "timestamp_seconds": request.frames[index].timestamp_seconds,
-                        }
-                        for index in event.visual_evidence
-                    ],
-                    "audio_evidence_details": [
-                        {
-                            "segment_index": index,
-                            "start_seconds": request.transcript[index].start_seconds,
-                            "end_seconds": request.transcript[index].end_seconds,
-                            "text_excerpt": request.transcript[index].text[:256],
-                        }
-                        for index in event.audio_evidence
-                    ],
-                    "blender_context": dict(event.blender_context),
-                    "confidence": event.confidence,
-                    "uncertainty": event.uncertainty,
-                }
-                for event in events
-            ],
+            "answer_status": answer_status,
+            "answer": answer,
+            "events": event_records,
             "evidence_policy": "Every event is grounded in supplied frame and/or transcript indexes.",
         }
 
