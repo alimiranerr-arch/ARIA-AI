@@ -460,7 +460,7 @@ def main() -> int:
 
     print(f"Bekleyen kayıt: {queue['pending_total']} (ilk {queue['count']} gösteriliyor)")
     for item in queue["items"]:
-        print("\\n" + "=" * 72)
+        print()\n        print("=" * 72)
         print(f"ID: {item['record_id']}")
         print(f"Alan: {item['domain']} | Kaynak: {item['source_ref']}")
         print(f"Zaman: {item['timestamp_seconds']} sn")
