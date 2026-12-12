@@ -6,6 +6,7 @@ analysis domains. This module does not bundle or train any model.
 from __future__ import annotations
 
 from pathlib import Path
+import re
 from typing import Any
 
 from aria.agent_audio import AudioTranscriber
@@ -15,6 +16,48 @@ from aria.agent_video_analysis import VideoAnalyzer
 from aria.agent_video_ocr import TesseractVideoOCR
 from training.video_source_catalog import VideoSourceCatalog
 from training.video_knowledge_store import VideoKnowledgeStore
+
+
+def _question_focus_timestamps(
+    question: str,
+    segments: list[dict[str, Any]],
+    *,
+    max_timestamps: int = 12,
+) -> list[float]:
+    """Pick transcript moments sharing meaningful terms with the user's question."""
+    if not isinstance(question, str) or not question.strip() or not segments:
+        return []
+    tokens = {
+        token for token in re.findall(r"[a-zA-Z0-9_+#.-]+", question.casefold())
+        if len(token) >= 3
+    }
+    if not tokens:
+        return []
+    ranked: list[tuple[int, float]] = []
+    for segment in segments:
+        text = segment.get("text", "")
+        if not isinstance(text, str):
+            continue
+        segment_tokens = set(
+            re.findall(r"[a-zA-Z0-9_+#.-]+", text.casefold())
+        )
+        score = len(tokens & segment_tokens)
+        if score:
+            start = segment.get("start_seconds")
+            end = segment.get("end_seconds")
+            if (
+                isinstance(start, (int, float)) and not isinstance(start, bool)
+                and isinstance(end, (int, float)) and not isinstance(end, bool)
+            ):
+                ranked.append((score, (float(start) + float(end)) / 2.0))
+    ranked.sort(key=lambda item: (item[0], -item[1]), reverse=True)
+    chosen: list[float] = []
+    for _score, timestamp in ranked:
+        if not any(abs(timestamp - prior) < 1.0 for prior in chosen):
+            chosen.append(timestamp)
+        if len(chosen) >= max_timestamps:
+            break
+    return sorted(chosen)
 
 
 class BlenderVideoPipeline:
@@ -60,12 +103,6 @@ class BlenderVideoPipeline:
         if domain not in {"blender", "programming", "general"}:
             raise ValueError("domain must be blender, programming, or general")
         metadata = self.intake.probe(relative_path)
-        extracted = self.intake.extract_frames_scene_aware(
-            relative_path,
-            output_directory,
-            interval_seconds=interval_seconds,
-            max_frames=max_frames,
-        )
         transcript_segments: list[dict[str, Any]] = []
         transcript_status = "no_audio_stream"
         transcript_text = None
@@ -84,6 +121,16 @@ class BlenderVideoPipeline:
                 if transcription.get("timestamps_available"):
                     transcript_segments = transcription.get("timestamped_segments") or []
 
+        focus_timestamps = _question_focus_timestamps(
+            user_question, transcript_segments
+        )
+        extracted = self.intake.extract_frames_scene_aware(
+            relative_path,
+            output_directory,
+            interval_seconds=interval_seconds,
+            max_frames=max_frames,
+            focus_timestamps=focus_timestamps,
+        )
         frames = extracted["frames"]
         ocr_result = (
             self.ocr.analyze_frames(frames)
@@ -128,6 +175,10 @@ class BlenderVideoPipeline:
             "frame_count": extracted["frame_count"],
             "sampling_interval_seconds": extracted["interval_seconds"],
             "requested_interval_seconds": extracted["requested_interval_seconds"],
+            "sampling_strategy": extracted.get("sampling_strategy", "uniform"),
+            "scene_frames_added": extracted.get("scene_frames_added", 0),
+            "question_focus_frames_added": extracted.get("question_focus_frames_added", 0),
+            "question_focus_timestamps": extracted.get("question_focus_timestamps", []),
             "frame_directory": extracted["output_directory"],
             "audio_file": audio_file,
             "transcription_status": transcript_status,
