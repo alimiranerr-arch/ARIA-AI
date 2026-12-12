@@ -30,3 +30,26 @@ python -m training.skill_benchmark --benchmark data/benchmark/approved_cases.jso
 ```
 
 No benchmark dataset is bundled or fabricated here. Add independently reviewed cases before using the runner. The evaluator never executes generated code or launches Blender. Review code in a disposable sandbox and Blender artifacts visually through a separate process.
+
+## Export source-linked candidate drafts
+
+After accepted video knowledge records exist, export candidate metadata for human
+review:
+
+```bash
+python -m training.benchmark_candidate_export \
+  --database .aria/knowledge/video_knowledge.sqlite3 \
+  --output data/benchmark/candidate_drafts.jsonl
+```
+
+Optionally restrict the export to one domain with `--domain programming` or
+`--domain blender`. The exporter reads the SQLite database in read-only mode
+and includes only records whose knowledge review status is `accepted`.
+Every exported row remains `needs_review` with
+`benchmark_approved: false`. These rows are intentionally not valid input to
+the benchmark scorer. A human must verify the cited source segment, write the
+actual learner prompt, independently author/check an answer key or rubric,
+choose a grader, and explicitly approve a separate benchmark case. No expected
+answer or rubric is invented by the exporter, and this process does not update
+model weights or grant training rights.
+
