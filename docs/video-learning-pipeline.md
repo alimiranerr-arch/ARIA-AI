@@ -228,6 +228,16 @@ languages, UI scales, and tutorial styles.
 
 ## Workspace source-catalog tools
 
+- Programming candidates can now be assigned to a specific curriculum slot by
+  passing both `curriculum_track_id` (for example, `lang-001`) and
+  `curriculum_slot` (1–4) to `video.catalog_add_youtube`. ARIA validates the
+  track against the current 150-language curriculum and prevents a second
+  candidate from occupying the same track/slot. Catalogued URLs remain pending
+  rights review and are not treated as verified or analyzed.
+- The read-only `video.curriculum_slots` tool shows the four slots for one
+  language or all 150 languages, including empty slots and each catalogued
+  candidate's separate rights, review, ingestion, and analysis states. This is
+  source-slot bookkeeping only; it does not discover URLs or fetch video content.
 - `training/video_source_catalog.py` provides a workspace-contained JSON catalog
   and registers `video.catalog_add_youtube` (WORKSPACE) and
   `video.catalog_list` (READ_ONLY). YouTube URL handling is offline: it only
