@@ -82,11 +82,12 @@ Records remain `review_status=pending` and
    validate it on Blender UI screenshots.
 2. Select and evaluate a local ASR model that emits accurate timestamped
    segments and language metadata.
-3. Evaluate scene-change-aware sampling and add question-focused resampling
-   so rapid mouse, keyboard, and node-editor actions are less likely to be missed.
-4. Measure OCR accuracy on Blender UI text, then improve perception of the
+3. Evaluate scene-change-aware sampling and question-focused resampling on
+   authorized tutorial clips, measuring whether relevant short actions are retained.
+4. Measure OCR accuracy on Blender UI text, then associate recognized labels with
+   timestamped interface regions. Add conservative UI-state extraction for the
    active editor, selected object, visible tool, mode, node names, socket links,
-   numeric settings, and keyframe changes.
+   numeric settings, and keyframe changes; emit unknown when evidence is weak.
 5. Build a timestamped operation ledger and state/action graph that separates
    what the video visibly shows from what the instructor says or the model
    infers.
