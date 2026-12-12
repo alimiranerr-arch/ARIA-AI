@@ -42,7 +42,7 @@ class BlenderVideoPipeline:
         output_directory: str,
         *,
         interval_seconds: int = 2,
-        max_frames: int = 120,
+        max_frames: int = 300,
         user_question: str = "",
     ) -> dict[str, Any]:
         metadata = self.intake.probe(relative_path)
@@ -98,7 +98,7 @@ class BlenderVideoPipeline:
                 arguments["path"],
                 arguments["output_directory"],
                 interval_seconds=arguments.get("interval_seconds", 2),
-                max_frames=arguments.get("max_frames", 120),
+                max_frames=arguments.get("max_frames", 300),
                 user_question=arguments.get("user_question", ""),
             ),
             PermissionTier.WORKSPACE,
