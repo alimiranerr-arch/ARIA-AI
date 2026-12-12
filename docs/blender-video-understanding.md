@@ -82,18 +82,23 @@ Do not hallucinate hidden settings from the final render.
   injected transcription callable. It accepts plain text or timestamped
   segments. `aria/agent_whisper_local.py` can adapt an already-installed local
   Faster-Whisper model; the package and model weights are not bundled.
+- `aria/agent_video_ocr.py` optionally runs an already-installed local
+  Tesseract executable over extracted JPEG frames. It returns word-level text,
+  normalized bounding boxes, confidence values, and exact source-frame
+  timestamps. The engine and language packs are not bundled.
 - `aria/agent_video_analysis.py` defines a provider-neutral, evidence-indexed
   analysis contract and validates timestamped events, including temporal
-  alignment between cited evidence and each event. Results include frame paths,
-  timestamps, and transcript excerpts for cited observations.
+  alignment between cited frame, transcript, and OCR evidence. Results include
+  frame paths, timestamps, transcript excerpts, and OCR box details.
 - `aria/agent_ollama_video.py` can send bounded local JPEG frame batches to an
   explicitly installed Ollama vision model over loopback only. It can also
   answer a question from the validated event ledger and cite event indexes.
   It is an experimental adapter, not yet end-to-end validated; no model is
   bundled.
-- The local vision model may read visible Blender UI text, but OCR accuracy has
-  not been measured. No dedicated OCR engine or Blender project parser is
-  bundled.
+- Dedicated OCR is now an optional local Tesseract adapter. OCR accuracy has
+  not been measured on Blender tutorials, and no Blender project parser is
+  bundled. OCR text is a reading aid and must be checked against its source
+  frame by the vision model.
 - `training/video_transcript_ingest.py` parses user-supplied SRT/VTT captions
   into timestamped review records; training approval remains false.
 
@@ -111,6 +116,7 @@ from aria.agent_ollama_video import OllamaLocalVideoProvider
 from aria.agent_video_pipeline import BlenderVideoPipeline
 from aria.agent_audio import AudioTranscriber
 from aria.agent_whisper_local import FasterWhisperLocalTranscriber
+from aria.agent_video_ocr import TesseractVideoOCR
 
 workspace = "/path/to/authorized/video-workspace"
 vision = OllamaLocalVideoProvider(
@@ -127,15 +133,17 @@ pipeline = BlenderVideoPipeline(
     VideoIntake(workspace),
     VideoAnalyzer(vision),
     audio_transcriber=asr,
+    ocr=TesseractVideoOCR(workspace, languages="eng+tur"),
 )
 registry = ToolRegistry()
 pipeline.register(registry)
 ```
 
 This enables the `video.analyze_file` tool for local visual analysis and
-timestamped speech alignment. Both model directories and the Faster-Whisper
-package must already be installed. The example does not download a model or
-make the feature production-ready.
+timestamped speech alignment and optional OCR. Both model directories, the
+Faster-Whisper package, Tesseract, and its requested language packs must already
+be installed. The example does not download models or make the feature
+production-ready.
 
 ## Milestones
 
