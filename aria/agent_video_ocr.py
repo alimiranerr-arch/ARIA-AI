@@ -11,6 +11,7 @@ import math
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
 from typing import Any, Sequence
 
@@ -82,8 +83,42 @@ class TesseractVideoOCR:
             raise VideoOCRError("OCR frame exceeds the image size limit")
         return resolved
 
+    @staticmethod
+    def _jpeg_dimensions(path: Path) -> tuple[int, int]:
+        data = path.read_bytes()
+        if len(data) < 4 or not data.startswith(b"\\xff\\xd8"):
+            raise VideoOCRError("OCR input is not a valid JPEG")
+        offset = 2
+        while offset + 4 <= len(data):
+            if data[offset] != 0xFF:
+                offset += 1
+                continue
+            while offset < len(data) and data[offset] == 0xFF:
+                offset += 1
+            if offset >= len(data):
+                break
+            marker = data[offset]
+            offset += 1
+            if marker in {0xD8, 0xD9} or 0xD0 <= marker <= 0xD7:
+                continue
+            if offset + 2 > len(data):
+                break
+            segment_length = struct.unpack(">H", data[offset:offset + 2])[0]
+            if segment_length < 2 or offset + segment_length > len(data):
+                break
+            if marker in {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}:
+                if segment_length < 7:
+                    break
+                height, width = struct.unpack(">HH", data[offset + 3:offset + 7])
+                if not 0 < width <= 4096 or not 0 < height <= 4096:
+                    break
+                return width, height
+            offset += segment_length
+        raise VideoOCRError("JPEG dimensions could not be determined")
+
     def _read_frame(self, frame: dict[str, Any], frame_index: int) -> list[dict[str, Any]]:
         path = self._frame_path(frame.get("path"))
+        image_width, image_height = self._jpeg_dimensions(path)
         timestamp = frame.get("timestamp_seconds")
         if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)):
             raise VideoOCRError("Frame timestamp must be numeric")
@@ -118,7 +153,7 @@ class TesseractVideoOCR:
                     confidence = float(row["conf"])
                     left, top = int(row["left"]), int(row["top"])
                     width, height = int(row["width"]), int(row["height"])
-                    image_width, image_height = int(row["image_width"]), int(row["image_height"])
+                    image_width, image_height = image_width, image_height
                 except (KeyError, TypeError, ValueError) as exc:
                     raise VideoOCRError("Tesseract returned malformed TSV data") from exc
                 if (
