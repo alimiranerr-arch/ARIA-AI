@@ -18,8 +18,10 @@
   (Blender, programming, or general) and checks that cited frame, transcript,
   and OCR evidence is temporally aligned.
   Events retain OCR word text, confidence, normalized bounding boxes, and
-  source-frame timestamps. It registers the workspace-scoped
-  `video.analyze_blender` Agent tool.
+  source-frame timestamps. OCR words also receive a coarse screen-region hint
+  (top/left/right/bottom/central area). This is a low-confidence layout heuristic,
+  not proof that a specific Blender editor or panel was identified. It registers
+  the workspace-scoped `video.analyze_blender` Agent tool.
 - `aria/agent_ollama_video.py` sends bounded JPEG batches to a vision-capable
   Ollama model already installed on the same machine. It is restricted to a
   loopback HTTP endpoint, disables proxies and redirects, and treats model
