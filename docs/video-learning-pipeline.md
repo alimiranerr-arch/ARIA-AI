@@ -1,5 +1,23 @@
 # ARIA video-learning pipeline
 
+## Programming source quality review
+
+- The workspace-scoped source catalog exposes
+  `video.catalog_review_curriculum_source` for a human to record a quality
+  decision on a catalogued programming lesson. The reviewer must confirm the
+  full source ID and provide a language-match decision plus five 1-to-5 ratings:
+  topic relevance, level fit, coverage completeness, teaching clarity, and
+  practical examples.
+- An accepted decision is rejected by validation unless the reviewer marks
+  the language as matching and every rating is at least 3. The review record
+  stores the reviewer-supplied values and timestamp; this is a human assessment,
+  not automated video inspection or a guarantee that the lesson is correct.
+- Review status is independent of media rights. Rights remain unknown unless
+  separately established through an authorized process. Catalog review does
+  not download media, fetch captions, ingest or analyze a video, approve
+  training, or update model weights. Training approval and model-weight update
+  flags remain false.
+
 ## Current implementation on the Agent feature branch
 
 - `aria/agent_video.py` inspects local video metadata with ffprobe, extracts
