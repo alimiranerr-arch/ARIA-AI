@@ -432,7 +432,7 @@ def test_composed_pipeline_includes_optional_timestamped_ocr(tmp_path: Path, mon
 
 def test_local_ollama_video_provider_maps_ocr_evidence_indexes(tmp_path: Path):
     frame = tmp_path / "frame.jpg"
-    frame.write_bytes(b"\\xff\\xd8fake-jpeg\\xff\\xd9")
+    frame.write_bytes(b"\xff\xd8fake-jpeg\xff\xd9")
     event = _event()
     event["ocr_evidence"] = [0]
     envelope = {"message": {"content": json.dumps({"events": [event]})}}
