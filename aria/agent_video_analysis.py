@@ -1,0 +1,227 @@
+"""Evidence-grounded, provider-neutral video analysis contracts.
+
+This module does not contain a vision or speech model. It coordinates a trusted,
+explicitly injected analyzer and validates its timestamped observations. Blender
+is the first domain profile; observations must cite frame and/or transcript evidence.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Callable, Mapping, Sequence
+
+
+MAX_FRAMES = 120
+MAX_TRANSCRIPT_SEGMENTS = 2_000
+MAX_EVENTS = 300
+MAX_TEXT_CHARS = 2_000
+BLENDER_EVENT_TYPES = {
+    "scene_overview", "object_selection", "modeling_operation", "modifier",
+    "geometry_nodes", "material", "lighting", "camera", "animation",
+    "rigging", "simulation", "render", "ui_navigation", "other",
+}
+
+
+class VideoAnalysisError(ValueError):
+    """Raised when a video analysis request or provider response is invalid."""
+
+
+@dataclass(frozen=True)
+class FrameReference:
+    path: str
+    timestamp_seconds: float
+
+
+@dataclass(frozen=True)
+class TranscriptSegment:
+    start_seconds: float
+    end_seconds: float
+    text: str
+
+
+@dataclass(frozen=True)
+class VideoAnalysisRequest:
+    duration_seconds: float
+    frames: tuple[FrameReference, ...]
+    transcript: tuple[TranscriptSegment, ...]
+    domain: str = "blender"
+    user_question: str = ""
+
+
+@dataclass(frozen=True)
+class VideoEvent:
+    start_seconds: float
+    end_seconds: float
+    event_type: str
+    summary: str
+    visual_evidence: tuple[int, ...]
+    audio_evidence: tuple[int, ...]
+    blender_context: Mapping[str, Any]
+    confidence: float
+    uncertainty: str
+
+
+class VideoAnalysisProvider:
+    """Protocol-like base contract for an explicitly configured analyzer."""
+
+    def analyze(self, request: VideoAnalysisRequest) -> Sequence[Mapping[str, Any]]:
+        raise NotImplementedError
+
+
+class VideoAnalyzer:
+    """Validate evidence inputs and timestamp-grounded provider observations."""
+
+    def __init__(
+        self,
+        provider: VideoAnalysisProvider | Callable[[VideoAnalysisRequest], Sequence[Mapping[str, Any]]] | None = None,
+    ) -> None:
+        if provider is not None and not (
+            callable(provider) or callable(getattr(provider, "analyze", None))
+        ):
+            raise TypeError("provider must be callable or implement analyze(request)")
+        self.provider = provider
+
+    @staticmethod
+    def build_request(
+        *,
+        duration_seconds: float,
+        frame_paths: Sequence[str],
+        frame_timestamps: Sequence[float],
+        transcript: Sequence[Mapping[str, Any]] = (),
+        user_question: str = "",
+        domain: str = "blender",
+    ) -> VideoAnalysisRequest:
+        if isinstance(duration_seconds, bool) or not isinstance(duration_seconds, (int, float)):
+            raise VideoAnalysisError("duration_seconds must be numeric")
+        duration = float(duration_seconds)
+        if not 0 < duration <= 30 * 60:
+            raise VideoAnalysisError("Video duration must be within the 30-minute limit")
+        if len(frame_paths) != len(frame_timestamps) or not 1 <= len(frame_paths) <= MAX_FRAMES:
+            raise VideoAnalysisError("Provide 1..120 matching frame paths and timestamps")
+        if domain not in {"blender", "general"}:
+            raise VideoAnalysisError("Supported analysis domains are blender and general")
+        if not isinstance(user_question, str) or len(user_question) > 2_000:
+            raise VideoAnalysisError("user_question must be text of at most 2000 characters")
+
+        frames: list[FrameReference] = []
+        previous = -1.0
+        for path, timestamp in zip(frame_paths, frame_timestamps):
+            if not isinstance(path, str) or not path or len(path) > 512:
+                raise VideoAnalysisError("Each frame needs a bounded relative path")
+            if path.startswith(("/", "\\\\")) or ".." in path.replace("\\\\", "/").split("/"):
+                raise VideoAnalysisError("Frame paths must remain workspace-relative")
+            if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)):
+                raise VideoAnalysisError("Frame timestamps must be numeric")
+            stamp = float(timestamp)
+            if not 0 <= stamp <= duration or stamp < previous:
+                raise VideoAnalysisError("Frame timestamps must be ordered and inside the video")
+            frames.append(FrameReference(path, stamp))
+            previous = stamp
+
+        if len(transcript) > MAX_TRANSCRIPT_SEGMENTS:
+            raise VideoAnalysisError("Transcript contains too many segments")
+        segments: list[TranscriptSegment] = []
+        previous_start = -1.0
+        for item in transcript:
+            if not isinstance(item, Mapping):
+                raise VideoAnalysisError("Transcript segments must be mappings")
+            start, end, text = item.get("start_seconds"), item.get("end_seconds"), item.get("text")
+            if (
+                isinstance(start, bool) or not isinstance(start, (int, float))
+                or isinstance(end, bool) or not isinstance(end, (int, float))
+                or not isinstance(text, str) or not text or len(text) > MAX_TEXT_CHARS
+            ):
+                raise VideoAnalysisError("Transcript segment fields are invalid")
+            start_f, end_f = float(start), float(end)
+            if not 0 <= start_f <= end_f <= duration or start_f < previous_start:
+                raise VideoAnalysisError("Transcript timestamps must be ordered and inside the video")
+            segments.append(TranscriptSegment(start_f, end_f, text))
+            previous_start = start_f
+
+        return VideoAnalysisRequest(
+            duration_seconds=duration,
+            frames=tuple(frames),
+            transcript=tuple(segments),
+            domain=domain,
+            user_question=user_question.strip(),
+        )
+
+    def analyze(self, request: VideoAnalysisRequest) -> dict[str, Any]:
+        if not isinstance(request, VideoAnalysisRequest):
+            raise TypeError("request must be a VideoAnalysisRequest")
+        if self.provider is None:
+            return {
+                "status": "provider_not_configured",
+                "analysis_performed": False,
+                "events": [],
+                "message": "No video-understanding model is configured; no semantic analysis was performed.",
+            }
+        try:
+            raw_events = (
+                self.provider.analyze(request)
+                if callable(getattr(self.provider, "analyze", None))
+                else self.provider(request)
+            )
+        except Exception as exc:
+            raise VideoAnalysisError("The configured video analysis provider failed") from exc
+        if not isinstance(raw_events, Sequence) or isinstance(raw_events, (str, bytes)):
+            raise VideoAnalysisError("Provider must return a sequence of event mappings")
+        if len(raw_events) > MAX_EVENTS:
+            raise VideoAnalysisError("Provider returned too many events")
+
+        events: list[VideoEvent] = []
+        for item in raw_events:
+            if not isinstance(item, Mapping):
+                raise VideoAnalysisError("Every event must be a mapping")
+            start, end = item.get("start_seconds"), item.get("end_seconds")
+            kind, summary = item.get("event_type"), item.get("summary")
+            confidence = item.get("confidence")
+            visual = item.get("visual_evidence", [])
+            audio = item.get("audio_evidence", [])
+            context = item.get("blender_context", {})
+            uncertainty = item.get("uncertainty", "")
+            if (
+                isinstance(start, bool) or not isinstance(start, (int, float))
+                or isinstance(end, bool) or not isinstance(end, (int, float))
+                or not 0 <= float(start) <= float(end) <= request.duration_seconds
+            ):
+                raise VideoAnalysisError("Event timestamps must be inside the video")
+            if kind not in (BLENDER_EVENT_TYPES if request.domain == "blender" else BLENDER_EVENT_TYPES | {"general"}):
+                raise VideoAnalysisError("Unsupported event_type")
+            if not isinstance(summary, str) or not summary or len(summary) > MAX_TEXT_CHARS:
+                raise VideoAnalysisError("Event summary is missing or too long")
+            if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+                raise VideoAnalysisError("confidence must be between 0 and 1")
+            if not isinstance(visual, list) or any(type(i) is not int or not 0 <= i < len(request.frames) for i in visual):
+                raise VideoAnalysisError("visual_evidence must reference supplied frame indexes")
+            if not isinstance(audio, list) or any(type(i) is not int or not 0 <= i < len(request.transcript) for i in audio):
+                raise VideoAnalysisError("audio_evidence must reference supplied transcript indexes")
+            if not visual and not audio:
+                raise VideoAnalysisError("Every event must cite visual or transcript evidence")
+            if not isinstance(context, Mapping) or not isinstance(uncertainty, str) or len(uncertainty) > MAX_TEXT_CHARS:
+                raise VideoAnalysisError("Blender context or uncertainty is invalid")
+            events.append(VideoEvent(
+                float(start), float(end), str(kind), summary, tuple(visual), tuple(audio),
+                dict(context), float(confidence), uncertainty,
+            ))
+
+        events.sort(key=lambda event: (event.start_seconds, event.end_seconds))
+        return {
+            "status": "completed",
+            "analysis_performed": True,
+            "domain": request.domain,
+            "events": [
+                {
+                    "start_seconds": event.start_seconds,
+                    "end_seconds": event.end_seconds,
+                    "event_type": event.event_type,
+                    "summary": event.summary,
+                    "visual_evidence": list(event.visual_evidence),
+                    "audio_evidence": list(event.audio_evidence),
+                    "blender_context": dict(event.blender_context),
+                    "confidence": event.confidence,
+                    "uncertainty": event.uncertainty,
+                }
+                for event in events
+            ],
+            "evidence_policy": "Every event is grounded in supplied frame and/or transcript indexes.",
+        }
