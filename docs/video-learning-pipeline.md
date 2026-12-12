@@ -80,8 +80,9 @@ Records remain `review_status=pending` and
 7. Create a rights-cleared Blender tutorial benchmark with human-reviewed
    labels. Measure timestamp accuracy, event recall, shortcut/value accuracy,
    node-graph accuracy, and unsupported-claim rate.
-8. Only after evaluation, convert approved tutorial observations into
-   structured learning material. No unreviewed upload may alter model weights.
+8. Only after evaluation, separately design a controlled training-data export
+   process. Human acceptance in the knowledge library must never silently
+   approve training or alter model weights.
 
 ## Parallel learning domains
 
