@@ -269,6 +269,14 @@ operation and summary, visible interaction method/shortcut/menu path, bounded
 parameter values, described before/after state, viewport outcome, confidence,
 uncertainty, and visual/audio/OCR evidence indexes.
 
+Each recipe step also carries evidence counts and a `review_required` flag.
+Review flags identify missing visual/audio/OCR evidence, an unidentified
+interaction method, missing observed parameters, an incomplete before/after
+state transition, or an unobserved viewport result. Low-confidence steps are
+also marked for review. The recipe reports the total number of steps requiring
+review; these flags are prompts for human inspection, not a calibrated quality
+score.
+
 The recipe is deliberately marked `execution_ready: false`. It is a
 human-reviewable reconstruction, not an executable Blender script or a
 guaranteed complete tutorial. Scene sampling can miss brief actions; hidden UI,
