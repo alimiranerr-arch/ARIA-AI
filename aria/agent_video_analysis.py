@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Sequence
 
 
-MAX_FRAMES = 120
+MAX_FRAMES = 600
 MAX_TRANSCRIPT_SEGMENTS = 2_000
 MAX_EVENTS = 300
 MAX_TEXT_CHARS = 2_000
