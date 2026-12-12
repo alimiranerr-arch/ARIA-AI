@@ -23,6 +23,7 @@ MAX_DURATION_SECONDS = 30 * 60
 MAX_DIMENSION = 4096
 MAX_FRAMES = 600
 MAX_FRAME_OUTPUT_BYTES = 256 * 1024 * 1024
+MAX_FRAME_BYTES = 1 * 1024 * 1024
 ALLOWED_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm", ".avi"}
 
 
@@ -144,7 +145,7 @@ class VideoIntake:
             math.ceil(metadata.duration_seconds / max_frames),
         )
         pattern = output / "frame-%04d.jpg"
-        fps_filter = f"fps=1/{effective_interval},scale='min(1280,iw)':-2,showinfo"
+        fps_filter = f"fps=1/{effective_interval},scale='min(1920,iw)':-2,showinfo"
         try:
             completed = subprocess.run(
                 [self.ffmpeg, "-nostdin", "-v", "info", "-i", str(source),
@@ -166,6 +167,7 @@ class VideoIntake:
         if (
             completed.returncode != 0 or not frames or len(frames) > max_frames
             or total_frame_bytes > MAX_FRAME_OUTPUT_BYTES
+            or any(frame.stat().st_size > MAX_FRAME_BYTES for frame in frames)
             or len(timestamps) != len(frames)
             or any(not 0 <= stamp <= metadata.duration_seconds for stamp in timestamps)
         ):
