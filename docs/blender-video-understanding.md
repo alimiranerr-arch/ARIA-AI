@@ -1,0 +1,122 @@
+# Blender-first video understanding plan
+
+## Goal
+
+Make ARIA answer detailed questions about an authorized Blender tutorial by
+connecting what is visible on screen, what the instructor says, and when each
+operation happens. The system must distinguish observed facts from inference
+and must be able to say when a shortcut, value, or UI action is not legible.
+
+This is a staged engineering target, not a claim that the current ARIA model
+already understands video or Blender.
+
+## Evidence pipeline
+
+1. **Authorized intake** — accept a user-owned or licensed local video. Preserve
+   source identity, rights/review status, file hash, duration, and language.
+   Never treat a public URL as permission to download or train.
+2. **Media timeline** — inspect streams, extract bounded frames, extract audio,
+   and retain actual timestamps. Frame sampling is for navigation; important
+   transitions may require denser sampling around detected changes.
+3. **Speech timeline** — use a vetted ASR provider that returns timestamped
+   segments, not just one long transcript. Keep original language and optional
+   translated text separate.
+4. **Visual timeline** — a capable vision provider should describe Blender UI
+   context, selected object, editor type, visible operation, readable values,
+   node graph structure, and visible scene changes. OCR output must retain
+   coordinates and timestamp evidence.
+5. **Cross-modal alignment** — align narration with visual changes. A spoken
+   instruction is not proof that the action happened; a visible UI change is
+   not proof of the instructor's intention.
+6. **Event ledger** — represent each operation with start/end time, event type,
+   visual evidence indexes, transcript evidence indexes, observed values,
+   inferred intent, confidence, and uncertainty.
+7. **State and action graph** — connect operations into sequences such as
+   select object → enter Edit Mode → modify geometry → add modifier → adjust
+   parameter → inspect result. Record prerequisites and resulting state only
+   when evidence supports them.
+8. **Question answering** — retrieve relevant timeline events and answer with
+   timestamps and evidence references. If the video does not show a value or
+   shortcut clearly, ARIA must say it cannot verify it.
+9. **Learning preparation** — convert reviewed, rights-cleared material into
+   structured notes and examples. Keep raw media, transcripts, derived notes,
+   and training approval as separate records. No automatic model-weight updates
+   from unreviewed videos.
+
+## Blender event vocabulary
+
+The first domain profile covers:
+
+- scene overview and object selection;
+- viewport/editor navigation and visible shortcuts;
+- mesh modeling operations and mode changes;
+- modifiers and their visible settings;
+- Geometry Nodes, node types, links, and socket values;
+- materials, shader nodes, textures, and UV work;
+- lights, cameras, composition, and rendering;
+- keyframes, animation curves, rigging, and constraints;
+- simulations and other supported Blender workflows.
+
+For node graphs and numeric settings, store node/socket names, values, and
+connections only when they are legible or provided by a trusted project file.
+Do not hallucinate hidden settings from the final render.
+
+## Current code boundary
+
+- `aria/agent_video.py` performs bounded local metadata inspection, frame
+  extraction, and audio extraction. It is preprocessing only.
+- `aria/agent_audio.py` validates WAV input and delegates to an explicitly
+  injected transcription callable. No ASR model is bundled.
+- `aria/agent_video_analysis.py` defines a provider-neutral, evidence-indexed
+  analysis contract and validates timestamped events. It does not include a
+  vision model, OCR engine, ASR engine, or Blender scene parser.
+- `training/video_transcript_ingest.py` parses user-supplied SRT/VTT captions
+  into timestamped review records; training approval remains false.
+
+## Milestones
+
+### A. Reliable media timeline
+- Produce real frame timestamps rather than assuming every extracted frame
+  lands exactly on the requested interval.
+- Add scene-change-aware and question-focused frame sampling.
+- Add timestamped ASR segments and language metadata.
+- Enforce workspace-safe access for generated frames and audio.
+
+### B. Blender visual perception
+- Integrate a vetted vision model capable of reading Blender UI screenshots.
+- Detect editor context, selected objects, visible controls, node graphs, and
+  scene-state changes.
+- Preserve OCR boxes and per-observation evidence.
+- Add confidence calibration and explicit unknown/illegible states.
+
+### C. Cross-modal reasoning
+- Align speech segments with visual operations.
+- Build an ordered operation ledger and dependency graph.
+- Support questions such as “Which modifier was added?”, “What changed after
+  this node was connected?”, and “At what point did the camera move?”
+- Answer with timestamp citations and uncertainty.
+
+### D. Blender task transfer
+- Convert reviewed tutorial steps into structured, reproducible instructions.
+- Where possible, compare the tutorial's stated result with a Blender project
+  file or a rendered checkpoint.
+- Only later connect verified steps to a separately permissioned Blender
+  automation tool. Video analysis itself must never execute commands in Blender.
+
+### E. Evaluation before release
+- Build a small benchmark from authorized tutorials and human-reviewed labels.
+- Measure event recall, timestamp error, OCR/value accuracy, shortcut accuracy,
+  node-graph accuracy, and unsupported-claim rate.
+- Test different Blender versions, UI scales, languages, resolutions, and
+  tutorial styles.
+- Do not call the feature complete until independent review confirms reliable
+  timestamp-grounded answers.
+
+## Non-goals and safeguards
+
+- No DRM, login, paywall, or platform restriction bypass.
+- No copying full copyrighted tutorials into training data without permission.
+- No automatic upload of private project videos to third-party providers.
+- No pretending a transcript alone is visual understanding.
+- No pretending sparse sampled frames capture every action.
+- No automatic execution of tutorial instructions or scripts.
