@@ -583,6 +583,7 @@ class VideoKnowledgeStore:
                 context = {}
             evidence = json.loads(row["evidence_json"])
             section = {
+                "record_id": row["record_id"],
                 "section_title": row["title"],
                 "source_observation": row["summary"],
                 "source_id": row["source_id"],
@@ -609,6 +610,7 @@ class VideoKnowledgeStore:
                     "evidence": evidence,
                 })
             references.append({
+                "record_id": row["record_id"],
                 "source_id": row["source_id"],
                 "source_ref": row["source_ref"],
                 "timestamp_seconds": row["timestamp_seconds"],
@@ -630,6 +632,7 @@ class VideoKnowledgeStore:
             if not observation:
                 continue
             citation = {
+                "record_id": section["record_id"],
                 "source_id": section["source_id"],
                 "source_ref": section["source_ref"],
                 "timestamp_seconds": section["timestamp_seconds"],
