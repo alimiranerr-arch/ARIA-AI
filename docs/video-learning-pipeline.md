@@ -31,8 +31,9 @@
   engine on extracted frames. It records word-level text, normalized bounding
   boxes, confidence, and source-frame timestamps.
 - `aria/agent_video_pipeline.py` composes local media intake, optional
-  timestamped transcription and OCR, and Blender analysis into the
-  workspace-scoped `video.analyze_file` Agent tool. OCR can be disabled by
+  timestamped transcription and OCR, and domain-specific analysis into the
+  workspace-scoped `video.analyze_file` Agent tool. Its `domain` argument
+  selects `blender`, `programming`, or `general`. OCR can be disabled by
   omitting the adapter; the engine and language packs are not bundled.
 
 These components provide a usable integration structure, but they have not
@@ -69,6 +70,13 @@ Records remain `review_status=pending` and
    node-graph accuracy, and unsupported-claim rate.
 8. Only after evaluation, convert approved tutorial observations into
    structured learning material. No unreviewed upload may alter model weights.
+
+## Parallel learning domains
+
+- `programming` events use a dedicated event vocabulary for concepts, code, syntax, API usage, commands, errors, debugging, tests, outputs, project structure, and tooling.
+- `blender` remains a first-class specialist domain with its existing geometry, operation-graph, and procedure-recipe analysis.
+- The shared `video.analyze_file` workflow accepts an explicit domain so the same authorized local-media intake can serve either specialty without treating Blender as a programming-language track.
+- The programming curriculum and Blender specialty plan are tracked separately; a source in either track does not count as analyzed or learned until its own evidence and review stages are complete.
 
 ## Rights and privacy
 
