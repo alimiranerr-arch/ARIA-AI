@@ -183,6 +183,14 @@ class OllamaLocalVideoProvider:
                 "ocr_evidence": ["local OCR observation index"],
                 "blender_context": {
                     "editor": "visible editor or unknown",
+                    "ui_region_evidence": [{
+                        "editor": "3d_viewport, outliner, properties, timeline, shader_editor, geometry_node_editor, uv_editor, image_editor, text_editor, dope_sheet, graph_editor, or unknown",
+                        "evidence_frame_indexes": [0],
+                        "ocr_observation_indexes": [0],
+                        "visual_anchors": ["specific visible UI boundary, icon, header, or content"],
+                        "confidence": "number from 0 to 1",
+                        "uncertainty": "what remains unclear"
+                    }],
                     "mode": "visible mode or unknown",
                     "objects": ["visible object names only"],
                     "operation": "visible operation or unknown",
@@ -234,7 +242,8 @@ class OllamaLocalVideoProvider:
             + "\nTRANSCRIPT MANIFEST: " + json.dumps(transcript_manifest, ensure_ascii=False)
             + "\nOCR MANIFEST: " + json.dumps(ocr_manifest, ensure_ascii=False)
             + "\nUse OCR text as a reading aid only; confirm its context against the corresponding image."
-            + "\nOCR screen_region_hint is a coarse layout clue, not an editor identity. Do not infer that a word belongs to the Properties, Timeline, Outliner, or another Blender editor from the region hint alone. Name a specific editor only when its visible boundaries and contents in the image support that identification; otherwise use unknown."
+            + "\nOCR screen_region_hint is a coarse layout clue, not an editor identity. Do not infer that a word belongs to the Properties, Timeline, Outliner, or another Blender editor from the region hint alone. Name a specific editor only when its visible boundaries AND distinctive contents/icons/header are visible in the image; otherwise use unknown."
+            + "\nFor each identified Blender editor, add one ui_region_evidence item. Cite only frame indexes and OCR observation indexes from the supplied manifests. Include concrete visual anchors such as a recognizable editor header/icon and characteristic visible content. OCR text by itself is not sufficient to identify an editor. If the evidence is ambiguous, set editor to unknown, use low confidence, and explain uncertainty. Never infer an editor from screen position alone."
             + "\nFor Geometry Nodes, compare the visible node graph and the resulting viewport geometry across supplied timestamps. Record only changes directly visible in earlier/later frames. Never claim a node caused a geometry change unless the sequence and visual evidence support that limited conclusion; distinguish temporal association from proven causation. If the viewport result is absent, occluded, or too subtle, set geometry_outcome fields to unknown and explain uncertainty."
         )
 
