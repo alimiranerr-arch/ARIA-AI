@@ -99,7 +99,10 @@ class VideoSourceCatalog:
             items = [item for item in items if isinstance(item, dict) and item.get("domain") == domain]
         return {"count": len(items), "sources": items[:limit], "truncated": len(items) > limit}
 
-    def add_youtube_source(self, url: str, *, domain: str, title: str = "", supplied_by_user: bool = True) -> dict[str, Any]:
+    def add_youtube_source(
+        self, url: str, *, domain: str, title: str = "", supplied_by_user: bool = True,
+        curriculum_track_id: str | None = None, curriculum_slot: int | None = None,
+    ) -> dict[str, Any]:
         canonical_url, video_id = canonicalize_youtube_url(url)
         if not isinstance(domain, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{1,39}", domain):
             raise VideoSourceCatalogError("domain must be a short lowercase identifier")
@@ -107,16 +110,48 @@ class VideoSourceCatalog:
             raise VideoSourceCatalogError("title must be a string of at most 240 characters")
         if type(supplied_by_user) is not bool:
             raise VideoSourceCatalogError("supplied_by_user must be boolean")
+        if (curriculum_track_id is None) != (curriculum_slot is None):
+            raise VideoSourceCatalogError("curriculum_track_id and curriculum_slot must be supplied together")
+        if curriculum_track_id is not None:
+            if domain != "programming" or not isinstance(curriculum_track_id, str) or not re.fullmatch(r"lang-\\d{3}", curriculum_track_id):
+                raise VideoSourceCatalogError("A programming curriculum track ID is required")
+            if type(curriculum_slot) is not int or not 1 <= curriculum_slot <= 4:
+                raise VideoSourceCatalogError("curriculum_slot must be between 1 and 4")
+            curriculum_path = self.root / "training" / "programming_language_curriculum.json"
+            for candidate in (self.root / "training", curriculum_path):
+                if candidate.is_symlink():
+                    raise VideoSourceCatalogError("Curriculum path cannot contain symbolic links")
+            try:
+                curriculum_path.resolve(strict=True).relative_to(self.root)
+                curriculum = json.loads(curriculum_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError, ValueError) as exc:
+                raise VideoSourceCatalogError("Programming curriculum could not be read safely") from exc
+            tracks = curriculum.get("languages") if isinstance(curriculum, dict) else None
+            if not isinstance(tracks, list) or not any(
+                isinstance(track, dict) and track.get("id") == curriculum_track_id
+                for track in tracks
+            ):
+                raise VideoSourceCatalogError("Unknown programming curriculum track ID")
+
         data = self._read()
         for existing in data["sources"]:
             if isinstance(existing, dict) and existing.get("url") == canonical_url:
                 return {"status": "already_exists", "source": existing}
+        if curriculum_track_id is not None and any(
+            isinstance(existing, dict)
+            and existing.get("curriculum_track_id") == curriculum_track_id
+            and existing.get("curriculum_slot") == curriculum_slot
+            for existing in data["sources"]
+        ):
+            raise VideoSourceCatalogError("This curriculum video slot already has a catalogued source")
         if len(data["sources"]) >= MAX_SOURCES:
             raise VideoSourceCatalogError("Catalog source limit reached")
         source = {
             "source_id": f"youtube-{video_id}",
             "source_type": "youtube_video",
             "domain": domain,
+            "curriculum_track_id": curriculum_track_id,
+            "curriculum_slot": curriculum_slot,
             "url": canonical_url,
             "title": title.strip(),
             "supplied_by_user": supplied_by_user,
@@ -165,10 +200,12 @@ class VideoSourceCatalog:
             "video.catalog_add_youtube",
             lambda args: self.add_youtube_source(
                 args["url"], domain=args["domain"], title=args.get("title", ""),
+                curriculum_track_id=args.get("curriculum_track_id"),
+                curriculum_slot=args.get("curriculum_slot"),
             ),
             PermissionTier.WORKSPACE,
             "Add a user-supplied YouTube video URL to ARIA's catalog without fetching or analyzing it.",
-            argument_types={"url": str, "domain": str, "title": str},
+            argument_types={"url": str, "domain": str, "title": str, "curriculum_track_id": str, "curriculum_slot": int},
             required_arguments=("url", "domain"),
             max_argument_bytes=4096,
             max_result_bytes=16384,
