@@ -101,15 +101,24 @@ from aria.agent_video import VideoIntake
 from aria.agent_video_analysis import VideoAnalyzer
 from aria.agent_ollama_video import OllamaLocalVideoProvider
 from aria.agent_video_pipeline import BlenderVideoPipeline
+from aria.agent_audio import AudioTranscriber
+from aria.agent_whisper_local import FasterWhisperLocalTranscriber
 
 workspace = "/path/to/authorized/video-workspace"
 vision = OllamaLocalVideoProvider(
     workspace,
     model="name-of-a-vision-model-already-installed-locally",
 )
+asr = AudioTranscriber(
+    workspace,
+    transcriber=FasterWhisperLocalTranscriber(
+        "/path/to/a/faster-whisper-model-directory-already-installed-locally"
+    ),
+)
 pipeline = BlenderVideoPipeline(
     VideoIntake(workspace),
     VideoAnalyzer(vision),
+    audio_transcriber=asr,
 )
 registry = ToolRegistry()
 pipeline.register(registry)
