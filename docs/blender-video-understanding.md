@@ -64,7 +64,7 @@ Do not hallucinate hidden settings from the final render.
 ## Current code boundary
 
 - `aria/agent_video.py` performs bounded local metadata inspection, frame
-  extraction (up to 600 frames / 256 MiB per extraction), and audio extraction.
+  extraction (up to 600 frames / 256 MiB total, 1 MiB per frame, up to 1920 pixels wide), and audio extraction.
   Sampling automatically widens its interval when needed to cover the full video
   within the requested frame budget.
   Extracted frames include FFmpeg presentation
