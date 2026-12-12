@@ -25,9 +25,13 @@
   pipeline. It combines uniform full-video coverage with a bounded second pass
   for FFmpeg-detected visual scene changes. This is not frame-by-frame capture
   and can still miss brief UI actions.
+- `aria/agent_video_ocr.py` optionally runs a preinstalled local Tesseract
+  engine on extracted frames. It records word-level text, normalized bounding
+  boxes, confidence, and source-frame timestamps.
 - `aria/agent_video_pipeline.py` composes local media intake, optional
-  timestamped transcription, and Blender analysis into the
-  workspace-scoped `video.analyze_file` Agent tool.
+  timestamped transcription and OCR, and Blender analysis into the
+  workspace-scoped `video.analyze_file` Agent tool. OCR can be disabled by
+  omitting the adapter; the engine and language packs are not bundled.
 
 These components provide a usable integration structure, but they have not
 yet passed the combined test suite or an end-to-end evaluation against real
