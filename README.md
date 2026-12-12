@@ -79,6 +79,8 @@ The target architecture for temporal video, audio, and visual-language understan
 
 The user-provided programming video links are preserved in [`data/programming_video_sources.json`](data/programming_video_sources.json). The current first-stage caption intake tool and its limitations are documented in [`docs/video-learning-pipeline.md`](docs/video-learning-pipeline.md). Preserving a link or parsing authorized captions does not mean ARIA has watched, understood, or learned from a video.
 
+The experimental Blender video-analysis pipeline is documented in [`docs/blender-video-understanding.md`](docs/blender-video-understanding.md). Its evidence-linked prototypes include scene-aware frame sampling, optional local OCR/ASR, Geometry Nodes snapshots, viewport-outcome observations, and candidate cross-video workflow comparisons. These are not yet validated against a representative Blender tutorial benchmark; candidate similarity is not proof of semantic equivalence, and video analysis does not train model weights.
+
 ## Programming and software engineering
 
 The coverage plan in [`docs/programming-language-coverage-plan.md`](docs/programming-language-coverage-plan.md) defines the language tracks, source-review gates, and held-out mastery benchmarks. It is a curriculum plan, not evidence that ARIA already knows those languages.
