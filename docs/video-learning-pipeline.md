@@ -93,6 +93,19 @@
   default; cross-domain linking requires an explicit flag. Rejected records are
   excluded, pending records are visibly labelled, and the result explicitly
   warns that lexical overlap does not prove semantic equivalence or causation.
+- `video.knowledge_lesson_draft` composes a topic-level draft from multiple
+  source records in one domain. It uses accepted records by default (pending
+  records require an explicit option), excludes rejected records, and requires
+  evidence from at least two distinct sources before the status becomes
+  `draft`. Each section retains its source ID/reference, timestamp, event index,
+  evidence indexes, review state, and available observed context. Learning
+  objectives are direct source-summary references, not independently invented
+  claims. Structured value differences from `video.knowledge_compare` are
+  carried into the draft as unresolved review candidates. No prerequisite,
+  missing step, code, expected output, practice exercise, or review question is
+  fabricated; those authoring fields remain empty where source evidence does
+  not support them. The result is an unvalidated retrieval-based draft, not a
+  certified course, semantic synthesis, or model training.
 - `video.knowledge_compare` compares only explicitly observed scalar values
   stored under the same structured field name (for example, a captured
   parameter) across different sources. It returns both source references,
