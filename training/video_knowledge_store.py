@@ -899,6 +899,7 @@ class VideoKnowledgeStore:
                 "human_verified": True,
             }
             content["approved_for_training"] = True
+            content["upstream_sources_reviewed"] = True
             connection.execute(
                 "UPDATE knowledge_records SET content_json = ?, approved_for_training = 1 WHERE record_id = ?",
                 (self._json_bytes(content).decode("utf-8"), record_id),
@@ -1174,6 +1175,133 @@ class VideoKnowledgeStore:
             "model_weights_updated": False,
         }
 
+    def export_approved_training_jsonl(
+        self,
+        output_path: str,
+        *,
+        language: str,
+        dataset_version: str,
+    ) -> dict[str, Any]:
+        """Export only accepted, rights-approved records with complete provenance."""
+        if language not in {"tr", "en", "mixed"}:
+            raise VideoKnowledgeStoreError("language must be tr, en, or mixed")
+        if (
+            not isinstance(dataset_version, str) or not dataset_version.strip()
+            or len(dataset_version) > 100
+            or dataset_version.strip().lower() in {"main", "latest", "not pinned", "unknown", "n/a"}
+        ):
+            raise VideoKnowledgeStoreError("dataset_version must be a fixed, named version")
+        relative = Path(output_path)
+        if relative.is_absolute() or any(part in {"..", ""} for part in relative.parts):
+            raise VideoKnowledgeStoreError("Export path must stay inside the workspace")
+        destination = (self.root / relative).resolve(strict=False)
+        try:
+            destination.relative_to(self.root)
+        except ValueError as exc:
+            raise VideoKnowledgeStoreError("Export path escapes the workspace") from exc
+        cursor = self.root
+        for part in relative.parts[:-1]:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise VideoKnowledgeStoreError("Symbolic links are not allowed in export paths")
+        if destination.exists() and (destination.is_symlink() or not destination.is_file()):
+            raise VideoKnowledgeStoreError("Export destination must be a regular file")
+
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                """SELECT record_id, domain, source_id, source_ref, timestamp_seconds,
+                          title, summary, search_text, content_json, review_status,
+                          approved_for_training
+                   FROM knowledge_records
+                   WHERE review_status = 'accepted' AND approved_for_training = 1
+                   ORDER BY source_id, timestamp_seconds, record_id"""
+            ).fetchall()
+        finally:
+            connection.close()
+
+        lines = []
+        skipped = 0
+        for row in rows:
+            content = json.loads(row["content_json"])
+            rights = content.get("training_rights_review")
+            review = content.get("review")
+            if (
+                not isinstance(rights, dict) or rights.get("human_verified") is not True
+                or not isinstance(review, dict) or review.get("decision") != "accepted"
+                or not isinstance(rights.get("license_name"), str)
+                or not rights["license_name"].strip()
+                or not isinstance(rights.get("license_url"), str)
+                or not isinstance(rights.get("permission_basis"), str)
+                or not isinstance(rights.get("reviewer"), str)
+                or not isinstance(rights.get("review_date"), str)
+                or content.get("upstream_sources_reviewed") is not True
+            ):
+                skipped += 1
+                continue
+            text_parts = [
+                row["title"].strip(),
+                row["summary"].strip(),
+                row["search_text"].strip(),
+            ]
+            lesson_text = "\n".join(part for part in text_parts if part)
+            if not lesson_text:
+                skipped += 1
+                continue
+            source_ref = row["source_ref"]
+            if isinstance(source_ref, str) and source_ref.startswith("https://"):
+                source_url = source_ref
+                source_kind = "remote_video"
+            else:
+                source_url = "local://video/" + hashlib.sha256(
+                    row["source_id"].encode("utf-8")
+                ).hexdigest()
+                source_kind = "local_video"
+            record = {
+                "text": lesson_text,
+                "language": language,
+                "source": row["title"],
+                "source_url": source_url,
+                "source_kind": source_kind,
+                "source_id": row["source_id"],
+                "source_ref": source_ref,
+                "record_id": row["record_id"],
+                "domain": row["domain"],
+                "timestamp_seconds": row["timestamp_seconds"],
+                "dataset_version": dataset_version.strip(),
+                "license": rights["license_name"].strip(),
+                "license_url": rights["license_url"].strip(),
+                "training_permission_basis": rights["permission_basis"].strip(),
+                "reviewed_by": rights["reviewer"].strip(),
+                "review_date": rights["review_date"].strip(),
+                "decision": "approved",
+                "upstream_sources_reviewed": True,
+                "approved_for_training": True,
+            }
+            lines.append(json.dumps(record, ensure_ascii=False, sort_keys=True))
+        if not lines:
+            raise VideoKnowledgeStoreError(
+                "No fully reviewed and rights-approved video records are eligible for export"
+            )
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary = destination.with_name(destination.name + ".tmp")
+        if temporary.exists() or temporary.is_symlink():
+            raise VideoKnowledgeStoreError("Temporary export path already exists")
+        try:
+            temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            os.replace(temporary, destination)
+        finally:
+            if temporary.exists():
+                temporary.unlink()
+        return {
+            "status": "exported",
+            "output_path": str(relative),
+            "exported_records": len(lines),
+            "skipped_incomplete_approval_records": skipped,
+            "source_count": len({json.loads(line)["source_url"] for line in lines}),
+            "model_weights_updated": False,
+        }
+
     def stats(self) -> dict[str, Any]:
         connection = self._connect()
         try:
@@ -1203,6 +1331,20 @@ class VideoKnowledgeStore:
             connection.close()
 
     def register(self, registry: ToolRegistry) -> None:
+        registry.register(ToolSpec(
+            "video.knowledge_export_training",
+            lambda args: self.export_approved_training_jsonl(
+                args["output_path"],
+                language=args["language"],
+                dataset_version=args["dataset_version"],
+            ),
+            PermissionTier.WORKSPACE,
+            "Export only accepted, human-rights-approved video knowledge records into provenance-preserving JSONL for dataset preparation.",
+            argument_types={"output_path": str, "language": str, "dataset_version": str},
+            required_arguments=("output_path", "language", "dataset_version"),
+            max_argument_bytes=4096,
+            max_result_bytes=16384,
+        ))
         registry.register(ToolSpec(
             "video.knowledge_search",
             lambda args: self.search(
