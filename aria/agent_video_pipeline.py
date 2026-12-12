@@ -97,6 +97,11 @@ class BlenderVideoPipeline:
             "frame_directory": extracted["output_directory"],
             "audio_file": audio_file,
             "transcription_status": transcript_status,
+            "transcription_language": getattr(
+                getattr(self.audio_transcriber, "transcriber", None),
+                "last_language",
+                None,
+            ),
             "timestamped_transcript_segments": len(transcript_segments),
             "transcript_text_without_timestamps": transcript_text if not transcript_segments else None,
             "analysis": analysis,
