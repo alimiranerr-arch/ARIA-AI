@@ -43,10 +43,20 @@
   workspace path checks. It deduplicates by domain, source, event index, and
   timestamp; stores no source video; and keeps every record pending review with
   training approval false.
-- The library registers `video.knowledge_search` and
-  `video.knowledge_stats` as read-only tools. Search uses transparent lexical
-  token overlap, not semantic retrieval. The library is durable across process
-  restarts but is local to the configured workspace.
+- The library registers `video.knowledge_search`,
+  `video.knowledge_review_queue`, and `video.knowledge_stats` as read-only
+  Agent tools. Search uses transparent lexical token overlap, not semantic
+  retrieval. The library is durable across process restarts but is local to the
+  configured workspace.
+- Human review runs locally with
+  `python -m training.video_knowledge_store --workspace .`. The reviewer sees
+  the source, timestamp, summary, and evidence references, then chooses accept,
+  reject, or needs-correction and must retype the full record ID. Review writes
+  are deliberately not registered as Agent tools.
+- Acceptance is a quality decision, not training approval. Every reviewed
+  record keeps `approved_for_training=false`; no model weights are changed.
+  Reviewer notes and timestamps are stored, and statistics report actual
+  pending/accepted/rejected/correction-needed counts.
 
 These components provide a usable integration structure, but they have not
 yet passed the combined test suite or an end-to-end evaluation against real
