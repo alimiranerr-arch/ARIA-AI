@@ -266,6 +266,7 @@ class VideoIntake:
             completed.returncode != 0
             or len(scene_files) != len(scene_timestamps)
             or len(scene_files) > scene_budget
+            or any(not 0 <= stamp <= metadata.duration_seconds for stamp in scene_timestamps)
             or any(path.stat().st_size > MAX_FRAME_BYTES for path in scene_files)
         ):
             shutil.rmtree(output, ignore_errors=True)
@@ -278,7 +279,6 @@ class VideoIntake:
                 "kind": "scene_change",
             }
             for path, stamp in zip(scene_files, scene_timestamps)
-            if 0 <= stamp <= metadata.duration_seconds
         ]
         uniform_records = [
             {**frame, "kind": "uniform"}
