@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Sequence
 
+from aria.agent_kernel import PermissionTier, ToolRegistry, ToolSpec
+
 
 MAX_FRAMES = 600
 MAX_TRANSCRIPT_SEGMENTS = 2_000
@@ -223,6 +225,33 @@ class VideoAnalyzer:
             ))
 
         events.sort(key=lambda event: (event.start_seconds, event.end_seconds))
+
+    def register(self, registry: ToolRegistry) -> None:
+        """Register a workspace-scoped Blender video analysis tool."""
+        registry.register(ToolSpec(
+            "video.analyze_blender",
+            lambda arguments: self.analyze(self.build_request(
+                duration_seconds=arguments["duration_seconds"],
+                frame_paths=arguments["frame_paths"],
+                frame_timestamps=arguments["frame_timestamps"],
+                transcript=arguments.get("transcript", []),
+                user_question=arguments.get("user_question", ""),
+                domain="blender",
+            )),
+            PermissionTier.WORKSPACE,
+            "Analyze authorized local Blender tutorial frames and timestamped transcript evidence.",
+            argument_types={
+                "duration_seconds": float,
+                "frame_paths": list,
+                "frame_timestamps": list,
+                "transcript": list,
+                "user_question": str,
+            },
+            required_arguments=("duration_seconds", "frame_paths", "frame_timestamps"),
+            max_argument_bytes=1_048_576,
+            max_result_bytes=1_048_576,
+        ))
+
         return {
             "status": "completed",
             "analysis_performed": True,
