@@ -168,6 +168,70 @@ class VideoSourceCatalog:
         self._write(data)
         return {"status": "added", "source": source}
 
+    def curriculum_slot_status(self, *, curriculum_track_id: str | None = None) -> dict[str, Any]:
+        """Show the four planned source slots for each language, without inventing URLs."""
+        curriculum_path = self.root / "training" / "programming_language_curriculum.json"
+        for candidate in (self.root / "training", curriculum_path):
+            if candidate.is_symlink():
+                raise VideoSourceCatalogError("Curriculum path cannot contain symbolic links")
+        try:
+            curriculum_path.resolve(strict=True).relative_to(self.root)
+            curriculum = json.loads(curriculum_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
+            raise VideoSourceCatalogError("Programming curriculum could not be read safely") from exc
+        tracks = curriculum.get("languages") if isinstance(curriculum, dict) else None
+        if not isinstance(tracks, list) or len(tracks) != 150:
+            raise VideoSourceCatalogError("Programming curriculum must contain 150 language tracks")
+        if curriculum_track_id is not None and (
+            not isinstance(curriculum_track_id, str)
+            or not re.fullmatch(r"lang-\\d{3}", curriculum_track_id)
+        ):
+            raise VideoSourceCatalogError("curriculum_track_id is invalid")
+        selected = [
+            track for track in tracks
+            if isinstance(track, dict)
+            and (curriculum_track_id is None or track.get("id") == curriculum_track_id)
+        ]
+        if curriculum_track_id is not None and not selected:
+            raise VideoSourceCatalogError("Unknown programming curriculum track ID")
+        catalog = self._read()
+        by_slot = {
+            (item.get("curriculum_track_id"), item.get("curriculum_slot")): item
+            for item in catalog["sources"] if isinstance(item, dict)
+            and item.get("curriculum_track_id") is not None
+        }
+        result = []
+        for track in selected:
+            slots = []
+            for slot in range(1, 5):
+                source = by_slot.get((track.get("id"), slot))
+                slots.append({
+                    "slot": slot,
+                    "status": "catalogued" if source else "empty",
+                    "source_id": source.get("source_id") if source else None,
+                    "url": source.get("url") if source else None,
+                    "title": source.get("title") if source else None,
+                    "rights_status": source.get("rights_status") if source else None,
+                    "review_status": source.get("review_status") if source else None,
+                    "ingestion_status": source.get("ingestion_status") if source else None,
+                    "content_analysis_status": source.get("content_analysis_status") if source else None,
+                })
+            result.append({
+                "track_id": track.get("id"),
+                "language": track.get("name"),
+                "slots": slots,
+                "catalogued_slots": sum(1 for item in slots if item["status"] == "catalogued"),
+                "empty_slots": sum(1 for item in slots if item["status"] == "empty"),
+            })
+        return {
+            "track_count": len(result),
+            "planned_slots": len(result) * 4,
+            "catalogued_slots": sum(item["catalogued_slots"] for item in result),
+            "empty_slots": sum(item["empty_slots"] for item in result),
+            "tracks": result,
+            "note": "Catalogued means only that a URL is assigned to a slot; it does not mean verified, authorized, analyzed, or learned.",
+        }
+
     def _write(self, data: dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # Re-check every existing path component immediately before writing.
@@ -209,6 +273,18 @@ class VideoSourceCatalog:
             required_arguments=("url", "domain"),
             max_argument_bytes=4096,
             max_result_bytes=16384,
+        ))
+        registry.register(ToolSpec(
+            "video.curriculum_slots",
+            lambda args: self.curriculum_slot_status(
+                curriculum_track_id=args.get("curriculum_track_id")
+            ),
+            PermissionTier.READ_ONLY,
+            "Show empty and catalogued source slots across the 150-language programming curriculum.",
+            argument_types={"curriculum_track_id": str},
+            required_arguments=(),
+            max_argument_bytes=2048,
+            max_result_bytes=1_048_576,
         ))
         registry.register(ToolSpec(
             "video.catalog_list",
