@@ -205,6 +205,8 @@ class OllamaLocalVideoProvider:
             + "\nVIDEO QUESTION: " + request.user_question
             + "\nFRAME MANIFEST: " + json.dumps(frame_manifest, ensure_ascii=False)
             + "\nTRANSCRIPT MANIFEST: " + json.dumps(transcript_manifest, ensure_ascii=False)
+            + "\nOCR MANIFEST: " + json.dumps(ocr_manifest, ensure_ascii=False)
+            + "\nUse OCR text as a reading aid only; confirm its context against the corresponding image."
         )
 
     def _request_chunk(
