@@ -73,6 +73,7 @@ class AgentRunner:
             available_tools,
             constraints=constraints,
             max_steps=max_steps,
+            tool_catalog=self.kernel.tools.describe_for_planner(),
         )
         report = self.executor.execute(
             plan,
