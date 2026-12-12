@@ -12,6 +12,7 @@ from aria.agent_audio import AudioTranscriber
 from aria.agent_kernel import PermissionTier, ToolRegistry, ToolSpec
 from aria.agent_video import VideoIntake
 from aria.agent_video_analysis import VideoAnalyzer
+from aria.agent_video_ocr import TesseractVideoOCR
 
 
 class BlenderVideoPipeline:
@@ -23,6 +24,7 @@ class BlenderVideoPipeline:
         analyzer: VideoAnalyzer,
         *,
         audio_transcriber: AudioTranscriber | None = None,
+        ocr: TesseractVideoOCR | None = None,
     ) -> None:
         if not isinstance(intake, VideoIntake):
             raise TypeError("intake must be a VideoIntake")
@@ -32,9 +34,14 @@ class BlenderVideoPipeline:
             raise TypeError("audio_transcriber must be an AudioTranscriber")
         if audio_transcriber is not None and audio_transcriber.root != intake.root:
             raise ValueError("Video intake and audio transcription must share the same workspace")
+        if ocr is not None and not isinstance(ocr, TesseractVideoOCR):
+            raise TypeError("ocr must be a TesseractVideoOCR")
+        if ocr is not None and ocr.root != intake.root:
+            raise ValueError("Video intake and OCR must share the same workspace")
         self.intake = intake
         self.analyzer = analyzer
         self.audio_transcriber = audio_transcriber
+        self.ocr = ocr
 
     def analyze_file(
         self,
@@ -71,12 +78,18 @@ class BlenderVideoPipeline:
                     transcript_segments = transcription.get("timestamped_segments") or []
 
         frames = extracted["frames"]
+        ocr_result = (
+            self.ocr.analyze_frames(frames)
+            if self.ocr is not None
+            else {"status": "provider_not_configured", "observations": [], "observation_count": 0}
+        )
         request = self.analyzer.build_request(
             duration_seconds=metadata.duration_seconds,
             frame_paths=[frame["path"] for frame in frames],
             frame_timestamps=[frame["timestamp_seconds"] for frame in frames],
             frame_kinds=[frame.get("kind", "uniform") for frame in frames],
             transcript=transcript_segments,
+            ocr_observations=ocr_result["observations"],
             user_question=user_question,
             domain="blender",
         )
@@ -104,6 +117,9 @@ class BlenderVideoPipeline:
                 None,
             ),
             "timestamped_transcript_segments": len(transcript_segments),
+            "ocr_status": ocr_result["status"],
+            "ocr_observations": ocr_result["observation_count"],
+            "ocr_engine": ocr_result.get("engine"),
             "transcript_text_without_timestamps": transcript_text if not transcript_segments else None,
             "analysis": analysis,
         }
