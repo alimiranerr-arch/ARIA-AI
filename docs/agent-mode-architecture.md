@@ -74,8 +74,8 @@ The repository now has a bounded orchestration kernel, strict plan validation/JS
 
 Additional tool foundations now exist:
 - **Browser:** allowlisted HTTPS navigation and page-text/link extraction through an injected Playwright page. Form inspection reads field metadata only, never entered values. Financial, credential, contact, address, and other sensitive fields are blocked from filling. Nickname/player-name and basic identity fields prompt the user to choose who fills them; any ARIA fill still requires fresh, action-specific EXTERNAL approval.
-- **Workspace:** POSIX-only bounded file read/list/create and SHA-256-guarded replacement. The current implementation fails closed on Windows; a native Windows backend is still required.
-- **Video:** local ffprobe metadata checks, timestamped frame extraction, and mono WAV extraction through FFmpeg. Speech transcription and semantic video understanding are not implemented.
+- **Workspace:** POSIX-only bounded file read/list/create and SHA-256-guarded replacement. The implementation fails closed on Windows. The required native Windows handle-relative security design is documented in `docs/windows-workspace-security-design.md`; no weaker path-based fallback is permitted.
+- **Video/audio:** local ffprobe metadata checks, timestamped frame extraction, and mono WAV extraction through FFmpeg. `aria/agent_audio.py` validates bounded local PCM WAV files and supports an explicitly injected trusted transcription callable. No speech model is bundled and semantic video understanding is not implemented.
 - **Code inspection:** bounded Python AST parsing reports syntax, imports, definitions, and advisory risky-operation patterns. It never executes code and is not a sandbox.
 - **Undo/redo:** a process-local callback journal exists, but it is not yet integrated with the executor or durable storage.
 
@@ -84,7 +84,7 @@ Still missing for a user-facing Agent Mode:
 - a safe, isolated code-execution/test sandbox;
 - authenticated application API and the approved visual control panel;
 - interactive browser actions with action-specific approval;
-- Windows workspace support and desktop-control adapters;
+- native Windows workspace support and desktop-control adapters;
 - audio transcription, trained multimodal video reasoning, and end-to-end evaluation.
 
 The current ARIA Transformer remains an experimental randomly initialized prototype, not a capable general-purpose model. Tool adapters require explicit trusted setup. Do not describe a capability as complete until it runs end-to-end and passes the final acceptance suite.
