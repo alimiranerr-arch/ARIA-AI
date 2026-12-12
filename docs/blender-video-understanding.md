@@ -105,8 +105,9 @@ Do not hallucinate hidden settings from the final render.
 ## Wiring the current local prototype
 
 The trusted application can compose the current adapters like this after the
-user has installed FFmpeg, a compatible vision model in Ollama, the optional
-Faster-Whisper package, and its local model directory:
+user has installed FFmpeg, Tesseract with the required language packs, a
+compatible vision model in Ollama, and (optionally) Faster-Whisper with its
+local model directory:
 
 ```python
 from aria.agent_kernel import ToolRegistry
