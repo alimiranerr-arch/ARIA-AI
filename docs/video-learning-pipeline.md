@@ -327,3 +327,41 @@ Call `analyze_file(..., domain="programming")` for software tutorials or
 `domain="blender"` for Blender tutorials. If no local vision model is
 available, analysis cannot proceed; no video has been analyzed merely by
 constructing the pipeline.
+
+
+## Local speech recognition for games and Agent Mode
+
+- `aria/agent_speech.py` provides `FasterWhisperLocalProvider`, an optional
+  local ASR adapter. It requires the `faster-whisper` Python package and an
+  already-downloaded model directory on the same machine. It sets
+  `local_files_only=true`; constructing it never downloads model weights or
+  contacts a hosted transcription service.
+- Configure it in trusted application composition code:
+  `provider = FasterWhisperLocalProvider("models/whisper-small", language="tr")`
+  then `speech = AudioTranscriber(workspace, transcriber=provider)`, and pass
+  `speech_transcriber=speech` to `AgentRunner`. Model path and device must
+  match the actual machine and installed model.
+- `AgentRunner.run_voice_input(audio_path, context)` transcribes a workspace-
+  relative mono PCM WAV and returns the transcript for display/verification.
+  The application must show the recognized text and ask the player/user to
+  confirm or edit it. Only a second call with `confirm_transcript=True` routes
+  the confirmed text into normal Agent Mode planning and permission checks.
+- This API is designed for game frontends to submit recorded microphone chunks
+  or utterances as WAV files. It does not itself request microphone permission,
+  capture live microphone audio, or wire a particular game's UI. The game must
+  provide a push-to-talk/recording interface and save audio into the configured
+  workspace using the required mono PCM WAV format.
+- Recognition currently returns timestamped text segments and detected
+  language metadata through the provider. It is not an independent audio-
+  understanding model: transcript confirmation is the user-visible
+  verification step. Low-confidence/noisy speech should be shown for correction,
+  not silently treated as a command. The current adapter does not expose a
+  calibrated confidence threshold, and no Turkish game-audio benchmark has
+  been run.
+- This speech path is shared Agent Mode infrastructure; games can call the
+  same `run_voice_input` bridge rather than implementing a separate command
+  interpreter. Video analysis can use the same configured `AudioTranscriber`
+  to align narration with frames when the application injects it into the
+  video pipeline.
+- No microphone capture, speech recognition, game frontend integration, or
+  end-to-end voice task has yet been executed or validated in this repository.
