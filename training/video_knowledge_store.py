@@ -5,6 +5,7 @@ They remain review-only; persistence never grants training approval.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import math
@@ -275,17 +276,130 @@ class VideoKnowledgeStore:
             "limitations": "Keyword overlap only; results are not semantic matches and do not imply training approval.",
         }
 
+    def review_queue(
+        self, *, domain: str | None = None, limit: int = 25
+    ) -> dict[str, Any]:
+        if domain is not None and domain not in ALLOWED_DOMAINS:
+            raise VideoKnowledgeStoreError("Unsupported review domain")
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise VideoKnowledgeStoreError("limit must be between 1 and 100")
+        connection = self._connect()
+        try:
+            if domain:
+                rows = connection.execute(
+                    """SELECT record_id, domain, source_id, source_ref,
+                              timestamp_seconds, title, summary, evidence_json,
+                              review_status
+                       FROM knowledge_records
+                       WHERE review_status = 'pending' AND domain = ?
+                       ORDER BY created_at ASC LIMIT ?""",
+                    (domain, limit),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    """SELECT record_id, domain, source_id, source_ref,
+                              timestamp_seconds, title, summary, evidence_json,
+                              review_status
+                       FROM knowledge_records
+                       WHERE review_status = 'pending'
+                       ORDER BY created_at ASC LIMIT ?""",
+                    (limit,),
+                ).fetchall()
+            total = connection.execute(
+                "SELECT COUNT(*) FROM knowledge_records WHERE review_status = 'pending'"
+            ).fetchone()[0]
+            return {
+                "count": len(rows),
+                "pending_total": total,
+                "has_more": total > len(rows),
+                "items": [{
+                    "record_id": row["record_id"],
+                    "domain": row["domain"],
+                    "source_id": row["source_id"],
+                    "source_ref": row["source_ref"],
+                    "timestamp_seconds": row["timestamp_seconds"],
+                    "title": row["title"],
+                    "summary": row["summary"],
+                    "evidence": json.loads(row["evidence_json"]),
+                    "review_status": row["review_status"],
+                } for row in rows],
+            }
+        finally:
+            connection.close()
+
+    def review_record(
+        self,
+        record_id: str,
+        *,
+        decision: str,
+        confirmation: str,
+        reviewer_note: str = "",
+    ) -> dict[str, Any]:
+        if not isinstance(record_id, str) or not re.fullmatch(r"[0-9a-f]{64}", record_id):
+            raise VideoKnowledgeStoreError("record_id must be a full record identifier")
+        if confirmation != record_id:
+            raise VideoKnowledgeStoreError("Review confirmation must exactly match the full record identifier")
+        if decision not in {"accepted", "rejected", "needs_correction"}:
+            raise VideoKnowledgeStoreError("Decision must be accepted, rejected, or needs_correction")
+        if not isinstance(reviewer_note, str) or len(reviewer_note) > 2000:
+            raise VideoKnowledgeStoreError("reviewer_note must be at most 2000 characters")
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT content_json, review_status FROM knowledge_records WHERE record_id = ?",
+                (record_id,),
+            ).fetchone()
+            if row is None:
+                raise VideoKnowledgeStoreError("Knowledge record was not found")
+            if row["review_status"] != "pending":
+                raise VideoKnowledgeStoreError("Only pending records can be reviewed")
+            content = json.loads(row["content_json"])
+            content["review"] = {
+                "decision": decision,
+                "reviewer_note": reviewer_note.strip(),
+                "reviewed_at": datetime.now(timezone.utc).isoformat(),
+            }
+            content["approved_for_training"] = False
+            connection.execute(
+                """UPDATE knowledge_records
+                   SET review_status = ?, content_json = ?, approved_for_training = 0
+                   WHERE record_id = ? AND review_status = 'pending'""",
+                (decision, self._json_bytes(content).decode("utf-8"), record_id),
+            )
+            connection.commit()
+            return {
+                "record_id": record_id,
+                "review_status": decision,
+                "reviewer_note": reviewer_note.strip(),
+                "approved_for_training": False,
+                "model_weights_updated": False,
+            }
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
     def stats(self) -> dict[str, Any]:
         connection = self._connect()
         try:
-            rows = connection.execute(
+            domain_rows = connection.execute(
                 "SELECT domain, COUNT(*) AS count FROM knowledge_records GROUP BY domain"
             ).fetchall()
+            status_rows = connection.execute(
+                "SELECT review_status, COUNT(*) AS count FROM knowledge_records GROUP BY review_status"
+            ).fetchall()
             total = connection.execute("SELECT COUNT(*) FROM knowledge_records").fetchone()[0]
+            statuses = {row["review_status"]: row["count"] for row in status_rows}
             return {
                 "total_records": total,
-                "by_domain": {row["domain"]: row["count"] for row in rows},
-                "pending_review": total,
+                "by_domain": {row["domain"]: row["count"] for row in domain_rows},
+                "by_review_status": statuses,
+                "pending_review": statuses.get("pending", 0),
+                "accepted": statuses.get("accepted", 0),
+                "rejected": statuses.get("rejected", 0),
+                "needs_correction": statuses.get("needs_correction", 0),
                 "approved_for_training": 0,
                 "model_weights_updated": False,
                 "storage": "workspace_sqlite",
@@ -307,6 +421,18 @@ class VideoKnowledgeStore:
             max_result_bytes=1_048_576,
         ))
         registry.register(ToolSpec(
+            "video.knowledge_review_queue",
+            lambda args: self.review_queue(
+                domain=args.get("domain"), limit=args.get("limit", 25)
+            ),
+            PermissionTier.READ_ONLY,
+            "List pending evidence-linked video knowledge records for human review; this tool cannot approve training.",
+            argument_types={"domain": str, "limit": int},
+            required_arguments=(),
+            max_argument_bytes=2048,
+            max_result_bytes=1_048_576,
+        ))
+        registry.register(ToolSpec(
             "video.knowledge_stats",
             lambda _args: self.stats(),
             PermissionTier.READ_ONLY,
@@ -316,3 +442,58 @@ class VideoKnowledgeStore:
             max_argument_bytes=1024,
             max_result_bytes=16384,
         ))
+
+    
+def main() -> int:
+    """Interactive local review; record mutation is intentionally not an Agent tool."""
+    parser = argparse.ArgumentParser(
+        description="Review ARIA video knowledge records in the selected workspace."
+    )
+    parser.add_argument("--workspace", default=".", help="ARIA workspace directory")
+    args = parser.parse_args()
+    store = VideoKnowledgeStore(args.workspace)
+    queue = store.review_queue(limit=25)
+    if not queue["items"]:
+        print("İncelenecek bekleyen kayıt yok.")
+        print(json.dumps(store.stats(), ensure_ascii=False, indent=2))
+        return 0
+
+    print(f"Bekleyen kayıt: {queue['pending_total']} (ilk {queue['count']} gösteriliyor)")
+    for item in queue["items"]:
+        print("\\n" + "=" * 72)
+        print(f"ID: {item['record_id']}")
+        print(f"Alan: {item['domain']} | Kaynak: {item['source_ref']}")
+        print(f"Zaman: {item['timestamp_seconds']} sn")
+        print(f"Başlık: {item['title']}")
+        print(f"Özet: {item['summary']}")
+        print(f"Kanıt: {json.dumps(item['evidence'], ensure_ascii=False)}")
+        decision = input("Karar [a=kabul / r=ret / d=düzeltme gerekli / Enter=atla / q=çık]: ").strip().lower()
+        if decision == "q":
+            break
+        mapping = {"a": "accepted", "r": "rejected", "d": "needs_correction"}
+        if not decision:
+            continue
+        if decision not in mapping:
+            print("Geçersiz seçim; kayıt değişmedi.")
+            continue
+        typed_id = input("Onay için yukarıdaki 64 karakterli kayıt ID'sini aynen yaz: ").strip()
+        if typed_id != item["record_id"]:
+            print("ID eşleşmedi; kayıt değişmedi.")
+            continue
+        note = input("İnceleme notu (isteğe bağlı): ")
+        try:
+            result = store.review_record(
+                item["record_id"],
+                decision=mapping[decision],
+                confirmation=typed_id,
+                reviewer_note=note,
+            )
+            print(json.dumps(result, ensure_ascii=False))
+        except VideoKnowledgeStoreError as exc:
+            print(f"Kayıt güncellenmedi: {exc}")
+    print(json.dumps(store.stats(), ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
