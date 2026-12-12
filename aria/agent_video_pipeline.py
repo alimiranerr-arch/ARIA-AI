@@ -46,7 +46,7 @@ class BlenderVideoPipeline:
         user_question: str = "",
     ) -> dict[str, Any]:
         metadata = self.intake.probe(relative_path)
-        extracted = self.intake.extract_frames(
+        extracted = self.intake.extract_frames_scene_aware(
             relative_path,
             output_directory,
             interval_seconds=interval_seconds,
