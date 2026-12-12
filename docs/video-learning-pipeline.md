@@ -82,12 +82,20 @@
   timestamp; stores no source video; and keeps every record pending review with
   training approval false.
 - The library registers `video.knowledge_search`,
-  `video.knowledge_review_queue`, and `video.knowledge_stats` as read-only
-  Agent tools. Search uses transparent lexical token overlap, not semantic
-  retrieval. Its tokenizer preserves Unicode letters and common code-language
-  symbols such as `C++` and `C#`, so Turkish and multilingual queries are
-  not reduced to ASCII-only fragments. The library is durable across process
-  restarts but is local to the configured workspace.
+  `video.knowledge_related`, `video.knowledge_review_queue`, and
+  `video.knowledge_stats` as read-only Agent tools. Search uses transparent
+  lexical token overlap, not semantic retrieval. Its tokenizer preserves
+  Unicode letters and common code-language symbols such as `C++` and `C#`,
+  so Turkish and multilingual queries are not reduced to ASCII-only fragments.
+- `video.knowledge_related` finds candidate links between records using
+  shared source-derived terms and returns both records' provenance, timestamps,
+  evidence references, and review states. Links stay within the same domain by
+  default; cross-domain linking requires an explicit flag. Rejected records are
+  excluded, pending records are visibly labelled, and the result explicitly
+  warns that lexical overlap does not prove semantic equivalence or causation.
+  This is a transparent relationship hint, not a semantic knowledge graph.
+  The library is durable across process restarts but is local to the configured
+  workspace.
 - Human review runs locally with
   `python -m training.video_knowledge_store --workspace .`. The reviewer sees
   the source, timestamp, summary, and evidence references, then chooses accept,
