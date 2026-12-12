@@ -203,6 +203,18 @@ class VideoAnalyzer:
                 raise VideoAnalysisError("audio_evidence must reference supplied transcript indexes")
             if not visual and not audio:
                 raise VideoAnalysisError("Every event must cite visual or transcript evidence")
+            event_start, event_end = float(start), float(end)
+            if any(
+                not event_start - 2.5 <= request.frames[index].timestamp_seconds <= event_end + 2.5
+                for index in visual
+            ):
+                raise VideoAnalysisError("Visual evidence is not temporally aligned with its event")
+            if any(
+                request.transcript[index].end_seconds < event_start
+                or request.transcript[index].start_seconds > event_end
+                for index in audio
+            ):
+                raise VideoAnalysisError("Transcript evidence is not temporally aligned with its event")
             if not isinstance(context, Mapping) or not isinstance(uncertainty, str) or len(uncertainty) > MAX_TEXT_CHARS:
                 raise VideoAnalysisError("Blender context or uncertainty is invalid")
             events.append(VideoEvent(
