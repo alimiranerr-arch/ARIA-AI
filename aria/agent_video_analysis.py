@@ -896,7 +896,7 @@ class VideoAnalyzer:
             visual = item.get("visual_evidence", [])
             audio = item.get("audio_evidence", [])
             ocr = item.get("ocr_evidence", [])
-            context = item.get("blender_context", {})
+            context = item.get("domain_context", item.get("blender_context", {}))
             uncertainty = item.get("uncertainty", "")
             if (
                 isinstance(start, bool) or not isinstance(start, (int, float))
@@ -944,7 +944,7 @@ class VideoAnalyzer:
             ):
                 raise VideoAnalysisError("OCR evidence is not temporally aligned with its event")
             if not isinstance(context, Mapping) or not isinstance(uncertainty, str) or len(uncertainty) > MAX_TEXT_CHARS:
-                raise VideoAnalysisError("Blender context or uncertainty is invalid")
+                raise VideoAnalysisError("Domain context or uncertainty is invalid")
             geometry_outcome = context.get("geometry_outcome")
             if geometry_outcome is not None:
                 if not isinstance(geometry_outcome, Mapping):
@@ -1013,6 +1013,7 @@ class VideoAnalyzer:
                     }
                     for index in event.audio_evidence
                 ],
+                "domain_context": dict(event.blender_context),
                 "blender_context": dict(event.blender_context),
                 "confidence": event.confidence,
                 "uncertainty": event.uncertainty,
