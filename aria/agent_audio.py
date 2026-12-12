@@ -9,13 +9,13 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import wave
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
 
 from aria.agent_kernel import PermissionTier, ToolRegistry, ToolSpec
 
 MAX_AUDIO_BYTES = 128 * 1024 * 1024
 MAX_DURATION_SECONDS = 30 * 60
-MAX_TRANSCRIPT_CHARS = 20_000
+MAX_TRANSCRIPT_CHARS = 20_000\nMAX_TRANSCRIPT_SEGMENTS = 2_000\nMAX_SEGMENT_CHARS = 2_000
 _ALLOWED_SAMPLE_RATES = {16_000, 24_000, 48_000}
 
 
@@ -30,7 +30,7 @@ class AudioTranscriber:
         self,
         workspace: str | os.PathLike[str],
         *,
-        transcriber: Callable[[str], str] | None = None,
+        transcriber: Callable[[str], str | Sequence[Mapping[str, Any]]] | None = None,
     ) -> None:
         self.root = Path(workspace).expanduser().resolve(strict=True)
         if not self.root.is_dir():
@@ -103,14 +103,51 @@ class AudioTranscriber:
             transcript = self.transcriber(str(path))
         except Exception as exc:
             raise AudioTranscriptionError("The configured transcription provider failed") from exc
-        if not isinstance(transcript, str):
-            raise AudioTranscriptionError("Transcription provider must return text")
-        if len(transcript) > MAX_TRANSCRIPT_CHARS:
-            transcript = transcript[:MAX_TRANSCRIPT_CHARS]
+        if isinstance(transcript, str):
+            if len(transcript) > MAX_TRANSCRIPT_CHARS:
+                transcript = transcript[:MAX_TRANSCRIPT_CHARS]
+            return {
+                **metadata,
+                "status": "completed",
+                "transcript": transcript,
+                "timestamped_segments": None,
+                "timestamps_available": False,
+                "transcription_performed": True,
+            }
+        if not isinstance(transcript, Sequence) or isinstance(transcript, (bytes, bytearray)):
+            raise AudioTranscriptionError("Transcription provider must return text or timestamped segments")
+        if len(transcript) > MAX_TRANSCRIPT_SEGMENTS:
+            raise AudioTranscriptionError("Transcription provider returned too many segments")
+        segments: list[dict[str, Any]] = []
+        previous_start = -1.0
+        for item in transcript:
+            if not isinstance(item, Mapping):
+                raise AudioTranscriptionError("Each transcript segment must be a mapping")
+            start, end, text = item.get("start_seconds"), item.get("end_seconds"), item.get("text")
+            if (
+                isinstance(start, bool) or not isinstance(start, (int, float))
+                or isinstance(end, bool) or not isinstance(end, (int, float))
+                or not isinstance(text, str) or not text or len(text) > MAX_SEGMENT_CHARS
+            ):
+                raise AudioTranscriptionError("Transcript segment fields are invalid")
+            start_f, end_f = float(start), float(end)
+            if not 0 <= start_f <= end_f <= metadata["duration_seconds"] or start_f < previous_start:
+                raise AudioTranscriptionError("Transcript segment timestamps are invalid or unordered")
+            segments.append({
+                "start_seconds": start_f,
+                "end_seconds": end_f,
+                "text": text,
+            })
+            previous_start = start_f
+        combined = " ".join(segment["text"] for segment in segments)
+        if len(combined) > MAX_TRANSCRIPT_CHARS:
+            raise AudioTranscriptionError("Combined transcript exceeds the size limit")
         return {
             **metadata,
             "status": "completed",
-            "transcript": transcript,
+            "transcript": combined,
+            "timestamped_segments": segments,
+            "timestamps_available": True,
             "transcription_performed": True,
         }
 
