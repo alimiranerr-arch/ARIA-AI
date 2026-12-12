@@ -22,6 +22,11 @@ BLENDER_EVENT_TYPES = {
     "geometry_nodes", "material", "lighting", "camera", "animation",
     "rigging", "simulation", "render", "ui_navigation", "other",
 }
+PROGRAMMING_EVENT_TYPES = {
+    "concept_explanation", "code_written", "syntax", "api_usage",
+    "command_execution", "error_observed", "debugging_step",
+    "test_execution", "output_observed", "project_structure", "tooling", "other",
+}
 
 
 class VideoAnalysisError(ValueError):
@@ -748,8 +753,8 @@ class VideoAnalyzer:
             or not 1 <= len(frame_paths) <= MAX_FRAMES
         ):
             raise VideoAnalysisError("Provide 1..600 matching frame paths and timestamps")
-        if not isinstance(domain, str) or domain not in {"blender", "general"}:
-            raise VideoAnalysisError("Supported analysis domains are blender and general")
+        if not isinstance(domain, str) or domain not in {"blender", "programming", "general"}:
+            raise VideoAnalysisError("Supported analysis domains are blender, programming, and general")
         if not isinstance(user_question, str) or len(user_question) > 2_000:
             raise VideoAnalysisError("user_question must be text of at most 2000 characters")
 
