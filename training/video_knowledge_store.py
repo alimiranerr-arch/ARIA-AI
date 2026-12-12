@@ -98,11 +98,47 @@ class VideoKnowledgeStore:
                 evidence_json TEXT NOT NULL,
                 content_json TEXT NOT NULL,
                 review_status TEXT NOT NULL DEFAULT 'pending',
-                approved_for_training INTEGER NOT NULL DEFAULT 0 CHECK(approved_for_training = 0),
+                approved_for_training INTEGER NOT NULL DEFAULT 0 CHECK(approved_for_training IN (0, 1)),
                 created_at TEXT NOT NULL
             )
             """
         )
+        # Migrate older databases whose CHECK constraint permanently disabled training approval.
+        schema_row = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'knowledge_records'"
+        ).fetchone()
+        if schema_row and "approved_for_training = 0" in (schema_row["sql"] or ""):
+            connection.execute("ALTER TABLE knowledge_records RENAME TO knowledge_records_legacy_approval")
+            connection.execute(
+                """
+                CREATE TABLE knowledge_records (
+                    record_id TEXT PRIMARY KEY,
+                    domain TEXT NOT NULL CHECK(domain IN ('blender','programming','general')),
+                    source_id TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    event_index INTEGER NOT NULL,
+                    timestamp_seconds REAL NOT NULL,
+                    title TEXT NOT NULL,
+                    summary TEXT NOT NULL,
+                    search_text TEXT NOT NULL,
+                    evidence_json TEXT NOT NULL,
+                    content_json TEXT NOT NULL,
+                    review_status TEXT NOT NULL DEFAULT 'pending',
+                    approved_for_training INTEGER NOT NULL DEFAULT 0 CHECK(approved_for_training IN (0, 1)),
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO knowledge_records
+                SELECT record_id, domain, source_id, source_ref, event_index,
+                       timestamp_seconds, title, summary, search_text, evidence_json,
+                       content_json, review_status, approved_for_training, created_at
+                FROM knowledge_records_legacy_approval
+                """
+            )
+            connection.execute("DROP TABLE knowledge_records_legacy_approval")
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_knowledge_domain_created ON knowledge_records(domain, created_at)"
         )
@@ -803,6 +839,84 @@ class VideoKnowledgeStore:
         finally:
             connection.close()
 
+    def approve_for_training(
+        self,
+        record_id: str,
+        *,
+        confirmation: str,
+        license_name: str,
+        license_url: str,
+        permission_basis: str,
+        reviewer: str,
+        review_date: str,
+    ) -> dict[str, Any]:
+        """Explicitly approve an accepted record after a human verifies training rights."""
+        if not isinstance(record_id, str) or not re.fullmatch(r"[0-9a-f]{64}", record_id):
+            raise VideoKnowledgeStoreError("record_id must be a full record identifier")
+        if confirmation != record_id:
+            raise VideoKnowledgeStoreError("Training approval confirmation must match the full record identifier")
+        fields = {
+            "license_name": license_name,
+            "permission_basis": permission_basis,
+            "reviewer": reviewer,
+        }
+        for name, value in fields.items():
+            if not isinstance(value, str) or not value.strip() or len(value) > 1000:
+                raise VideoKnowledgeStoreError(f"{name} is required and must be at most 1000 characters")
+        if not isinstance(license_url, str) or len(license_url) > 2048:
+            raise VideoKnowledgeStoreError("license_url is invalid")
+        from urllib.parse import urlparse
+        parsed = urlparse(license_url)
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise VideoKnowledgeStoreError("license_url must be an HTTPS URL")
+        try:
+            parsed_date = datetime.strptime(review_date, "%Y-%m-%d").date()
+            if parsed_date.isoformat() != review_date:
+                raise ValueError
+        except (TypeError, ValueError) as exc:
+            raise VideoKnowledgeStoreError("review_date must use YYYY-MM-DD format") from exc
+
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT content_json, review_status, approved_for_training FROM knowledge_records WHERE record_id = ?",
+                (record_id,),
+            ).fetchone()
+            if row is None:
+                raise VideoKnowledgeStoreError("Knowledge record was not found")
+            if row["review_status"] != "accepted":
+                raise VideoKnowledgeStoreError("Only accepted records can be approved for training")
+            if row["approved_for_training"]:
+                raise VideoKnowledgeStoreError("Record is already approved for training")
+            content = json.loads(row["content_json"])
+            content["training_rights_review"] = {
+                "license_name": license_name.strip(),
+                "license_url": license_url.strip(),
+                "permission_basis": permission_basis.strip(),
+                "reviewer": reviewer.strip(),
+                "review_date": review_date,
+                "human_verified": True,
+            }
+            content["approved_for_training"] = True
+            connection.execute(
+                "UPDATE knowledge_records SET content_json = ?, approved_for_training = 1 WHERE record_id = ?",
+                (self._json_bytes(content).decode("utf-8"), record_id),
+            )
+            connection.commit()
+            return {
+                "record_id": record_id,
+                "review_status": "accepted",
+                "approved_for_training": True,
+                "rights_review": content["training_rights_review"],
+                "model_weights_updated": False,
+            }
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
     def topic_progress(
         self,
         query: str,
@@ -1079,7 +1193,9 @@ class VideoKnowledgeStore:
                 "accepted": statuses.get("accepted", 0),
                 "rejected": statuses.get("rejected", 0),
                 "needs_correction": statuses.get("needs_correction", 0),
-                "approved_for_training": 0,
+                "approved_for_training": connection.execute(
+                    "SELECT COUNT(*) FROM knowledge_records WHERE approved_for_training = 1"
+                ).fetchone()[0],
                 "model_weights_updated": False,
                 "storage": "workspace_sqlite",
             }
