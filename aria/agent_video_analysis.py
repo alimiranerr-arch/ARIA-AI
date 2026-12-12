@@ -66,6 +66,61 @@ class VideoEvent:
     ocr_evidence: tuple[int, ...] = ()
 
 
+def _build_operation_graph(events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Build a cautious chronological graph; edges do not imply causation."""
+    nodes: list[dict[str, Any]] = []
+    for index, event in enumerate(events):
+        context = event.get("blender_context", {})
+        if not isinstance(context, Mapping):
+            context = {}
+        operation = context.get("operation")
+        if not isinstance(operation, str) or not operation.strip():
+            operation = event.get("event_type", "unknown")
+        before_state = context.get("before_state")
+        after_state = context.get("after_state")
+        nodes.append({
+            "event_id": f"event-{index}",
+            "event_index": index,
+            "start_seconds": event["start_seconds"],
+            "end_seconds": event["end_seconds"],
+            "operation": operation[:160],
+            "event_type": event["event_type"],
+            "summary": event["summary"],
+            "before_state": before_state[:500] if isinstance(before_state, str) else None,
+            "after_state": after_state[:500] if isinstance(after_state, str) else None,
+            "visual_evidence": list(event.get("visual_evidence", [])),
+            "audio_evidence": list(event.get("audio_evidence", [])),
+            "ocr_evidence": list(event.get("ocr_evidence", [])),
+            "confidence": event["confidence"],
+        })
+
+    edges: list[dict[str, Any]] = []
+    for previous, current in zip(nodes, nodes[1:]):
+        edge = {
+            "from": previous["event_id"],
+            "to": current["event_id"],
+            "relation": "next_observed_event",
+            "temporal_gap_seconds": max(
+                0.0, current["start_seconds"] - previous["end_seconds"]
+            ),
+            "causality_claimed": False,
+        }
+        previous_after = previous["after_state"]
+        current_before = current["before_state"]
+        if previous_after and current_before:
+            edge["state_continuity_match"] = previous_after.casefold() == current_before.casefold()
+        edges.append(edge)
+
+    return {
+        "nodes": nodes,
+        "edges": edges,
+        "interpretation": (
+            "Edges express observed chronology only, not causation. State continuity "
+            "is marked only when both adjacent states were explicitly described."
+        ),
+    }
+
+
 class VideoAnalysisProvider:
     """Protocol-like base contract for an explicitly configured analyzer."""
 
@@ -405,6 +460,7 @@ class VideoAnalyzer:
             "answer_status": answer_status,
             "answer": answer,
             "events": event_records,
+            "operation_graph": _build_operation_graph(event_records) if request.domain == "blender" else None,
             "evidence_policy": "Every event is grounded in supplied frame, transcript, and/or OCR evidence indexes.",
         }
 
