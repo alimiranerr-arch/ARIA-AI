@@ -54,6 +54,8 @@ def test_video_analysis_requires_evidence_and_temporal_alignment():
     result = VideoAnalyzer(StaticProvider([_event()])).analyze(_request())
     assert result["analysis_performed"] is True
     assert result["events"][0]["visual_evidence"] == [0]
+    assert result["events"][0]["visual_evidence_details"][0]["timestamp_seconds"] == 1.0
+    assert result["events"][0]["audio_evidence_details"][0]["text_excerpt"].startswith("The instructor")
 
     with pytest.raises(VideoAnalysisError, match="temporally aligned"):
         VideoAnalyzer(StaticProvider([_event(start=3.0, end=3.5)])).analyze(_request())
@@ -170,6 +172,8 @@ def test_composed_video_pipeline_uses_timestamped_audio_and_visual_evidence(tmp_
         return {
             "output_directory": output_directory,
             "frame_count": 1,
+            "interval_seconds": 2,
+            "requested_interval_seconds": 2,
             "frames": [{"path": "frames/frame-0001.jpg", "timestamp_seconds": 0.3}],
         }
 
