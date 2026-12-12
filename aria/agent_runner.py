@@ -1,6 +1,6 @@
 """High-level Agent Mode bridge from an injected planner to the safe executor.
 
-The planner receives only the registered tool-name allowlist. External approvals
+The planner receives the registered tool allowlist and bounded call guidance. External approvals
 must be supplied separately by trusted application code; they are never inferred
 from the goal, provider response, or plan text.
 """
