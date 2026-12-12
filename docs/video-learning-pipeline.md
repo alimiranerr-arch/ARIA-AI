@@ -203,6 +203,12 @@ languages, UI scales, and tutorial styles.
   exercises, and source-grounded review questions. Missing code or details are
   marked explicitly. Exercises are drafts for human review, not proof that the
   code is correct or safe to run.
+- Programming lesson drafts now attach a per-step code/command review checklist
+  and a course-level practice-safety policy. Video-derived code and commands
+  are never auto-executed; reviewers are told to inspect secrets, dependencies,
+  permissions, network access, and destructive side effects before trying
+  anything in a separate practice workspace. The checklist is a review gate,
+  not a claim that a security scan or correctness check has already run.
 - To analyze an authorized local programming tutorial, call
   `video.analyze_file` with `domain="programming"`; Blender remains a separate
   `domain="blender"` path. The complete analysis, including the teaching
