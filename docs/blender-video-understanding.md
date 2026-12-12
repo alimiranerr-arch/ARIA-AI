@@ -234,3 +234,16 @@ snapshot, changed readable input socket values, and visible links present in
 only one snapshot. Matching uses the captured node type plus label; it is not
 a Blender-native semantic graph matcher. A missing node or link can mean that
 it was outside the sampled view, not that it did not exist in the project.
+
+
+### Geometry outcome evidence
+
+For Geometry Nodes events, the local vision prompt also requests a separate
+viewport-outcome record: visible object/region, before and after observations,
+the directly observed change, confidence, uncertainty, and the indexes of
+supporting sampled frames. The analyzer rejects outcome references that do not
+belong to the event's visual evidence. Cross-video comparison places these
+records side by side and flags differing observed-change descriptions. This
+does not prove that a particular node caused the result: it records a
+time-aligned visual observation, and sparse frames may miss intermediate
+operations or other causes.
