@@ -1,0 +1,184 @@
+"""Workspace-scoped catalog for ARIA video sources.
+
+Cataloguing a URL never downloads media, fetches captions, analyzes content,
+or grants training permission. Only explicitly authorized local media/captions
+may proceed through their separate intake and review workflows.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+
+MAX_CATALOG_BYTES = 1_048_576
+MAX_SOURCES = 2_000
+YOUTUBE_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+ALLOWED_YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtu.be"}
+
+
+class VideoSourceCatalogError(ValueError):
+    """Raised when a source catalog operation is invalid or unsafe."""
+
+
+def canonicalize_youtube_url(raw_url: str) -> tuple[str, str]:
+    """Return a canonical watch URL and video ID; never perform network access."""
+    if not isinstance(raw_url, str) or len(raw_url) > 2048:
+        raise VideoSourceCatalogError("A YouTube HTTPS URL is required")
+    parsed = urlparse(raw_url.strip())
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or host not in ALLOWED_YOUTUBE_HOSTS:
+        raise VideoSourceCatalogError("Only HTTPS YouTube video URLs are accepted")
+    if parsed.username or parsed.password or parsed.port not in (None, 443):
+        raise VideoSourceCatalogError("Credentials and custom ports are not allowed")
+    if host.endswith("youtu.be"):
+        video_id = parsed.path.strip("/").split("/")[0]
+    else:
+        if parsed.path != "/watch":
+            raise VideoSourceCatalogError("Only individual YouTube watch URLs are accepted")
+        video_id = parse_qs(parsed.query).get("v", [""])[0]
+    if not YOUTUBE_ID.fullmatch(video_id):
+        raise VideoSourceCatalogError("The URL does not contain a valid YouTube video ID")
+    return f"https://www.youtube.com/watch?v={video_id}", video_id
+
+
+class VideoSourceCatalog:
+    """Small atomic JSON catalog stored inside one configured workspace."""
+
+    def __init__(self, workspace: str | os.PathLike[str], relative_path: str = "training/video_source_manifest.json") -> None:
+        root = Path(workspace).expanduser().resolve(strict=True)
+        if not root.is_dir():
+            raise NotADirectoryError("Catalog workspace must be a directory")
+        candidate = Path(relative_path)
+        if candidate.is_absolute() or any(part in {"..", ""} for part in candidate.parts):
+            raise VideoSourceCatalogError("Catalog path must be workspace-relative")
+        cursor = root
+        for part in candidate.parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise VideoSourceCatalogError("Symbolic links are not allowed in catalog paths")
+        resolved = (root / candidate).resolve(strict=False)
+        try:
+            resolved.relative_to(root)
+        except ValueError as exc:
+            raise VideoSourceCatalogError("Catalog path escapes the workspace") from exc
+        self.root = root
+        self.path = resolved
+        self.relative_path = candidate.as_posix()
+
+    def _read(self) -> dict[str, Any]:
+        if not self.path.exists():
+            return {"schema_version": 1, "purpose": "ARIA Agent Mode video-source catalog.", "sources": []}
+        if self.path.is_symlink() or not self.path.is_file():
+            raise VideoSourceCatalogError("Catalog must be a regular, non-symlink file")
+        if self.path.stat().st_size > MAX_CATALOG_BYTES:
+            raise VideoSourceCatalogError("Catalog exceeds the configured size limit")
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (UnicodeError, json.JSONDecodeError) as exc:
+            raise VideoSourceCatalogError("Catalog JSON is invalid") from exc
+        if not isinstance(data, dict) or data.get("schema_version") != 1 or not isinstance(data.get("sources"), list):
+            raise VideoSourceCatalogError("Catalog schema is invalid")
+        if len(data["sources"]) > MAX_SOURCES:
+            raise VideoSourceCatalogError("Catalog contains too many sources")
+        return data
+
+    def list_sources(self, *, domain: str | None = None, limit: int = 100) -> dict[str, Any]:
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise VideoSourceCatalogError("limit must be between 1 and 500")
+        if domain is not None and (not isinstance(domain, str) or len(domain) > 80):
+            raise VideoSourceCatalogError("domain filter is invalid")
+        data = self._read()
+        items = data["sources"]
+        if domain:
+            items = [item for item in items if isinstance(item, dict) and item.get("domain") == domain]
+        return {"count": len(items), "sources": items[:limit], "truncated": len(items) > limit}
+
+    def add_youtube_source(self, url: str, *, domain: str, title: str = "", supplied_by_user: bool = True) -> dict[str, Any]:
+        canonical_url, video_id = canonicalize_youtube_url(url)
+        if not isinstance(domain, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{1,39}", domain):
+            raise VideoSourceCatalogError("domain must be a short lowercase identifier")
+        if not isinstance(title, str) or len(title) > 240:
+            raise VideoSourceCatalogError("title must be a string of at most 240 characters")
+        if type(supplied_by_user) is not bool:
+            raise VideoSourceCatalogError("supplied_by_user must be boolean")
+        data = self._read()
+        for existing in data["sources"]:
+            if isinstance(existing, dict) and existing.get("url") == canonical_url:
+                return {"status": "already_exists", "source": existing}
+        if len(data["sources"]) >= MAX_SOURCES:
+            raise VideoSourceCatalogError("Catalog source limit reached")
+        source = {
+            "source_id": f"youtube-{video_id}",
+            "source_type": "youtube_video",
+            "domain": domain,
+            "url": canonical_url,
+            "title": title.strip(),
+            "supplied_by_user": supplied_by_user,
+            "rights_status": "unknown",
+            "review_status": "pending",
+            "ingestion_status": "not_ingested",
+            "content_analysis_status": "not_analyzed",
+            "source_media_retained": False,
+            "approved_for_training": False,
+            "model_weights_updated": False,
+            "catalogued_at": datetime.now(timezone.utc).isoformat(),
+        }
+        data["sources"].append(source)
+        self._write(data)
+        return {"status": "added", "source": source}
+
+    def _write(self, data: dict[str, Any]) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        # Re-check every existing path component immediately before writing.
+        cursor = self.root
+        for part in Path(self.relative_path).parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise VideoSourceCatalogError("Symbolic links are not allowed in catalog paths")
+        encoded = (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        if len(encoded) > MAX_CATALOG_BYTES:
+            raise VideoSourceCatalogError("Updated catalog exceeds the configured size limit")
+        fd, temp_name = tempfile.mkstemp(prefix=".video-catalog-", suffix=".tmp", dir=str(self.path.parent))
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(encoded)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temp_name, self.path)
+        finally:
+            try:
+                os.unlink(temp_name)
+            except FileNotFoundError:
+                pass
+
+    def register(self, registry: Any) -> None:
+        """Register workspace-scoped add/list tools with bounded arguments/results."""
+        from aria.agent_kernel import PermissionTier, ToolSpec
+
+        registry.register(ToolSpec(
+            "video.catalog_add_youtube",
+            lambda args: self.add_youtube_source(
+                args["url"], domain=args["domain"], title=args.get("title", ""),
+            ),
+            PermissionTier.WORKSPACE,
+            "Add a user-supplied YouTube video URL to ARIA's catalog without fetching or analyzing it.",
+            argument_types={"url": str, "domain": str, "title": str},
+            required_arguments=("url", "domain"),
+            max_argument_bytes=4096,
+            max_result_bytes=16384,
+        ))
+        registry.register(ToolSpec(
+            "video.catalog_list",
+            lambda args: self.list_sources(domain=args.get("domain"), limit=args.get("limit", 100)),
+            PermissionTier.READ_ONLY,
+            "List catalogued ARIA video sources and their ingestion/review status.",
+            argument_types={"domain": str, "limit": int},
+            max_argument_bytes=2048,
+            max_result_bytes=65536,
+        ))
