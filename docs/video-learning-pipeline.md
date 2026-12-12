@@ -26,6 +26,14 @@
   Ollama model already installed on the same machine. It is restricted to a
   loopback HTTP endpoint, disables proxies and redirects, and treats model
   output as untrusted. No model is downloaded or bundled.
+- Blender UI-region evidence is represented separately from the event's
+  general editor label. The vision response must cite supplied frame indexes,
+  optional OCR observation indexes, concrete visual anchors, confidence, and
+  uncertainty for each identified editor. The validator rejects references
+  that do not belong to the event's visual/OCR evidence. Coarse OCR screen
+  position and OCR text alone cannot identify an editor. These records are
+  retained in the operation graph and review-only knowledge notes. This is a
+  stricter extraction contract, not a verified accuracy claim.
 - `aria/agent_video.py` provides a bounded scene-aware sampler used by the
   composed pipeline. It combines uniform full-video coverage with FFmpeg-
   detected visual scene changes. When timestamped narration is available, the
