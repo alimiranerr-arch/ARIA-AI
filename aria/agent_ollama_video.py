@@ -193,7 +193,13 @@ class OllamaLocalVideoProvider:
                     }],
                     "mode": "visible mode or unknown",
                     "objects": ["visible object names only"],
+                    "selected_object": "exact visible active/selected object name, otherwise unknown",
+                    "selected_object_evidence_frame_indexes": [0],
+                    "active_tool": "visible active tool name, otherwise unknown",
+                    "active_tool_evidence_frame_indexes": [0],
                     "operation": "visible operation or unknown",
+                    "operation_evidence_frame_indexes": [0],
+                    "state_change_evidence_frame_indexes": [0],
                     "interaction_method": "keyboard shortcut, menu, toolbar, search, or unknown; only when evidenced",
                     "shortcut": "exact shortcut only if clearly shown or spoken; otherwise unknown",
                     "menu_path": "visible menu path only, otherwise unknown",
@@ -244,6 +250,7 @@ class OllamaLocalVideoProvider:
             + "\nUse OCR text as a reading aid only; confirm its context against the corresponding image."
             + "\nOCR screen_region_hint is a coarse layout clue, not an editor identity. Do not infer that a word belongs to the Properties, Timeline, Outliner, or another Blender editor from the region hint alone. Name a specific editor only when its visible boundaries AND distinctive contents/icons/header are visible in the image; otherwise use unknown."
             + "\nFor each identified Blender editor, add one ui_region_evidence item. Cite only frame indexes and OCR observation indexes from the supplied manifests. Include concrete visual anchors such as a recognizable editor header/icon and characteristic visible content. OCR text by itself is not sufficient to identify an editor. If the evidence is ambiguous, set editor to unknown, use low confidence, and explain uncertainty. Never infer an editor from screen position alone."
+            + "\nFor selected_object, require a clearly visible selection highlight and a readable object name in the Outliner or another unambiguous name display. Merely being visible in the viewport does not mean selected. Cite selected_object_evidence_frame_indexes. For active_tool, require a visibly active tool indicator, highlighted toolbar icon, or explicit tool label; do not guess from cursor shape alone. Cite active_tool_evidence_frame_indexes. For operation, require a visible UI action/result or explicit narration aligned with the event; cite operation_evidence_frame_indexes. If any evidence is missing, use unknown and an empty evidence list. state_change_evidence_frame_indexes must cite the frames that show the before/after difference. Do not fabricate object names, tools, or shortcuts."
             + "\nConservative visual guide (these are clues, not guarantees): 3d_viewport requires a visible 3D scene view with perspective/orthographic grid, navigation gizmo, or viewport tool/header cues; outliner requires a hierarchical scene/object tree with disclosure arrows and object-type icons; properties requires the Properties editor's vertical context-tab icon strip and/or recognizable settings panels; timeline requires a frame ruler/playhead and animation playback or keyframe controls. geometry_node_editor requires a node canvas with Geometry Nodes context and connected node sockets; shader_editor requires a shader/material node canvas and shader context. If only a cropped region or generic text is visible, use unknown."
             + "\nFor Geometry Nodes, compare the visible node graph and the resulting viewport geometry across supplied timestamps. Record only changes directly visible in earlier/later frames. Never claim a node caused a geometry change unless the sequence and visual evidence support that limited conclusion; distinguish temporal association from proven causation. If the viewport result is absent, occluded, or too subtle, set geometry_outcome fields to unknown and explain uncertainty."
         )
