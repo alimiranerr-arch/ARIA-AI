@@ -72,3 +72,41 @@ def test_extract_frames_fails_if_exact_timestamps_are_missing(tmp_path: Path, mo
 
     with pytest.raises(VideoIntakeError, match="timestamps"):
         intake.extract_frames("lesson.mp4", "frames", max_frames=1)
+
+
+
+def test_frame_sampling_spreads_across_long_video_within_budget(tmp_path: Path, monkeypatch):
+    source = tmp_path / "long-lesson.mp4"
+    source.write_bytes(b"placeholder-video")
+
+    def fake_run(args, **_kwargs):
+        if args[0] == "ffprobe":
+            payload = {
+                "streams": [{"codec_type": "video", "width": 1280, "height": 720}],
+                "format": {"duration": "20.0"},
+            }
+            return SimpleNamespace(
+                returncode=0,
+                stdout=json.dumps(payload).encode("utf-8"),
+                stderr=b"",
+            )
+        pattern = args[-1]
+        timestamps = [0.0, 5.0, 10.0, 15.0]
+        log = []
+        for index, timestamp in enumerate(timestamps, start=1):
+            Path(pattern.replace("%04d", f"{index:04d}")).write_bytes(b"jpeg")
+            log.append(f"pts_time:{timestamp:.6f}".encode("ascii"))
+        return SimpleNamespace(
+            returncode=0, stdout=b"", stderr=b"\n".join(log)
+        )
+
+    monkeypatch.setattr(video_module.subprocess, "run", fake_run)
+    intake = VideoIntake(tmp_path)
+    result = intake.extract_frames(
+        "long-lesson.mp4", "frames", interval_seconds=2, max_frames=4
+    )
+
+    assert result["requested_interval_seconds"] == 2
+    assert result["interval_seconds"] == 5
+    assert result["frame_count"] == 4
+    assert result["timestamps_seconds"] == [0.0, 5.0, 10.0, 15.0]
