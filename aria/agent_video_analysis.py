@@ -277,10 +277,38 @@ def _build_blender_procedure_recipe(
             review_flags.append("state_transition_incomplete")
         if not geometry.get("observed_change") or str(geometry.get("observed_change")).casefold() == "unknown":
             review_flags.append("viewport_result_not_identified")
+        selected_object = node.get("selected_object")
+        active_tool = node.get("active_tool")
+        selected_object_refs = list(node.get("selected_object_evidence_frame_indexes", []))[:20]
+        active_tool_refs = list(node.get("active_tool_evidence_frame_indexes", []))[:20]
+        operation_refs = list(node.get("operation_evidence_frame_indexes", []))[:20]
+        state_change_refs = list(node.get("state_change_evidence_frame_indexes", []))[:20]
+        ui_regions = node.get("ui_region_evidence", [])
+        if not isinstance(ui_regions, list):
+            ui_regions = []
+        if not selected_object:
+            review_flags.append("selected_object_not_identified")
+        if not active_tool:
+            review_flags.append("active_tool_not_identified")
+        if not operation_refs:
+            review_flags.append("operation_visual_citation_missing")
+        if not state_change_refs:
+            review_flags.append("state_change_visual_citation_missing")
         steps.append({
             "step_number": len(steps) + 1,
+            "sequence_relation": "next_observed_step_only",
             "timestamp_seconds": node.get("start_seconds"),
+            "event_type": node.get("event_type", "unknown"),
+            "editor_observed": [
+                str(region.get("editor", "unknown"))
+                for region in ui_regions if isinstance(region, Mapping)
+            ][:12],
+            "selected_object_observed": selected_object,
+            "selected_object_evidence_frame_indexes": selected_object_refs,
+            "active_tool_observed": active_tool,
+            "active_tool_evidence_frame_indexes": active_tool_refs,
             "action_observed": operation,
+            "operation_evidence_frame_indexes": operation_refs,
             "explanation_from_video": summary,
             "interaction_method": node.get("interaction_method"),
             "shortcut": node.get("shortcut"),
@@ -288,12 +316,21 @@ def _build_blender_procedure_recipe(
             "parameters_observed": dict(list(parameters.items())[:30]),
             "before_state_observed": node.get("before_state"),
             "after_state_observed": node.get("after_state"),
+            "state_change_evidence_frame_indexes": state_change_refs,
             "viewport_result_observed": geometry.get("observed_change"),
             "visual_evidence": visual,
             "audio_evidence": audio,
             "ocr_evidence": ocr,
             "evidence_counts": {
                 "visual": len(visual), "audio": len(audio), "ocr": len(ocr),
+            },
+            "verification": {
+                "what_to_check": geometry.get("after_observation", "unknown"),
+                "observed_result": geometry.get("observed_change", "unknown"),
+                "evidence_frame_indexes": list(geometry.get("evidence_frame_indexes", []))[:20],
+                "verified_by_source": bool(geometry.get("observed_change"))
+                    and str(geometry.get("observed_change")).casefold() != "unknown",
+                "must_be_checked_in_blender": True,
             },
             "review_required": bool(review_flags) or float(node.get("confidence", 0.0)) < 0.75,
             "review_flags": review_flags,
@@ -303,17 +340,34 @@ def _build_blender_procedure_recipe(
                 "Review the cited frames; this step records an observation, not a guaranteed instruction.",
             ),
         })
+    observed_operations = sum(
+        1 for step in steps
+        if step["action_observed"] and str(step["action_observed"]).casefold() != "unknown"
+    )
     return {
         "status": "draft",
         "title": "Observed Blender procedure",
         "step_count": len(steps),
+        "observed_operation_count": observed_operations,
+        "sequence_policy": (
+            "Steps are ordered by video timestamps. The order records observed chronology only; "
+            "it does not prove causal dependency or guarantee that omitted intermediate actions are absent."
+        ),
         "steps": steps,
         "review_required_step_count": sum(1 for step in steps if step["review_required"]),
+        "coverage": {
+            "steps_with_operation_citations": sum(1 for step in steps if step["operation_evidence_frame_indexes"]),
+            "steps_with_state_change_citations": sum(1 for step in steps if step["state_change_evidence_frame_indexes"]),
+            "steps_with_observed_selection": sum(1 for step in steps if step["selected_object_observed"]),
+            "steps_with_observed_active_tool": sum(1 for step in steps if step["active_tool_observed"]),
+            "steps_with_parameters": sum(1 for step in steps if step["parameters_observed"]),
+        },
         "execution_ready": False,
         "limitations": (
             "This is a draft reconstructed from sampled video evidence. Missing clicks, "
             "brief edits, hidden panels, unreadable values, and omitted intermediate states "
-            "may make the sequence incomplete. Verify every step in Blender before use."
+            "may make the sequence incomplete. It is not an executable macro or guaranteed "
+            "reproduction. Verify every step manually in Blender before use."
         ),
     }
 
