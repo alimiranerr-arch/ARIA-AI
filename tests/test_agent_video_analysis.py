@@ -51,7 +51,7 @@ def test_no_provider_does_not_claim_semantic_analysis():
 
 
 def test_video_analysis_requires_evidence_and_temporal_alignment():
-    result = VideoAnalyzer(StaticProvider([_event()])).analyze(_request())
+    result = VideoAnalyzer(StaticProvider([_event(audio=[0])])).analyze(_request())
     assert result["analysis_performed"] is True
     assert result["events"][0]["visual_evidence"] == [0]
     assert result["events"][0]["visual_evidence_details"][0]["timestamp_seconds"] == 1.0
