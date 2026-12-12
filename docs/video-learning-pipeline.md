@@ -102,9 +102,12 @@
   objectives are direct source-summary references, not independently invented
   claims. Structured value differences from `video.knowledge_compare` are
   carried into the draft as unresolved review candidates. No prerequisite,
-  missing step, code, expected output, practice exercise, or review question is
-  fabricated; those authoring fields remain empty where source evidence does
-  not support them. The result is an unvalidated retrieval-based draft, not a
+  missing step, code, or expected output is fabricated. Practice prompts are
+  limited to explaining a source observation in the learner's own words;
+  review questions ask only what the cited source showed. Each activity keeps
+  its source timestamp and evidence indexes; practice and grading are never
+  executed automatically. These are source-recall prompts, not adaptive
+  teaching or validated assessment. The result is an unvalidated retrieval-based draft, not a
   certified course, semantic synthesis, or model training.
 - `video.knowledge_compare` compares only explicitly observed scalar values
   stored under the same structured field name (for example, a captured
