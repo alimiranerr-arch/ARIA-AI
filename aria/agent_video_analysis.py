@@ -343,6 +343,10 @@ def compare_blender_operation_graphs(
                 or isinstance(node.get("start_seconds"), bool)
                 or not isinstance(node.get("start_seconds"), (int, float))
                 or not math.isfinite(float(node["start_seconds"]))
+                or (
+                    "geometry_outcome" in node
+                    and not isinstance(node.get("geometry_outcome"), Mapping)
+                )
             ):
                 raise VideoAnalysisError("Operation graph contains an invalid node")
             checked.append(node)
