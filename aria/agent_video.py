@@ -20,7 +20,7 @@ from aria.agent_kernel import PermissionTier, ToolRegistry, ToolSpec
 MAX_VIDEO_BYTES = 500 * 1024 * 1024
 MAX_DURATION_SECONDS = 30 * 60
 MAX_DIMENSION = 4096
-MAX_FRAMES = 120
+MAX_FRAMES = 600\nMAX_FRAME_OUTPUT_BYTES = 256 * 1024 * 1024
 ALLOWED_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm", ".avi"}
 
 
@@ -123,7 +123,7 @@ class VideoIntake:
 
     def extract_frames(
         self, relative_path: str, output_directory: str, *,
-        interval_seconds: int = 2, max_frames: int = 60,
+        interval_seconds: int = 2, max_frames: int = 120,
     ) -> dict[str, Any]:
         metadata = self.probe(relative_path)
         if type(interval_seconds) is not int or not 1 <= interval_seconds <= 30:
@@ -152,12 +152,14 @@ class VideoIntake:
             shutil.rmtree(output, ignore_errors=True)
             raise VideoIntakeError("Frame extraction could not be completed") from exc
         frames = sorted(output.glob("frame-*.jpg"))
+        total_frame_bytes = sum(frame.stat().st_size for frame in frames)
         log = completed.stderr.decode("utf-8", errors="replace") if completed.stderr else ""
         timestamps = [
             float(value) for value in re.findall(r"pts_time:([+-]?(?:\d+(?:\.\d*)?|\.\d+))", log)
         ]
         if (
             completed.returncode != 0 or not frames or len(frames) > max_frames
+            or total_frame_bytes > MAX_FRAME_OUTPUT_BYTES
             or len(timestamps) != len(frames)
             or any(not 0 <= stamp <= metadata.duration_seconds for stamp in timestamps)
         ):
