@@ -14,18 +14,18 @@ URL, caption language, cue timestamps, and text. Records are marked
 - accepts supported local video files from a configured workspace;
 - checks file size, duration, dimensions, and stream metadata using ffprobe;
 - extracts a bounded number of timestamped JPEG frames using ffmpeg;
-- extracts a mono PCM WAV track for a future speech-recognition adapter;
+- extracts a mono PCM WAV track for the optional local transcription adapter;
 - exposes `video.probe`, `video.extract_frames`, and `video.extract_audio` as workspace-tier tools;
 - runs subprocesses with fixed argument arrays, no shell, and time limits.
 
 This is media preprocessing, **not semantic video understanding**. The adapter
-does not fetch remote URLs, interpret frames, transcribe audio, or train ARIA.
+does not fetch remote URLs, interpret frames, or train ARIA. Speech transcription is not bundled: a separate adapter can call an explicitly injected trusted local provider.
 FFmpeg and ffprobe must be installed by the user and explicitly configured by
 the trusted application.
 
 ## What remains
 
-1. Add a speech-recognition adapter that returns timestamped transcript segments.
+1. Integrate a vetted local speech-recognition provider that returns timestamped transcript segments; the current adapter only accepts a provider callable and does not guarantee timestamped segments.
 2. Connect extracted frames and audio segments to a capable trained vision/audio
    model through a pluggable analyzer interface.
 3. Produce timestamp-grounded summaries, event descriptions, and answers with
@@ -52,6 +52,6 @@ not a working video-understanding model.
 
 ## Local WAV transcription adapter
 
-The Agent Mode branch now includes `aria/agent_audio.py`. It validates workspace-relative WAV files before passing them to an explicitly injected trusted transcription callable. Accepted audio is mono, 16-bit uncompressed PCM at 16 kHz, 24 kHz, or 48 kHz; file size and duration are bounded. If no provider is configured, the tool reports `provider_not_configured` and returns no transcript. No network provider or speech model is bundled, and no audio is claimed to have been transcribed by default.
+The Agent Mode branch includes `aria/agent_audio.py`. It validates workspace-relative WAV files before passing them to an explicitly injected trusted transcription callable. Accepted audio is mono, 16-bit uncompressed PCM at 16 kHz, 24 kHz, or 48 kHz; file size and duration are bounded. If no provider is configured, the tool reports `provider_not_configured` and returns no transcript. No network provider or speech model is bundled. The current callable contract returns plain text, not timestamped segments.
 
 The adapter is preprocessing/integration infrastructure, not a speech-recognition model. A production integration still needs a vetted local ASR provider, consent and provenance handling, transcript quality checks, and tests on supported platforms.
