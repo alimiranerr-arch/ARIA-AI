@@ -209,6 +209,13 @@ languages, UI scales, and tutorial styles.
   permissions, network access, and destructive side effects before trying
   anything in a separate practice workspace. The checklist is a review gate,
   not a claim that a security scan or correctness check has already run.
+- Programming practice activities are now selected by observed event evidence:
+  explain/reproduce, trace a shown output, review an observed debugging change,
+  inspect command intent without running it, map visible project structure, or
+  identify explicitly named tooling. Each activity points back to its source
+  event and evidence indexes; no activity is emitted when its required source
+  observation is absent. These are practice drafts, not automatically graded
+  exercises.
 - To analyze an authorized local programming tutorial, call
   `video.analyze_file` with `domain="programming"`; Blender remains a separate
   `domain="blender"` path. The complete analysis, including the teaching
