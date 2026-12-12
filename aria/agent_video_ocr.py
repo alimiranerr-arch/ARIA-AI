@@ -28,6 +28,24 @@ class VideoOCRError(ValueError):
     """Raised when local OCR input or output is invalid."""
 
 
+def _classify_screen_region(bbox: Sequence[float]) -> tuple[str, float]:
+    """Return a coarse layout hint from a normalized OCR box, never a UI identity."""
+    if len(bbox) != 4:
+        return "unknown", 0.0
+    x, y, width, height = (float(value) for value in bbox)
+    center_x, center_y = x + width / 2.0, y + height / 2.0
+    # Broad zones are layout heuristics only; Blender workspaces can be rearranged.
+    if center_y <= 0.10:
+        return "top_band", 0.55
+    if center_y >= 0.90:
+        return "bottom_band", 0.55
+    if center_x <= 0.18:
+        return "left_band", 0.55
+    if center_x >= 0.82:
+        return "right_band", 0.55
+    return "central_area", 0.35
+
+
 class TesseractVideoOCR:
     """Extract word-level text, confidence, bounding boxes and frame timestamps."""
 
@@ -181,17 +199,24 @@ class TesseractVideoOCR:
                     or image_width <= 0 or image_height <= 0
                 ):
                     continue
+                bbox_normalized = [
+                    round(left / image_width, 5),
+                    round(top / image_height, 5),
+                    round(width / image_width, 5),
+                    round(height / image_height, 5),
+                ]
+                screen_region, region_confidence = _classify_screen_region(
+                    bbox_normalized
+                )
                 observations.append({
                     "frame_index": frame_index,
                     "timestamp_seconds": timestamp,
                     "text": text[:MAX_TEXT_LENGTH],
                     "confidence": round(confidence / 100.0, 4),
-                    "bbox_normalized": [
-                        round(left / image_width, 5),
-                        round(top / image_height, 5),
-                        round(width / image_width, 5),
-                        round(height / image_height, 5),
-                    ],
+                    "bbox_normalized": bbox_normalized,
+                    "screen_region_hint": screen_region,
+                    "region_hint_confidence": region_confidence,
+                    "region_hint_method": "coarse_normalized_layout_heuristic",
                 })
                 if len(observations) >= MAX_WORDS_PER_FRAME:
                     break
