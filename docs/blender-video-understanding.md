@@ -93,7 +93,8 @@ Do not hallucinate hidden settings from the final render.
 ## Wiring the current local prototype
 
 The trusted application can compose the current adapters like this after the
-user has installed FFmpeg and a compatible vision model in Ollama:
+user has installed FFmpeg, a compatible vision model in Ollama, the optional
+Faster-Whisper package, and its local model directory:
 
 ```python
 from aria.agent_kernel import ToolRegistry
@@ -124,10 +125,10 @@ registry = ToolRegistry()
 pipeline.register(registry)
 ```
 
-This enables the `video.analyze_file` tool for local visual analysis. Without
-an injected timestamped ASR provider, the pipeline extracts the audio track
-but cannot align spoken narration to Blender actions. The example does not
-download a model or make the feature production-ready.
+This enables the `video.analyze_file` tool for local visual analysis and
+timestamped speech alignment. Both model directories and the Faster-Whisper
+package must already be installed. The example does not download a model or
+make the feature production-ready.
 
 ## Milestones
 
