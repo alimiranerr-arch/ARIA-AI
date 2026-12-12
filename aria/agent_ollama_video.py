@@ -192,7 +192,12 @@ class OllamaLocalVideoProvider:
                         "node_type": "visible node type or unknown",
                         "label": "visible node label or unknown",
                         "inputs": [{"socket": "visible socket name", "value": "legible value or unknown"}],
-                        "links": [{"from_socket": "visible source socket", "to_socket": "visible destination socket"}],
+                        "links": [{
+                        "from_node": "visible source node label or unknown",
+                        "from_socket": "visible source socket",
+                        "to_node": "visible destination node label or unknown",
+                        "to_socket": "visible destination socket",
+                    }],
                     }],
                     "before_state": "state supported by earlier cited frames or unknown",
                     "after_state": "state supported by later cited frames or unknown",
