@@ -721,3 +721,52 @@ def test_operation_graph_bounds_geometry_node_structure():
     assert len(result["nodes"][0]["inputs"]) == 1
     assert len(result["nodes"][0]["inputs"][0]["value"]) == 160
     assert len(result["links"][0]["from_node"]) == 120
+
+
+
+def test_cross_video_comparison_reports_geometry_node_and_socket_differences():
+    def graph(socket_value, link_target):
+        return {
+            "nodes": [{
+                "event_index": 0,
+                "operation": "Geometry Nodes edit",
+                "event_type": "geometry_nodes",
+                "summary": "Geometry Nodes graph is edited.",
+                "start_seconds": 1.0,
+                "geometry_node_graph": {
+                    "available": True,
+                    "nodes": [
+                        {
+                            "node_type": "GeometryNodeMeshCube",
+                            "label": "Cube",
+                            "inputs": [{"socket": "Size", "value": socket_value}],
+                        },
+                        {
+                            "node_type": "GeometryNodeSetPosition",
+                            "label": link_target,
+                            "inputs": [],
+                        },
+                    ],
+                    "links": [{
+                        "from_node": "Cube", "from_socket": "Mesh",
+                        "to_node": link_target, "to_socket": "Geometry",
+                    }],
+                },
+            }]
+        }
+
+    result = compare_blender_operation_graphs(
+        graph("2.0", "Set Position"),
+        graph("3.0", "Transform Geometry"),
+        minimum_similarity=0.4,
+    )
+    comparison = result["matches"][0]["geometry_node_graph_comparison"]
+
+    assert comparison["available"] is True
+    assert comparison["shared_node_count"] == 1
+    assert comparison["nodes_only_in_first"][0]["label"] == "Set Position"
+    assert comparison["nodes_only_in_second"][0]["label"] == "Transform Geometry"
+    assert comparison["changed_socket_values"][0]["first_value"] == "2.0"
+    assert comparison["changed_socket_values"][0]["second_value"] == "3.0"
+    assert comparison["links_only_in_first"]
+    assert comparison["links_only_in_second"]
