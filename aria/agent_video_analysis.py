@@ -372,6 +372,128 @@ def _build_blender_procedure_recipe(
     }
 
 
+def _build_blender_teaching_module(
+    procedure_recipe: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Build a learner-facing lesson outline using only observed recipe evidence."""
+    raw_steps = procedure_recipe.get("steps", [])
+    if not isinstance(raw_steps, list):
+        return {
+            "status": "unavailable",
+            "reason": "Procedure steps are missing or invalid",
+            "lessons": [],
+        }
+    lesson_steps: list[dict[str, Any]] = []
+    objectives: list[str] = []
+    check_questions: list[dict[str, Any]] = []
+    for step in raw_steps[:MAX_EVENTS]:
+        if not isinstance(step, Mapping):
+            continue
+        action = str(step.get("action_observed") or "").strip()
+        explanation = str(step.get("explanation_from_video") or "").strip()
+        if not action or action.casefold() == "unknown":
+            continue
+        number = len(lesson_steps) + 1
+        parameters = step.get("parameters_observed", {})
+        if not isinstance(parameters, Mapping):
+            parameters = {}
+        verification = step.get("verification", {})
+        if not isinstance(verification, Mapping):
+            verification = {}
+        evidence = {
+            "operation_frame_indexes": list(step.get("operation_evidence_frame_indexes", []))[:20],
+            "state_change_frame_indexes": list(step.get("state_change_evidence_frame_indexes", []))[:20],
+            "visual_evidence": list(step.get("visual_evidence", []))[:20],
+            "audio_evidence": list(step.get("audio_evidence", []))[:20],
+            "ocr_evidence": list(step.get("ocr_evidence", []))[:20],
+        }
+        missing: list[str] = []
+        if not evidence["operation_frame_indexes"]:
+            missing.append("operation_visual_evidence")
+        if not evidence["state_change_frame_indexes"]:
+            missing.append("state_change_visual_evidence")
+        if not step.get("interaction_method") and not step.get("shortcut") and not step.get("menu_path"):
+            missing.append("how_to_perform_action")
+        if not parameters:
+            missing.append("exact_parameters")
+        if not step.get("before_state_observed") or not step.get("after_state_observed"):
+            missing.append("before_after_state")
+        lesson_steps.append({
+            "lesson_step": number,
+            "heading": action[:160],
+            "what_the_video_shows": explanation[:MAX_TEXT_CHARS],
+            "editor": list(step.get("editor_observed", []))[:8],
+            "selected_object": step.get("selected_object_observed"),
+            "active_tool": step.get("active_tool_observed"),
+            "how_to_repeat": {
+                "interaction_method": step.get("interaction_method"),
+                "shortcut": step.get("shortcut"),
+                "menu_path": step.get("menu_path"),
+                "parameters": dict(list(parameters.items())[:20]),
+                "instruction_status": "incomplete" if missing else "observed_in_source",
+                "missing_information": missing,
+            },
+            "starting_state": step.get("before_state_observed"),
+            "expected_observed_state": step.get("after_state_observed"),
+            "result_to_check": verification.get("what_to_check", "unknown"),
+            "evidence": evidence,
+            "confidence": step.get("confidence", 0.0),
+            "review_required": bool(step.get("review_required")) or bool(missing),
+            "uncertainty": str(step.get("uncertainty", ""))[:MAX_TEXT_CHARS],
+        })
+        objectives.append(
+            f"Identify and explain the observed Blender operation: {action[:120]}."
+        )
+        if step.get("after_state_observed"):
+            check_questions.append({
+                "question": f"After lesson step {number}, what state did the source show?",
+                "expected_answer_from_source": str(step.get("after_state_observed"))[:500],
+                "evidence_frame_indexes": evidence["state_change_frame_indexes"],
+                "grading_status": "evidence_linked_draft",
+            })
+    has_repeatable_steps = any(
+        item["how_to_repeat"]["instruction_status"] == "observed_in_source"
+        for item in lesson_steps
+    )
+    return {
+        "status": "draft" if lesson_steps else "insufficient_evidence",
+        "title": str(procedure_recipe.get("title", "Blender lesson"))[:160],
+        "learning_objectives": objectives[:MAX_EVENTS],
+        "prerequisites": {
+            "status": "not_inferred",
+            "items": [],
+            "note": "Prerequisites are not invented when the source does not explicitly establish them.",
+        },
+        "lesson_steps": lesson_steps,
+        "practice": {
+            "status": "guided_repeat_available" if has_repeatable_steps else "unavailable",
+            "instruction": (
+                "Repeat only the steps whose interaction method and visual evidence are present. "
+                "Compare your Blender result with the cited source frames."
+                if has_repeatable_steps else
+                "A reliable repeat exercise cannot be produced until the source shows how the actions are performed."
+            ),
+            "must_be_supervised_by_source_review": True,
+        },
+        "self_check": check_questions[:MAX_EVENTS],
+        "coverage": {
+            "lesson_steps": len(lesson_steps),
+            "steps_with_repeat_instructions": sum(
+                1 for item in lesson_steps
+                if item["how_to_repeat"]["instruction_status"] == "observed_in_source"
+            ),
+            "steps_requiring_review": sum(1 for item in lesson_steps if item["review_required"]),
+            "evidence_linked_questions": len(check_questions),
+        },
+        "not_a_certified_course": True,
+        "limitations": (
+            "This is a lesson draft generated from analyzed source evidence, not proof that "
+            "the source is correct or complete. Do not fill missing actions, values, or "
+            "prerequisites by guessing. Review the source and verify the exercise in Blender."
+        ),
+    }
+
+
 def _build_blender_knowledge_records(
     operation_graph: Mapping[str, Any],
 ) -> list[dict[str, Any]]:
@@ -1318,6 +1440,13 @@ class VideoAnalyzer:
             "procedure_recipe": (
                 _build_blender_procedure_recipe(operation_graph)
                 if isinstance(operation_graph, Mapping) else None
+            ),
+            "teaching_module": (
+                _build_blender_teaching_module(
+                    _build_blender_procedure_recipe(operation_graph)
+                )
+                if request.domain == "blender" and isinstance(operation_graph, Mapping)
+                else None
             ),
             "blender_knowledge_records": (
                 _build_blender_knowledge_records(operation_graph)
