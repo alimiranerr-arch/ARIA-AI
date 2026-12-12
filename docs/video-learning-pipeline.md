@@ -132,10 +132,7 @@ languages, UI scales, and tutorial styles.
   tracks, four distinct source slots per language, and a target of 600 videos.
 - The current counters intentionally remain at zero: no 600-video set has been
   verified, ingested, or analyzed. Empty source slots are not fabricated URLs.
-- ARIA's primary learning domain is software development: language syntax,
-  programming fundamentals, data structures and algorithms, debugging, testing,
-  APIs, databases, systems, security, and software architecture. Blender is an
-  optional separate domain, not the curriculum's center.
+- ARIA has two substantial parallel learning pillars: software development (the 150-language / 600-video curriculum) and Blender as a separate 3D specialty. Blender covers modeling, sculpting, UV mapping, materials, lighting, rigging, animation, simulation, Geometry Nodes, rendering, and Blender Python. Blender is not excluded and is not counted among the 150 programming-language tracks.
 - For each source, the intended sequence is URL/title verification, rights and
   access review, authorized transcript or local-media intake, timestamped
   content extraction, human/evidence review, and creation of searchable
