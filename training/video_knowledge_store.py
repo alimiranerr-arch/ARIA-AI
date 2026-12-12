@@ -396,6 +396,119 @@ class VideoKnowledgeStore:
             "limitations": "Keyword overlap only. Links are review hints, not semantic matches, causal claims, or training approval.",
         }
 
+    def compare(
+        self,
+        query: str,
+        *,
+        domain: str | None = None,
+        limit: int = 10,
+        include_pending: bool = True,
+    ) -> dict[str, Any]:
+        """Surface differing observed values for human verification, not verdicts."""
+        if not isinstance(query, str) or not query.strip() or len(query) > 500:
+            raise VideoKnowledgeStoreError("Comparison query must contain 1 to 500 characters")
+        if domain is not None and domain not in ALLOWED_DOMAINS:
+            raise VideoKnowledgeStoreError("Unsupported knowledge domain")
+        if type(limit) is not int or not 1 <= limit <= 25:
+            raise VideoKnowledgeStoreError("Comparison limit must be between 1 and 25")
+        if type(include_pending) is not bool:
+            raise VideoKnowledgeStoreError("include_pending must be a boolean")
+        terms = _search_tokens(query)
+        if not terms:
+            return {"candidate_count": 0, "candidates": [], "method": "explicit_field_value_comparison"}
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                """SELECT record_id, domain, source_id, source_ref, timestamp_seconds,
+                          title, summary, search_text, evidence_json, content_json,
+                          review_status, approved_for_training, created_at
+                   FROM knowledge_records ORDER BY created_at DESC LIMIT 10000"""
+            ).fetchall()
+        finally:
+            connection.close()
+
+        matched = []
+        for row in rows:
+            if row["review_status"] == "rejected":
+                continue
+            if not include_pending and row["review_status"] != "accepted":
+                continue
+            if domain is not None and row["domain"] != domain:
+                continue
+            tokens = _search_tokens(" ".join((row["title"], row["summary"], row["search_text"])))
+            overlap = terms & tokens
+            if overlap:
+                matched.append((len(overlap) / len(terms), row, json.loads(row["content_json"])))
+        matched.sort(key=lambda item: (item[0], item[1]["created_at"]), reverse=True)
+        matched = matched[:100]
+        candidates = []
+        for index, (left_score, left, left_content) in enumerate(matched):
+            def observed_fields(content: Mapping[str, Any]) -> dict[str, Any]:
+                fields: dict[str, Any] = {}
+                for container_key in ("parameters_observed", "domain_context"):
+                    container = content.get(container_key)
+                    if isinstance(container, Mapping):
+                        for key, value in list(container.items())[:100]:
+                            if isinstance(value, (str, int, float, bool)) and value is not None:
+                                fields[f"{container_key}.{key}"] = value
+                return fields
+
+            left_fields = observed_fields(left_content)
+            for right_score, right, right_content in matched[index + 1:]:
+                if left["source_id"] == right["source_id"]:
+                    continue
+                right_fields = observed_fields(right_content)
+                disagreements = []
+                for field in sorted(left_fields.keys() & right_fields.keys()):
+                    first, second = left_fields[field], right_fields[field]
+                    if type(first) is not type(second):
+                        continue
+                    same = (
+                        first.strip().casefold() == second.strip().casefold()
+                        if isinstance(first, str) else first == second
+                    )
+                    if not same:
+                        disagreements.append({
+                            "field": field,
+                            "first_observed_value": first,
+                            "second_observed_value": second,
+                        })
+                if not disagreements:
+                    continue
+                candidates.append({
+                    "status": "human_verification_required",
+                    "relationship_type": "different_values_same_field",
+                    "shared_query_score": round(min(left_score, right_score), 4),
+                    "differences": disagreements[:20],
+                    "warning": "Different values may reflect different versions, settings, contexts, or extraction errors; this is not proof of a contradiction.",
+                    "first_source": {
+                        "record_id": left["record_id"], "domain": left["domain"],
+                        "source_id": left["source_id"], "source_ref": left["source_ref"],
+                        "timestamp_seconds": left["timestamp_seconds"],
+                        "title": left["title"], "summary": left["summary"],
+                        "evidence": json.loads(left["evidence_json"]),
+                        "review_status": left["review_status"],
+                    },
+                    "second_source": {
+                        "record_id": right["record_id"], "domain": right["domain"],
+                        "source_id": right["source_id"], "source_ref": right["source_ref"],
+                        "timestamp_seconds": right["timestamp_seconds"],
+                        "title": right["title"], "summary": right["summary"],
+                        "evidence": json.loads(right["evidence_json"]),
+                        "review_status": right["review_status"],
+                    },
+                })
+                if len(candidates) >= limit:
+                    break
+            if len(candidates) >= limit:
+                break
+        return {
+            "candidate_count": len(candidates),
+            "candidates": candidates,
+            "method": "explicit_field_value_comparison",
+            "limitations": "Only same-named structured fields are compared. Differences are review candidates, not verified contradictions; source context and versions must be checked by a human.",
+        }
+
     def review_queue(
         self, *, domain: str | None = None, limit: int = 25
     ) -> dict[str, Any]:
@@ -550,6 +663,19 @@ class VideoKnowledgeStore:
             PermissionTier.READ_ONLY,
             "Find evidence-linked knowledge records sharing source-derived terms; results are review hints, not semantic conclusions.",
             argument_types={"query": str, "domain": str, "limit": int, "include_pending": bool, "allow_cross_domain": bool},
+            required_arguments=("query",),
+            max_argument_bytes=4096,
+            max_result_bytes=1_048_576,
+        ))
+        registry.register(ToolSpec(
+            "video.knowledge_compare",
+            lambda args: self.compare(
+                args["query"], domain=args.get("domain"), limit=args.get("limit", 10),
+                include_pending=args.get("include_pending", True),
+            ),
+            PermissionTier.READ_ONLY,
+            "Compare explicitly observed same-field values across relevant sources and return human-review candidates, never automatic contradiction verdicts.",
+            argument_types={"query": str, "domain": str, "limit": int, "include_pending": bool},
             required_arguments=("query",),
             max_argument_bytes=4096,
             max_result_bytes=1_048_576,
