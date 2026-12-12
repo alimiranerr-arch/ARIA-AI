@@ -143,7 +143,7 @@ class OllamaLocalVideoProvider:
             "events": [{
                 "start_seconds": "number",
                 "end_seconds": "number",
-                "event_type": "one allowed Blender event type",
+                "event_type": sorted(BLENDER_EVENT_TYPES),
                 "summary": "specific, observable description",
                 "visual_evidence": ["local frame index"],
                 "audio_evidence": ["local transcript index"],
