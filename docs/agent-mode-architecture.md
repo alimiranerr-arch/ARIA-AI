@@ -97,7 +97,12 @@ must explicitly construct a `BlenderVideoPipeline` (for example with
 `BlenderVideoPipeline.with_local_ollama(intake, model="...")`) and pass it as
 `video_pipeline=` to `AgentRunner`. The runner registers its
 workspace-scoped `video.analyze_file` tool before the first planning request,
-so the planner allowlist can include it. Use a user-authorized local video path,
+so the planner allowlist can include it. The runner also passes a bounded
+planner tool catalog containing each registered tool's name, permission tier,
+description, argument names, and required argument names. This gives a capable
+planner enough interface guidance to form better tool calls; it does not expose
+handlers, grant permissions, or bypass kernel argument validation. Use a
+user-authorized local video path,
 a workspace-relative output directory, and choose `domain="programming"` or
 `domain="blender"`. The model must already be installed in the local Ollama
 instance; this wiring does not install models, obtain video rights, or analyze
