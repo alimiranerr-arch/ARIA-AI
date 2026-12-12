@@ -32,6 +32,8 @@ class FasterWhisperLocalTranscriber:
             raise ValueError("Unsupported Faster-Whisper compute_type")
         if type(beam_size) is not int or not 1 <= beam_size <= 10:
             raise ValueError("beam_size must be between 1 and 10")
+        if model_factory is not None and not callable(model_factory):
+            raise TypeError("model_factory must be callable")
         self.model_path = model_path
         self.device = device
         self.compute_type = compute_type
