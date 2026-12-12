@@ -301,3 +301,25 @@ def test_local_ollama_video_answer_without_events_reports_uncertainty(tmp_path: 
     assert result["event_evidence"] == []
     assert result["confidence"] <= 0.25
     assert result["uncertainty"]
+
+
+def test_video_request_preserves_scene_change_sampling_labels():
+    request = VideoAnalyzer.build_request(
+        duration_seconds=8.0,
+        frame_paths=["frames/uniform.jpg", "frames/scene.jpg"],
+        frame_timestamps=[1.0, 3.0],
+        frame_kinds=["uniform", "scene_change"],
+    )
+
+    assert request.frames[0].sampling_kind == "uniform"
+    assert request.frames[1].sampling_kind == "scene_change"
+
+
+def test_video_request_rejects_invalid_sampling_labels():
+    with pytest.raises(VideoAnalysisError, match="frame_kinds"):
+        VideoAnalyzer.build_request(
+            duration_seconds=8.0,
+            frame_paths=["frames/one.jpg"],
+            frame_timestamps=[1.0],
+            frame_kinds=["guess"],
+        )
