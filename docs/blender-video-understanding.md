@@ -67,7 +67,7 @@ Do not hallucinate hidden settings from the final render.
   extraction (up to 600 frames / 256 MiB per extraction), and audio extraction.\n  Extracted frames include FFmpeg presentation
   timestamps parsed from the frame log; extraction fails closed if timestamps
   cannot be matched to output frames.
-- `aria/agent_audio.py` validates WAV input and delegates to an explicitly
+- `aria/agent_video_pipeline.py` composes the media and analysis adapters into the workspace-scoped `video.analyze_file` Agent tool.\n- `aria/agent_audio.py` validates WAV input and delegates to an explicitly
   injected transcription callable. It accepts plain text or timestamped
   segments, but no ASR model is bundled.
 - `aria/agent_video_analysis.py` defines a provider-neutral, evidence-indexed
