@@ -275,11 +275,16 @@ languages, UI scales, and tutorial styles.
   tracks, four distinct source slots per language, and a target of 600 videos.
 - The current counters intentionally remain at zero: no 600-video set has been
   verified, ingested, or analyzed. Empty source slots are not fabricated URLs.
-- The local Ollama vision adapter has a separate programming-tutorial prompt and
-  schema. It extracts only legible code, named APIs, commands, errors, observed
-  debugging changes, outputs, project paths, tools, and dependencies, each tied
-  to frame/transcript/OCR evidence. It must not complete cropped code, invent
-  fixes, or predict output.
+- The local Ollama vision adapter supports both the Blender specialist profile
+  and the programming tutorial profile. Programming uses its own event schema
+  and prompt: it extracts only legible code, named APIs, commands, errors,
+  observed debugging changes, outputs, project paths, tools, and dependencies,
+  each tied to frame/transcript/OCR evidence. The question-answer prompt also
+  switches domain context and explicitly forbids invented code, dependencies,
+  command effects, fixes, or expected output. It must not complete cropped code
+  or claim correctness without evidence. This enables the software-first path
+  in code; it does not mean a compatible local model is installed or that any
+  video has yet been analyzed.
 - Programming analysis now returns a learner-facing `teaching_module` draft
   containing evidence-linked lesson steps, learning objectives, practice
   exercises, and source-grounded review questions. Missing code or details are
