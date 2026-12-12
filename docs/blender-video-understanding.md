@@ -73,7 +73,8 @@ Do not hallucinate hidden settings from the final render.
 - `aria/agent_video_pipeline.py` composes the media and analysis adapters into the workspace-scoped `video.analyze_file` Agent tool.
 - `aria/agent_audio.py` validates WAV input and delegates to an explicitly
   injected transcription callable. It accepts plain text or timestamped
-  segments, but no ASR model is bundled.
+  segments. `aria/agent_whisper_local.py` can adapt an already-installed local
+  Faster-Whisper model; the package and model weights are not bundled.
 - `aria/agent_video_analysis.py` defines a provider-neutral, evidence-indexed
   analysis contract and validates timestamped events, including temporal
   alignment between cited evidence and each event. Results include frame paths,
