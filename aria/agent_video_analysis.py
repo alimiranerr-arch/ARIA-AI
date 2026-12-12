@@ -305,6 +305,21 @@ def _compare_geometry_node_graphs(
     }
 
 
+def _outcome_tokens(node: Mapping[str, Any]) -> frozenset[str]:
+    outcome = node.get("geometry_outcome", {})
+    if not isinstance(outcome, Mapping):
+        return frozenset()
+    text = " ".join(
+        str(outcome.get(field, ""))
+        for field in ("object_or_region", "after_observation", "observed_change")
+    )
+    import re
+    return frozenset(
+        token for token in re.findall(r"[a-z0-9_]+", text.casefold())
+        if len(token) > 2 and token not in {"unknown", "visible", "appears"}
+    )
+
+
 def compare_blender_operation_graphs(
     first_graph: Mapping[str, Any],
     second_graph: Mapping[str, Any],
@@ -440,6 +455,49 @@ def compare_blender_operation_graphs(
                 "causality_claimed": False,
             },
         })
+    alternative_method_candidates: list[dict[str, Any]] = []
+    paired_left = {pair["first_event_index"] for pair in pairs}
+    paired_right = {pair["second_event_index"] for pair in pairs}
+    for left_index, left_node in enumerate(left):
+        left_event_index = left_node.get("event_index", left_index)
+        if left_event_index in paired_left:
+            continue
+        left_tokens = _outcome_tokens(left_node)
+        if len(left_tokens) < 2:
+            continue
+        for right_index, right_node in enumerate(right):
+            right_event_index = right_node.get("event_index", right_index)
+            if right_event_index in paired_right:
+                continue
+            right_tokens = _outcome_tokens(right_node)
+            union = left_tokens | right_tokens
+            score = len(left_tokens & right_tokens) / len(union) if union else 0.0
+            if score < max(0.35, float(minimum_similarity)):
+                continue
+            graph_diff = _compare_geometry_node_graphs(left_node, right_node)
+            if not graph_diff.get("available"):
+                continue
+            left_outcome = left_node.get("geometry_outcome", {})
+            right_outcome = right_node.get("geometry_outcome", {})
+            alternative_method_candidates.append({
+                "first_event_index": left_event_index,
+                "second_event_index": right_event_index,
+                "outcome_text_similarity": round(score, 4),
+                "first_observed_change": left_outcome.get("observed_change"),
+                "second_observed_change": right_outcome.get("observed_change"),
+                "geometry_graph_difference": graph_diff,
+                "interpretation": (
+                    "Candidate only: outcome descriptions overlap lexically while captured "
+                    "node graphs differ. This does not establish equivalent final geometry "
+                    "or interchangeable methods."
+                ),
+                "semantic_equivalence_confirmed": False,
+            })
+            if len(alternative_method_candidates) >= 100:
+                break
+        if len(alternative_method_candidates) >= 100:
+            break
+
     matched_order = [pair["second_event_index"] for pair in pairs]
     order_changed = any(
         matched_order[index] > matched_order[index + 1]
@@ -449,6 +507,7 @@ def compare_blender_operation_graphs(
         "status": "compared",
         "method": "normalized_token_jaccard",
         "matches": pairs,
+        "alternative_method_candidates": alternative_method_candidates,
         "order_comparison": {
             "matched_operations_reordered": order_changed,
             "interpretation": (
