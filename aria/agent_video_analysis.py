@@ -456,19 +456,13 @@ def compare_blender_operation_graphs(
             },
         })
     alternative_method_candidates: list[dict[str, Any]] = []
-    paired_left = {pair["first_event_index"] for pair in pairs}
-    paired_right = {pair["second_event_index"] for pair in pairs}
     for left_index, left_node in enumerate(left):
         left_event_index = left_node.get("event_index", left_index)
-        if left_event_index in paired_left:
-            continue
         left_tokens = _outcome_tokens(left_node)
         if len(left_tokens) < 2:
             continue
         for right_index, right_node in enumerate(right):
             right_event_index = right_node.get("event_index", right_index)
-            if right_event_index in paired_right:
-                continue
             right_tokens = _outcome_tokens(right_node)
             union = left_tokens | right_tokens
             score = len(left_tokens & right_tokens) / len(union) if union else 0.0
@@ -476,6 +470,15 @@ def compare_blender_operation_graphs(
                 continue
             graph_diff = _compare_geometry_node_graphs(left_node, right_node)
             if not graph_diff.get("available"):
+                continue
+            has_graph_difference = any((
+                graph_diff.get("nodes_only_in_first"),
+                graph_diff.get("nodes_only_in_second"),
+                graph_diff.get("changed_socket_values"),
+                graph_diff.get("links_only_in_first"),
+                graph_diff.get("links_only_in_second"),
+            ))
+            if not has_graph_difference:
                 continue
             left_outcome = left_node.get("geometry_outcome", {})
             right_outcome = right_node.get("geometry_outcome", {})
