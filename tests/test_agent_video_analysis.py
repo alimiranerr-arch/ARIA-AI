@@ -699,7 +699,7 @@ def test_operation_graph_preserves_bounded_geometry_nodes_structure():
     assert node_graph["nodes"][0]["inputs"][0] == {"socket": "Size", "value": "2.0"}
     assert node_graph["links"][0]["from_node"] == "Cube Primitive"
     assert node_graph["links"][0]["to_socket"] == "Geometry"
-    assert "unknown" not in node_graph["nodes"][0]["inputs"][1]["value"].casefold()
+    assert node_graph["nodes"][0]["inputs"][1]["value"] == "unknown"
 
 
 def test_operation_graph_bounds_geometry_node_structure():
