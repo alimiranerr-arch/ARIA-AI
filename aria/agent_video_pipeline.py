@@ -55,10 +55,12 @@ class BlenderVideoPipeline:
         transcript_segments: list[dict[str, Any]] = []
         transcript_status = "no_audio_stream"
         transcript_text = None
+        audio_file = None
 
         if metadata.has_audio:
             audio_file = str(Path(output_directory) / "audio.wav")
             audio_result = self.intake.extract_audio(relative_path, audio_file)
+            audio_file = audio_result["audio_file"]
             if self.audio_transcriber is None:
                 transcript_status = "provider_not_configured"
             else:
@@ -82,8 +84,18 @@ class BlenderVideoPipeline:
             "status": "completed" if analysis.get("analysis_performed") else "preprocessed",
             "source": relative_path,
             "duration_seconds": metadata.duration_seconds,
+            "video_metadata": {
+                "width": metadata.width,
+                "height": metadata.height,
+                "video_codec": metadata.video_codec,
+                "audio_codec": metadata.audio_codec,
+                "has_audio": metadata.has_audio,
+            },
             "frame_count": extracted["frame_count"],
+            "sampling_interval_seconds": extracted["interval_seconds"],
+            "requested_interval_seconds": extracted["requested_interval_seconds"],
             "frame_directory": extracted["output_directory"],
+            "audio_file": audio_file,
             "transcription_status": transcript_status,
             "timestamped_transcript_segments": len(transcript_segments),
             "transcript_text_without_timestamps": transcript_text if not transcript_segments else None,
