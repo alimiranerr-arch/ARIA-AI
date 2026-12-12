@@ -225,3 +225,11 @@ reconstructed. The current limits are 100 nodes per event, 50 input sockets per
 node, and 200 captured links per event. This is a visual/OCR-assisted record,
 not a native Blender project parser, and it cannot guarantee that every
 off-screen node or link is captured.
+
+
+When two matched events both contain captured Geometry Nodes snapshots, the
+cross-video comparison also reports node labels/types present in only one
+snapshot, changed readable input socket values, and visible links present in
+only one snapshot. Matching uses the captured node type plus label; it is not
+a Blender-native semantic graph matcher. A missing node or link can mean that
+it was outside the sampled view, not that it did not exist in the project.
