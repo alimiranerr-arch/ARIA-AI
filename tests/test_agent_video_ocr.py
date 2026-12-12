@@ -29,7 +29,8 @@ def test_tesseract_ocr_returns_timestamp_and_normalized_word_boxes(tmp_path: Pat
         assert args[-1] == "tsv"
         assert kwargs["shell"] is False
         assert kwargs["stderr"] == subprocess.DEVNULL
-        return SimpleNamespace(returncode=0, stdout=tsv, stderr=b"")
+        kwargs["stdout"].write(tsv)
+        return SimpleNamespace(returncode=0, stderr=b"")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     ocr = TesseractVideoOCR(tmp_path)
