@@ -154,7 +154,7 @@ class VideoIntake:
         frames = sorted(output.glob("frame-*.jpg"))
         log = completed.stderr.decode("utf-8", errors="replace") if completed.stderr else ""
         timestamps = [
-            float(value) for value in re.findall(r"pts_time:([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))", log)
+            float(value) for value in re.findall(r"pts_time:([+-]?(?:\d+(?:\.\d*)?|\.\d+))", log)
         ]
         if (
             completed.returncode != 0 or not frames or len(frames) > max_frames
