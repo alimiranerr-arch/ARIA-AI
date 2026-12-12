@@ -116,7 +116,7 @@ class VideoAnalyzer:
         if (
             not isinstance(frame_kinds, Sequence) or isinstance(frame_kinds, (str, bytes))
             or len(frame_kinds) != len(frame_paths)
-            or any(kind not in {"uniform", "scene_change"} for kind in frame_kinds)
+            or any(not isinstance(kind, str) or kind not in {"uniform", "scene_change"} for kind in frame_kinds)
         ):
             raise VideoAnalysisError("frame_kinds must match the frame list and use supported sampling labels")
 
