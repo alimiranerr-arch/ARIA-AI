@@ -261,3 +261,43 @@ def test_video_question_answer_rejects_unknown_event_citation():
     )
     with pytest.raises(VideoAnalysisError, match="event indexes"):
         VideoAnalyzer(InvalidAnswerProvider([_event()])).analyze(request)
+
+
+
+def test_local_ollama_video_answer_uses_event_citations(tmp_path: Path):
+    answer = {
+        "text": "A modifier is added in this section.",
+        "event_evidence": [0],
+        "confidence": 0.85,
+        "uncertainty": "",
+    }
+    envelope = {"message": {"content": json.dumps(answer)}}
+    opener = FakeOpener(json.dumps(envelope).encode("utf-8"))
+    provider = OllamaLocalVideoProvider(tmp_path, "local-vision-model", opener=opener)
+    request = VideoAnalyzer.build_request(
+        duration_seconds=5.0,
+        frame_paths=["frames/frame.jpg"],
+        frame_timestamps=[1.0],
+        user_question="What does the instructor do?",
+    )
+
+    result = provider.answer(request, [{"summary": "A modifier is visible."}])
+
+    assert result["event_evidence"] == [0]
+    assert opener.request.full_url.endswith("/api/chat")
+
+
+def test_local_ollama_video_answer_without_events_reports_uncertainty(tmp_path: Path):
+    provider = OllamaLocalVideoProvider(tmp_path, "local-vision-model")
+    request = VideoAnalyzer.build_request(
+        duration_seconds=5.0,
+        frame_paths=["frames/frame.jpg"],
+        frame_timestamps=[1.0],
+        user_question="What exact shortcut was pressed?",
+    )
+
+    result = provider.answer(request, [])
+
+    assert result["event_evidence"] == []
+    assert result["confidence"] <= 0.25
+    assert result["uncertainty"]
