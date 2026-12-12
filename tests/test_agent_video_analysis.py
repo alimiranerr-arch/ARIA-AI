@@ -458,3 +458,60 @@ def test_local_ollama_video_provider_maps_ocr_evidence_indexes(tmp_path: Path):
     assert events[0]["ocr_evidence"] == [0]
     assert '"text": "Geometry Nodes"' in prompt
     assert '"frame_local_index": 0' in prompt
+
+
+
+def test_blender_operation_graph_preserves_chronology_and_state_evidence():
+    first = _event(start=0.8, end=1.2)
+    first["summary"] = "The object is selected."
+    first["event_type"] = "object_selection"
+    first["blender_context"] = {
+        "operation": "Select Cube",
+        "before_state": "No active object",
+        "after_state": "Cube active",
+    }
+    first["visual_evidence"] = [0]
+
+    second = _event(start=1.8, end=2.2)
+    second["summary"] = "The instructor enters Edit Mode."
+    second["event_type"] = "ui_navigation"
+    second["blender_context"] = {
+        "operation": "Enter Edit Mode",
+        "before_state": "Cube active",
+        "after_state": "Cube in Edit Mode",
+    }
+    second["visual_evidence"] = [1]
+
+    request = VideoAnalyzer.build_request(
+        duration_seconds=5.0,
+        frame_paths=["frames/one.jpg", "frames/two.jpg"],
+        frame_timestamps=[1.0, 2.0],
+    )
+    result = VideoAnalyzer(StaticProvider([second, first])).analyze(request)
+    graph = result["operation_graph"]
+
+    assert [node["operation"] for node in graph["nodes"]] == [
+        "Select Cube", "Enter Edit Mode"
+    ]
+    assert graph["edges"][0]["relation"] == "next_observed_event"
+    assert graph["edges"][0]["state_continuity_match"] is True
+    assert graph["edges"][0]["causality_claimed"] is False
+    assert graph["nodes"][0]["visual_evidence"] == [0]
+
+
+def test_blender_operation_graph_does_not_invent_state_continuity():
+    first = _event(start=0.8, end=1.2)
+    first["blender_context"] = {"operation": "Add Modifier", "after_state": "Bevel visible"}
+    first["visual_evidence"] = [0]
+    second = _event(start=1.8, end=2.2)
+    second["blender_context"] = {"operation": "Change Value", "before_state": "Unknown"}
+    second["visual_evidence"] = [1]
+    request = VideoAnalyzer.build_request(
+        duration_seconds=5.0,
+        frame_paths=["frames/one.jpg", "frames/two.jpg"],
+        frame_timestamps=[1.0, 2.0],
+    )
+
+    graph = VideoAnalyzer(StaticProvider([first, second])).analyze(request)["operation_graph"]
+
+    assert "state_continuity_match" not in graph["edges"][0]
