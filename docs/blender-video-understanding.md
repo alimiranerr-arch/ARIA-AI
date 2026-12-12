@@ -70,13 +70,15 @@ Do not hallucinate hidden settings from the final render.
   Extracted frames include FFmpeg presentation
   timestamps parsed from the frame log; extraction fails closed if timestamps
   cannot be matched to output frames.
-- `aria/agent_video.py` also offers scene-aware sampling: the pipeline reserves
-  part of its bounded frame budget for uniform coverage of the whole video and
-  part for FFmpeg-detected visual scene changes. It merges the two timelines
-  and removes near-duplicate timestamps. Each evidence frame retains whether
-  it came from uniform sampling or scene-change detection. This helps catch
-  major UI transitions, but does not guarantee capture of every mouse click,
-  keystroke, or brief parameter edit.
+- `aria/agent_video.py` also offers scene-aware sampling: the pipeline
+  reserves a bounded frame budget for uniform coverage and FFmpeg-detected
+  scene changes. When timestamped narration is available, it token-matches the
+  user's question against transcript segments and reserves up to one quarter
+  of the total budget for extra frames at relevant segment midpoints. These
+  frames are labeled `question_focus` and retain the actual FFmpeg timestamp.
+  Near-duplicate evidence timestamps are removed. This can improve coverage of
+  a requested operation, but sparse sampling still cannot guarantee capture
+  of every mouse click, keystroke, or brief parameter edit.
 - `aria/agent_video_pipeline.py` composes the media and analysis adapters into the workspace-scoped `video.analyze_file` Agent tool.
 - `aria/agent_audio.py` validates WAV input and delegates to an explicitly
   injected transcription callable. It accepts plain text or timestamped
