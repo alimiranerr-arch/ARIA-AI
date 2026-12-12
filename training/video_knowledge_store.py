@@ -673,8 +673,8 @@ class VideoKnowledgeStore:
             },
             "learning_objectives": objectives[:20],
             "sections": sections,
-            "practice_exercises": [],
-            "review_questions": [],
+            "practice_exercises": practice_exercises,
+            "review_questions": review_questions,
             "unresolved_value_differences": source_disagreement_candidates,
             "references": references,
             "quality": {
