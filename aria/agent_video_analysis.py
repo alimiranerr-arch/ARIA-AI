@@ -237,6 +237,23 @@ class VideoAnalyzer:
                     "summary": event.summary,
                     "visual_evidence": list(event.visual_evidence),
                     "audio_evidence": list(event.audio_evidence),
+                    "visual_evidence_details": [
+                        {
+                            "frame_index": index,
+                            "path": request.frames[index].path,
+                            "timestamp_seconds": request.frames[index].timestamp_seconds,
+                        }
+                        for index in event.visual_evidence
+                    ],
+                    "audio_evidence_details": [
+                        {
+                            "segment_index": index,
+                            "start_seconds": request.transcript[index].start_seconds,
+                            "end_seconds": request.transcript[index].end_seconds,
+                            "text_excerpt": request.transcript[index].text[:256],
+                        }
+                        for index in event.audio_evidence
+                    ],
                     "blender_context": dict(event.blender_context),
                     "confidence": event.confidence,
                     "uncertainty": event.uncertainty,
