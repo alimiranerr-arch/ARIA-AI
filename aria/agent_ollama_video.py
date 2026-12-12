@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import urllib.error
 import urllib.request
+from time import monotonic
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -24,7 +25,7 @@ from aria.agent_video_analysis import (
 MAX_FRAME_BYTES = 1 * 1024 * 1024
 FRAMES_PER_REQUEST = 8
 MAX_RESPONSE_BYTES = 512 * 1024
-MAX_TIMEOUT_SECONDS = 180
+MAX_TIMEOUT_SECONDS = 180\nMAX_TOTAL_ANALYSIS_SECONDS = 1_800
 MAX_REQUEST_BYTES = 12 * 1024 * 1024
 
 
@@ -70,6 +71,7 @@ class OllamaLocalVideoProvider:
         *,
         endpoint: str = "http://127.0.0.1:11434",
         timeout_seconds: float = 90,
+        total_timeout_seconds: float = 1_800,
         opener: Any = None,
     ) -> None:
         root = Path(workspace).expanduser().resolve(strict=True)
@@ -85,8 +87,15 @@ class OllamaLocalVideoProvider:
             raise ValueError("Timeout must be between 1 and 180 seconds")
         self.root = root
         self.model = model.strip()
+        if (
+            isinstance(total_timeout_seconds, bool)
+            or not isinstance(total_timeout_seconds, (int, float))
+            or not 1 <= total_timeout_seconds <= MAX_TOTAL_ANALYSIS_SECONDS
+        ):
+            raise ValueError("Total analysis timeout must be between 1 and 1800 seconds")
         self.endpoint = _validate_endpoint(endpoint)
         self.timeout_seconds = float(timeout_seconds)
+        self.total_timeout_seconds = float(total_timeout_seconds)
         self._opener = opener or urllib.request.build_opener(
             urllib.request.ProxyHandler({}), _NoRedirect()
         )
@@ -231,7 +240,10 @@ class OllamaLocalVideoProvider:
         if request.domain != "blender":
             raise VideoAnalysisError("This provider currently supports the Blender profile only")
         all_events: list[dict[str, Any]] = []
+        started = monotonic()
         for start in range(0, len(request.frames), FRAMES_PER_REQUEST):
+            if monotonic() - started >= self.total_timeout_seconds:
+                raise VideoAnalysisError("Video analysis exceeded its total time limit")
             frame_items = list(enumerate(
                 request.frames[start:start + FRAMES_PER_REQUEST], start=start
             ))
