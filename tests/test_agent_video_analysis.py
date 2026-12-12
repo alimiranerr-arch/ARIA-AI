@@ -140,3 +140,73 @@ def test_local_ollama_provider_rejects_remote_endpoint(tmp_path: Path):
         OllamaLocalVideoProvider(
             tmp_path, "local-vision-model", endpoint="https://example.com"
         )
+
+
+
+def test_composed_video_pipeline_uses_timestamped_audio_and_visual_evidence(tmp_path: Path, monkeypatch):
+    import wave
+
+    from aria.agent_audio import AudioTranscriber
+    from aria.agent_video import VideoIntake, VideoMetadata
+    from aria.agent_video_pipeline import BlenderVideoPipeline
+
+    intake = VideoIntake(tmp_path)
+    monkeypatch.setattr(
+        intake,
+        "probe",
+        lambda _path: VideoMetadata(
+            path="lesson.mp4",
+            size_bytes=100,
+            duration_seconds=2.0,
+            width=640,
+            height=480,
+            has_audio=True,
+            video_codec="h264",
+            audio_codec="aac",
+        ),
+    )
+
+    def fake_extract_frames(_path, output_directory, **_kwargs):
+        return {
+            "output_directory": output_directory,
+            "frame_count": 1,
+            "frames": [{"path": "frames/frame-0001.jpg", "timestamp_seconds": 0.3}],
+        }
+
+    def fake_extract_audio(_path, output_file, **_kwargs):
+        target = tmp_path / output_file
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with wave.open(str(target), "wb") as audio:
+            audio.setnchannels(1)
+            audio.setsampwidth(2)
+            audio.setframerate(16_000)
+            audio.writeframes(b"\\x00\\x00" * 16_000)
+        return {"audio_file": output_file}
+
+    monkeypatch.setattr(intake, "extract_frames", fake_extract_frames)
+    monkeypatch.setattr(intake, "extract_audio", fake_extract_audio)
+    audio = AudioTranscriber(
+        tmp_path,
+        transcriber=lambda _path: [
+            {"start_seconds": 0.1, "end_seconds": 0.5, "text": "Add a bevel modifier."}
+        ],
+    )
+    provider = StaticProvider([{
+        "start_seconds": 0.2,
+        "end_seconds": 0.4,
+        "event_type": "modifier",
+        "summary": "A modifier is visible in the Blender interface.",
+        "visual_evidence": [0],
+        "audio_evidence": [0],
+        "blender_context": {"operation": "modifier"},
+        "confidence": 0.8,
+        "uncertainty": "",
+    }])
+    pipeline = BlenderVideoPipeline(intake, VideoAnalyzer(provider), audio_transcriber=audio)
+
+    result = pipeline.analyze_file("lesson.mp4", "frames")
+
+    assert result["status"] == "completed"
+    assert result["transcription_status"] == "completed"
+    assert result["timestamped_transcript_segments"] == 1
+    assert result["analysis"]["events"][0]["event_type"] == "modifier"
