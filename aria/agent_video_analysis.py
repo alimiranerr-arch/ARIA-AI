@@ -31,6 +31,7 @@ class VideoAnalysisError(ValueError):
 class FrameReference:
     path: str
     timestamp_seconds: float
+    sampling_kind: str = "uniform"
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,7 @@ class VideoAnalyzer:
         duration_seconds: float,
         frame_paths: Sequence[str],
         frame_timestamps: Sequence[float],
+        frame_kinds: Sequence[str] | None = None,
         transcript: Sequence[Mapping[str, Any]] = (),
         user_question: str = "",
         domain: str = "blender",
@@ -109,9 +111,18 @@ class VideoAnalyzer:
         if not isinstance(user_question, str) or len(user_question) > 2_000:
             raise VideoAnalysisError("user_question must be text of at most 2000 characters")
 
+        if frame_kinds is None:
+            frame_kinds = ["uniform"] * len(frame_paths)
+        if (
+            not isinstance(frame_kinds, Sequence) or isinstance(frame_kinds, (str, bytes))
+            or len(frame_kinds) != len(frame_paths)
+            or any(kind not in {"uniform", "scene_change"} for kind in frame_kinds)
+        ):
+            raise VideoAnalysisError("frame_kinds must match the frame list and use supported sampling labels")
+
         frames: list[FrameReference] = []
         previous = -1.0
-        for path, timestamp in zip(frame_paths, frame_timestamps):
+        for path, timestamp, sampling_kind in zip(frame_paths, frame_timestamps, frame_kinds):
             if not isinstance(path, str) or not path or len(path) > 512:
                 raise VideoAnalysisError("Each frame needs a bounded relative path")
             parts = path.split("/")
@@ -125,7 +136,7 @@ class VideoAnalyzer:
             stamp = float(timestamp)
             if not 0 <= stamp <= duration or stamp < previous:
                 raise VideoAnalysisError("Frame timestamps must be ordered and inside the video")
-            frames.append(FrameReference(path, stamp))
+            frames.append(FrameReference(path, stamp, sampling_kind))
             previous = stamp
 
         if (
@@ -246,6 +257,7 @@ class VideoAnalyzer:
                         "frame_index": index,
                         "path": request.frames[index].path,
                         "timestamp_seconds": request.frames[index].timestamp_seconds,
+                        "sampling_kind": request.frames[index].sampling_kind,
                     }
                     for index in event.visual_evidence
                 ],
@@ -332,6 +344,7 @@ class VideoAnalyzer:
                 duration_seconds=arguments["duration_seconds"],
                 frame_paths=arguments["frame_paths"],
                 frame_timestamps=arguments["frame_timestamps"],
+                frame_kinds=arguments.get("frame_kinds"),
                 transcript=arguments.get("transcript", []),
                 user_question=arguments.get("user_question", ""),
                 domain="blender",
@@ -342,6 +355,7 @@ class VideoAnalyzer:
                 "duration_seconds": float,
                 "frame_paths": list,
                 "frame_timestamps": list,
+                "frame_kinds": list,
                 "transcript": list,
                 "user_question": str,
             },
