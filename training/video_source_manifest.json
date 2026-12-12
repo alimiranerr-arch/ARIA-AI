@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "purpose": "ARIA Agent Mode video-source tracking; cataloguing a URL does not ingest, analyze, retain, or train on its media.",
+  "sources": [
+    {
+      "source_id": "blender-tutorial-z-xl9tgqh14",
+      "source_type": "youtube_video",
+      "domain": "blender",
+      "url": "https://www.youtube.com/watch?v=z-Xl9tGqH14",
+      "title": "Beginner Blender Tutorial (2026)",
+      "title_observation": "Page title observed from the supplied YouTube URL; video playback and contents have not been inspected.",
+      "supplied_by_user": true,
+      "rights_status": "unknown",
+      "review_status": "pending",
+      "ingestion_status": "not_ingested",
+      "content_analysis_status": "not_analyzed",
+      "source_media_retained": false,
+      "approved_for_training": false,
+      "model_weights_updated": false,
+      "notes": [
+        "Candidate source for ARIA's Blender video-understanding workflow.",
+        "A public URL is not permission to download, copy captions, or train.",
+        "Use only user-owned, licensed, or otherwise authorized media and permitted caption files."
+      ]
+    }
+  ]
+}
