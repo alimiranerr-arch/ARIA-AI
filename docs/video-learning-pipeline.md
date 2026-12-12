@@ -101,3 +101,18 @@ languages, UI scales, and tutorial styles.
   its contents, retain its media, or update ARIA's model weights. Continue only
   with user-owned, licensed, or otherwise authorized media and permitted
   caption files; do not bypass platform restrictions.
+
+## Workspace source-catalog tools
+
+- `training/video_source_catalog.py` provides a workspace-contained JSON catalog
+  and registers `video.catalog_add_youtube` (WORKSPACE) and
+  `video.catalog_list` (READ_ONLY). YouTube URL handling is offline: it only
+  validates and canonicalizes individual watch URLs; it does not call YouTube,
+  download media, or retrieve captions.
+- The catalog rejects non-HTTPS URLs, unapproved hosts, playlist/channel URLs,
+  credentials, custom ports, malformed video IDs, path traversal, symlinks,
+  oversized catalogs, and duplicate video IDs. Writes use a temporary file
+  followed by atomic replacement.
+- New entries always begin with unknown rights, pending review,
+  `not_ingested`, `not_analyzed`, and training approval false. A catalog entry
+  is only a source lead, not evidence that ARIA has watched or learned from it.
