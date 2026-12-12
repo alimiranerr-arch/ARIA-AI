@@ -20,7 +20,8 @@ from aria.agent_kernel import PermissionTier, ToolRegistry, ToolSpec
 MAX_VIDEO_BYTES = 500 * 1024 * 1024
 MAX_DURATION_SECONDS = 30 * 60
 MAX_DIMENSION = 4096
-MAX_FRAMES = 600\nMAX_FRAME_OUTPUT_BYTES = 256 * 1024 * 1024
+MAX_FRAMES = 600
+MAX_FRAME_OUTPUT_BYTES = 256 * 1024 * 1024
 ALLOWED_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm", ".avi"}
 
 
