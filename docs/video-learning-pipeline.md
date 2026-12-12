@@ -3,7 +3,7 @@
 ## Current implementation on the Agent feature branch
 
 - `aria/agent_video.py` inspects local video metadata with ffprobe, extracts
-  up to 600 JPEG frames (maximum 256 MiB per extraction), and extracts mono
+  up to 600 JPEG frames (maximum 256 MiB total per extraction), and extracts mono
   PCM WAV audio with FFmpeg. Frame timestamps are read from FFmpeg's
   presentation-time log; extraction fails closed if timestamps cannot be
   matched to the generated frames.
@@ -15,8 +15,10 @@
   Faster-Whisper model to timestamped segments. The `faster-whisper` package and
   model directory must be installed separately; ARIA does not download weights.
 - `aria/agent_video_analysis.py` validates timestamped Blender events and
-  checks that their cited frame/transcript evidence is temporally aligned. It
-  registers the workspace-scoped `video.analyze_blender` Agent tool.
+  checks that cited frame, transcript, and OCR evidence is temporally aligned.
+  Events retain OCR word text, confidence, normalized bounding boxes, and
+  source-frame timestamps. It registers the workspace-scoped
+  `video.analyze_blender` Agent tool.
 - `aria/agent_ollama_video.py` sends bounded JPEG batches to a vision-capable
   Ollama model already installed on the same machine. It is restricted to a
   loopback HTTP endpoint, disables proxies and redirects, and treats model
@@ -54,8 +56,9 @@ Records remain `review_status=pending` and
    segments and language metadata.
 3. Evaluate scene-change-aware sampling and add question-focused resampling
    so rapid mouse, keyboard, and node-editor actions are less likely to be missed.
-4. Improve UI perception: OCR boxes, active editor, selected object, visible
-   tool, mode, node names, socket links, numeric settings, and keyframe changes.
+4. Measure OCR accuracy on Blender UI text, then improve perception of the
+   active editor, selected object, visible tool, mode, node names, socket links,
+   numeric settings, and keyframe changes.
 5. Build a timestamped operation ledger and state/action graph that separates
    what the video visibly shows from what the instructor says or the model
    infers.
