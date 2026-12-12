@@ -135,6 +135,7 @@ class OllamaLocalVideoProvider:
         request: VideoAnalysisRequest,
         frame_items: list[tuple[int, Any]],
         transcript_items: list[tuple[int, Any]],
+        ocr_items: list[tuple[int, Any]],
     ) -> str:
         frame_manifest = [
             {
@@ -153,6 +154,21 @@ class OllamaLocalVideoProvider:
             }
             for i, (_, segment) in enumerate(transcript_items)
         ]
+        ocr_manifest = [
+            {
+                "local_index": i,
+                "frame_local_index": next(
+                    (j for j, (global_frame_index, _frame) in enumerate(frame_items)
+                     if global_frame_index == observation["frame_index"]),
+                    -1,
+                ),
+                "video_timestamp_seconds": observation["timestamp_seconds"],
+                "text": observation["text"],
+                "confidence": observation["confidence"],
+                "bbox_normalized": observation["bbox_normalized"],
+            }
+            for i, (_, observation) in enumerate(ocr_items)
+        ]
         schema = {
             "events": [{
                 "start_seconds": "number",
@@ -161,6 +177,7 @@ class OllamaLocalVideoProvider:
                 "summary": "specific, observable description",
                 "visual_evidence": ["local frame index"],
                 "audio_evidence": ["local transcript index"],
+                "ocr_evidence": ["local OCR observation index"],
                 "blender_context": {
                     "editor": "visible editor or unknown",
                     "mode": "visible mode or unknown",
@@ -195,6 +212,7 @@ class OllamaLocalVideoProvider:
         request: VideoAnalysisRequest,
         frame_items: list[tuple[int, Any]],
         transcript_items: list[tuple[int, Any]],
+        ocr_items: list[tuple[int, Any]],
     ) -> list[dict[str, Any]]:
         images = [base64.b64encode(self._read_frame(frame.path)).decode("ascii")
                   for _, frame in frame_items]
@@ -205,7 +223,7 @@ class OllamaLocalVideoProvider:
             "options": {"temperature": 0},
             "messages": [{
                 "role": "user",
-                "content": self._prompt(request, frame_items, transcript_items),
+                "content": self._prompt(request, frame_items, transcript_items, ocr_items),
                 "images": images,
             }],
         }, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -322,20 +340,30 @@ class OllamaLocalVideoProvider:
                 (index, segment) for index, segment in enumerate(request.transcript)
                 if segment.end_seconds >= first_time and segment.start_seconds <= last_time
             ]
-            local_events = self._request_chunk(request, frame_items, transcript_items)
+            frame_indexes = {global_index for global_index, _frame in frame_items}
+            ocr_items = [
+                (index, observation)
+                for index, observation in enumerate(request.ocr_observations)
+                if observation["frame_index"] in frame_indexes
+            ]
+            local_events = self._request_chunk(request, frame_items, transcript_items, ocr_items)
             for event in local_events:
                 if not isinstance(event, dict):
                     raise VideoAnalysisError("Local vision model returned a non-object event")
                 visual = event.get("visual_evidence", [])
                 audio = event.get("audio_evidence", [])
+                ocr = event.get("ocr_evidence", [])
                 if (
                     not isinstance(visual, list)
                     or any(type(i) is not int or not 0 <= i < len(frame_items) for i in visual)
                     or not isinstance(audio, list)
                     or any(type(i) is not int or not 0 <= i < len(transcript_items) for i in audio)
+                    or not isinstance(ocr, list)
+                    or any(type(i) is not int or not 0 <= i < len(ocr_items) for i in ocr)
                 ):
                     raise VideoAnalysisError("Local vision model returned invalid evidence indexes")
                 event["visual_evidence"] = [frame_items[i][0] for i in visual]
                 event["audio_evidence"] = [transcript_items[i][0] for i in audio]
+                event["ocr_evidence"] = [ocr_items[i][0] for i in ocr]
                 all_events.append(event)
         return all_events
