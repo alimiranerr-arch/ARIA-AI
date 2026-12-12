@@ -34,6 +34,15 @@
   position and OCR text alone cannot identify an editor. These records are
   retained in the operation graph and review-only knowledge notes. This is a
   stricter extraction contract, not a verified accuracy claim.
+- Blender operation nodes also retain selected-object and active-tool
+  observations with their own frame citations, plus evidence indexes for the
+  operation and observed state change. A named selected object, active tool,
+  or operation is rejected unless it cites supplied visual evidence. The
+  vision instructions require a visible selection highlight plus readable
+  name for object selection, and an explicit active-tool indicator or label
+  for tool identity. Unknown is preferred over guessing. These are extraction
+  constraints only; recognition accuracy has not yet been validated on real
+  tutorial footage.
 - `aria/agent_video.py` provides a bounded scene-aware sampler used by the
   composed pipeline. It combines uniform full-video coverage with FFmpeg-
   detected visual scene changes. When timestamped narration is available, the
