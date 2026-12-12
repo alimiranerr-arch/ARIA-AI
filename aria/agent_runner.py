@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from aria.agent_approval import AgentApprovalManager
+from aria.agent_audio import AudioTranscriber
 from aria.agent_control import AgentControl
 from aria.agent_executor import AgentExecutor, PlanExecutionReport
 from aria.agent_kernel import AgentKernel, TaskContext
@@ -23,6 +24,14 @@ class AgentRunResult:
     report: PlanExecutionReport
 
 
+@dataclass(frozen=True)
+class VoiceAgentRunResult:
+    transcript: str
+    transcription: dict
+    awaiting_confirmation: bool
+    agent_result: AgentRunResult | None = None
+
+
 class AgentRunner:
     """Connect planner, registry allowlist, and executor without granting rights."""
 
@@ -33,6 +42,7 @@ class AgentRunner:
         *,
         control: AgentControl | None = None,
         video_pipeline: BlenderVideoPipeline | None = None,
+        speech_transcriber: AudioTranscriber | None = None,
     ) -> None:
         if not isinstance(kernel, AgentKernel):
             raise TypeError("kernel must be an AgentKernel")
@@ -42,15 +52,62 @@ class AgentRunner:
             raise TypeError("control must be an AgentControl")
         if video_pipeline is not None and not isinstance(video_pipeline, BlenderVideoPipeline):
             raise TypeError("video_pipeline must be a BlenderVideoPipeline")
+        if speech_transcriber is not None and not isinstance(speech_transcriber, AudioTranscriber):
+            raise TypeError("speech_transcriber must be an AudioTranscriber")
         self.kernel = kernel
         self.planner = planner
         self.control = control
         self.video_pipeline = video_pipeline
+        self.speech_transcriber = speech_transcriber
         # Register before the executor/planner runs so the planner's trusted
         # allowlist includes video.analyze_file from its first request.
         if self.video_pipeline is not None:
             self.video_pipeline.register(self.kernel.tools)
+        if self.speech_transcriber is not None:
+            self.speech_transcriber.register(self.kernel.tools)
         self.executor = AgentExecutor(kernel, control=control)
+
+    def run_voice_input(
+        self,
+        audio_path: str,
+        context: TaskContext,
+        *,
+        confirm_transcript: bool = False,
+        constraints: tuple[str, ...] = (),
+        max_steps: int = 20,
+    ) -> VoiceAgentRunResult:
+        """Transcribe a local WAV, expose text for confirmation, then optionally run Agent Mode.
+
+        Game or app frontends can call this after saving microphone audio as a
+        workspace-relative mono PCM WAV. The recognized text is never executed
+        as an Agent goal until the UI/user confirms the transcript.
+        """
+        if self.speech_transcriber is None:
+            raise RuntimeError("Agent Mode speech recognition is not configured")
+        if type(confirm_transcript) is not bool:
+            raise TypeError("confirm_transcript must be a bool")
+        transcription = self.speech_transcriber.transcribe(audio_path)
+        transcript = transcription.get("transcript")
+        if not isinstance(transcript, str) or not transcript.strip():
+            raise ValueError("Speech recognition returned no usable transcript")
+        if not confirm_transcript:
+            return VoiceAgentRunResult(
+                transcript=transcript,
+                transcription=transcription,
+                awaiting_confirmation=True,
+            )
+        result = self.run(
+            transcript.strip(),
+            context,
+            constraints=constraints,
+            max_steps=max_steps,
+        )
+        return VoiceAgentRunResult(
+            transcript=transcript,
+            transcription=transcription,
+            awaiting_confirmation=False,
+            agent_result=result,
+        )
 
     def run(
         self,
