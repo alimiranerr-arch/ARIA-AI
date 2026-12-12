@@ -221,8 +221,9 @@ The operation graph preserves a bounded, evidence-linked snapshot of visible
 Geometry Nodes information for each event: node type and label, readable input
 socket values, and visible source/destination node and socket labels. Unknown
 or unreadable values stay explicitly unknown; missing information is not
-reconstructed. The current limits are 100 nodes per event, 50 input sockets per
-node, and 200 captured links per event. This is a visual/OCR-assisted record,
+reconstructed. The limits are 100 nodes, 50 input sockets per node, and 200
+links per event, with additional per-video caps of 500 nodes, 2,500 input
+sockets, and 1,000 links. This is a visual/OCR-assisted record,
 not a native Blender project parser, and it cannot guarantee that every
 off-screen node or link is captured.
 
