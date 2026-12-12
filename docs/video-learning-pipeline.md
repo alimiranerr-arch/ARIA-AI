@@ -10,7 +10,10 @@
 - `aria/agent_audio.py` validates local WAV files and delegates to an
   explicitly injected transcription callable. The callable may return plain
   text or timestamped segments. Plain text is never assigned invented
-  timestamps. No speech-recognition model is bundled.
+  timestamps.
+- `aria/agent_whisper_local.py` optionally adapts an already-installed local
+  Faster-Whisper model to timestamped segments. The `faster-whisper` package and
+  model directory must be installed separately; ARIA does not download weights.
 - `aria/agent_video_analysis.py` validates timestamped Blender events and
   checks that their cited frame/transcript evidence is temporally aligned. It
   registers the workspace-scoped `video.analyze_blender` Agent tool.
@@ -39,8 +42,8 @@ Records remain `review_status=pending` and
 
 1. Select a vision-capable local model compatible with the user's hardware and
    validate it on Blender UI screenshots.
-2. Integrate a vetted local ASR model that emits timestamped segments and
-   language metadata.
+2. Select and evaluate a local ASR model that emits accurate timestamped
+   segments and language metadata.
 3. Add scene-change-aware and question-focused sampling so rapid mouse,
    keyboard, and node-editor actions are less likely to be missed.
 4. Improve UI perception: OCR boxes, active editor, selected object, visible
