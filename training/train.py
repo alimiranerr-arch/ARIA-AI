@@ -22,8 +22,8 @@ def get_batch(tokens: torch.Tensor, batch_size: int, seq_len: int, device: torch
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, default=Path("data/train.txt"))
-    parser.add_argument("--validation-data", type=Path, default=Path("data/validation.txt"))
+    parser.add_argument("--data", type=Path, default=Path("data/prepared/train.txt"))
+    parser.add_argument("--validation-data", type=Path, default=Path("data/prepared/validation.txt"))
     parser.add_argument("--steps", type=int, default=500)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--seq-len", type=int, default=128)
