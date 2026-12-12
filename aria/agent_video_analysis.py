@@ -107,8 +107,12 @@ class VideoAnalyzer:
         for path, timestamp in zip(frame_paths, frame_timestamps):
             if not isinstance(path, str) or not path or len(path) > 512:
                 raise VideoAnalysisError("Each frame needs a bounded relative path")
-            if path.startswith(("/", "\\\\")) or ".." in path.replace("\\\\", "/").split("/"):
-                raise VideoAnalysisError("Frame paths must remain workspace-relative")
+            parts = path.split("/")
+            if (
+                path.startswith("/") or "\\\\" in path or ":" in path
+                or any(part in {"", ".", ".."} for part in parts)
+            ):
+                raise VideoAnalysisError("Frame paths must be normalized workspace-relative paths")
             if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)):
                 raise VideoAnalysisError("Frame timestamps must be numeric")
             stamp = float(timestamp)
@@ -185,7 +189,9 @@ class VideoAnalyzer:
                 or not 0 <= float(start) <= float(end) <= request.duration_seconds
             ):
                 raise VideoAnalysisError("Event timestamps must be inside the video")
-            if kind not in (BLENDER_EVENT_TYPES if request.domain == "blender" else BLENDER_EVENT_TYPES | {"general"}):
+            if not isinstance(kind, str) or kind not in (
+                BLENDER_EVENT_TYPES if request.domain == "blender" else BLENDER_EVENT_TYPES | {"general"}
+            ):
                 raise VideoAnalysisError("Unsupported event_type")
             if not isinstance(summary, str) or not summary or len(summary) > MAX_TEXT_CHARS:
                 raise VideoAnalysisError("Event summary is missing or too long")
