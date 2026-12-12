@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -124,7 +125,7 @@ class VideoIntake:
 
     def extract_frames(
         self, relative_path: str, output_directory: str, *,
-        interval_seconds: int = 2, max_frames: int = 120,
+        interval_seconds: int = 2, max_frames: int = 300,
     ) -> dict[str, Any]:
         metadata = self.probe(relative_path)
         if type(interval_seconds) is not int or not 1 <= interval_seconds <= 30:
@@ -138,8 +139,12 @@ class VideoIntake:
         if not output.parent.is_dir():
             raise VideoIntakeError("Output parent directory must already exist inside the workspace")
         output.mkdir(mode=0o700)
+        effective_interval = max(
+            interval_seconds,
+            math.ceil(metadata.duration_seconds / max_frames),
+        )
         pattern = output / "frame-%04d.jpg"
-        fps_filter = f"fps=1/{interval_seconds},scale='min(1280,iw)':-2,showinfo"
+        fps_filter = f"fps=1/{effective_interval},scale='min(1280,iw)':-2,showinfo"
         try:
             completed = subprocess.run(
                 [self.ffmpeg, "-nostdin", "-v", "info", "-i", str(source),
@@ -177,7 +182,8 @@ class VideoIntake:
             "source": relative_path,
             "output_directory": output.relative_to(self.root).as_posix(),
             "frame_count": len(frames),
-            "interval_seconds": interval_seconds,
+            "interval_seconds": effective_interval,
+            "requested_interval_seconds": interval_seconds,
             "timestamps_seconds": timestamps,
             "frames": frame_records,
             "semantic_analysis": "not_performed",
