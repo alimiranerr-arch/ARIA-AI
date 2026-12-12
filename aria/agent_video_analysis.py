@@ -82,6 +82,10 @@ def _build_operation_graph(events: Sequence[Mapping[str, Any]]) -> dict[str, Any
             operation = event.get("event_type", "unknown")
         before_state = context.get("before_state")
         after_state = context.get("after_state")
+        interaction_method = context.get("interaction_method")
+        shortcut = context.get("shortcut")
+        menu_path = context.get("menu_path")
+        parameters = context.get("parameters")
         nodes.append({
             "event_id": f"event-{index}",
             "event_index": index,
@@ -92,6 +96,16 @@ def _build_operation_graph(events: Sequence[Mapping[str, Any]]) -> dict[str, Any
             "summary": event["summary"],
             "before_state": before_state[:500] if isinstance(before_state, str) else None,
             "after_state": after_state[:500] if isinstance(after_state, str) else None,
+            "interaction_method": interaction_method[:160] if isinstance(interaction_method, str) else None,
+            "shortcut": shortcut[:80] if isinstance(shortcut, str) else None,
+            "menu_path": menu_path[:240] if isinstance(menu_path, str) else None,
+            "parameters": {
+                str(key)[:80]: value[:160] if isinstance(value, str) else value
+                for key, value in list(parameters.items())[:30]
+                if isinstance(key, str) and (
+                    isinstance(value, (str, int, float, bool)) or value is None
+                )
+            } if isinstance(parameters, Mapping) else {},
             "visual_evidence": list(event.get("visual_evidence", [])),
             "audio_evidence": list(event.get("audio_evidence", [])),
             "ocr_evidence": list(event.get("ocr_evidence", [])),
@@ -218,11 +232,56 @@ def compare_blender_operation_graphs(
                 "audio": list(right_node.get("audio_evidence", [])),
                 "ocr": list(right_node.get("ocr_evidence", [])),
             },
+            "interaction_method_comparison": {
+                "first": left_node.get("interaction_method"),
+                "second": right_node.get("interaction_method"),
+                "different": (
+                    left_node.get("interaction_method") != right_node.get("interaction_method")
+                    if left_node.get("interaction_method") and right_node.get("interaction_method")
+                    else None
+                ),
+            },
+            "shortcut_comparison": {
+                "first": left_node.get("shortcut"),
+                "second": right_node.get("shortcut"),
+                "different": (
+                    left_node.get("shortcut") != right_node.get("shortcut")
+                    if left_node.get("shortcut") and right_node.get("shortcut")
+                    else None
+                ),
+            },
+            "menu_path_comparison": {
+                "first": left_node.get("menu_path"),
+                "second": right_node.get("menu_path"),
+                "different": (
+                    left_node.get("menu_path") != right_node.get("menu_path")
+                    if left_node.get("menu_path") and right_node.get("menu_path")
+                    else None
+                ),
+            },
+            "parameter_comparison": {
+                "first": dict(left_node.get("parameters", {})),
+                "second": dict(right_node.get("parameters", {})),
+            },
         })
+    matched_order = [pair["second_event_index"] for pair in pairs]
+    order_changed = any(
+        matched_order[index] > matched_order[index + 1]
+        for index in range(len(matched_order) - 1)
+    )
     return {
         "status": "compared",
         "method": "normalized_token_jaccard",
         "matches": pairs,
+        "order_comparison": {
+            "matched_operations_reordered": order_changed,
+            "interpretation": (
+                "Matched operations appear in a different relative order."
+                if order_changed else
+                "No order change was detected among the matched operations; this does not establish dependency."
+            ),
+            "causality_claimed": False,
+        },
         "unmatched_first_event_indexes": [
             node.get("event_index", index)
             for index, node in enumerate(left)
