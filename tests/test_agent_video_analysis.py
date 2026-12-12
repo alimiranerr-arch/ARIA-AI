@@ -667,3 +667,57 @@ def test_cross_video_comparison_reports_method_and_order_differences():
     assert bevel["parameter_comparison"]["second"]["segments"] == 5
     assert result["order_comparison"]["matched_operations_reordered"] is True
     assert result["order_comparison"]["causality_claimed"] is False
+
+
+
+def test_operation_graph_preserves_bounded_geometry_nodes_structure():
+    event = _event()
+    event["blender_context"] = {
+        "operation": "Geometry Nodes edit",
+        "node_graph": [{
+            "node_type": "GeometryNodeMeshCube",
+            "label": "Cube Primitive",
+            "inputs": [
+                {"socket": "Size", "value": "2.0"},
+                {"socket": "Vertices X", "value": "unknown"},
+            ],
+            "links": [{
+                "from_node": "Cube Primitive",
+                "from_socket": "Mesh",
+                "to_node": "Set Position",
+                "to_socket": "Geometry",
+            }],
+        }],
+    }
+
+    result = VideoAnalyzer(StaticProvider([event])).analyze(_request())
+    graph = result["operation_graph"]
+    node_graph = graph["nodes"][0]["geometry_node_graph"]
+
+    assert node_graph["available"] is True
+    assert node_graph["nodes"][0]["node_type"] == "GeometryNodeMeshCube"
+    assert node_graph["nodes"][0]["inputs"][0] == {"socket": "Size", "value": "2.0"}
+    assert node_graph["links"][0]["from_node"] == "Cube Primitive"
+    assert node_graph["links"][0]["to_socket"] == "Geometry"
+    assert "unknown" not in node_graph["nodes"][0]["inputs"][1]["value"].casefold()
+
+
+def test_operation_graph_bounds_geometry_node_structure():
+    from aria.agent_video_analysis import _bounded_geometry_node_graph
+
+    raw = [{
+        "node_type": "N" * 200,
+        "label": "L" * 200,
+        "inputs": [{"socket": "S" * 200, "value": "V" * 300}],
+        "links": [{
+            "from_node": "A" * 200, "from_socket": "B" * 200,
+            "to_node": "C" * 200, "to_socket": "D" * 200,
+        }] * 250,
+    }] * 150
+
+    result = _bounded_geometry_node_graph(raw)
+    assert len(result["nodes"]) == 100
+    assert len(result["links"]) == 200
+    assert len(result["nodes"][0]["inputs"]) == 1
+    assert len(result["nodes"][0]["inputs"][0]["value"]) == 160
+    assert len(result["links"][0]["from_node"]) == 120
