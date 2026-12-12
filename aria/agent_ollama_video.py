@@ -137,7 +137,11 @@ class OllamaLocalVideoProvider:
         transcript_items: list[tuple[int, Any]],
     ) -> str:
         frame_manifest = [
-            {"local_index": i, "video_timestamp_seconds": frame.timestamp_seconds}
+            {
+                "local_index": i,
+                "video_timestamp_seconds": frame.timestamp_seconds,
+                "sampling_kind": frame.sampling_kind,
+            }
             for i, (_, frame) in enumerate(frame_items)
         ]
         transcript_manifest = [
