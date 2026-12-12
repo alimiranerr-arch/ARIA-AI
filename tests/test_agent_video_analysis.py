@@ -214,3 +214,50 @@ def test_composed_video_pipeline_uses_timestamped_audio_and_visual_evidence(tmp_
     assert result["transcription_status"] == "completed"
     assert result["timestamped_transcript_segments"] == 1
     assert result["analysis"]["events"][0]["event_type"] == "modifier"
+
+
+
+class AnswerProvider(StaticProvider):
+    def answer(self, request, events):
+        return {
+            "text": "The tutorial shows a modifier being added.",
+            "event_evidence": [0],
+            "confidence": 0.9,
+            "uncertainty": "",
+        }
+
+
+def test_video_question_answer_cites_timeline_events():
+    analyzer = VideoAnalyzer(AnswerProvider([_event()]))
+    request = VideoAnalyzer.build_request(
+        duration_seconds=5.0,
+        frame_paths=["frames/frame-0001.jpg"],
+        frame_timestamps=[1.0],
+        user_question="What happens in this part?",
+    )
+
+    result = analyzer.analyze(request)
+
+    assert result["answer_status"] == "completed"
+    assert result["answer"]["event_evidence"] == [0]
+    assert result["answer"]["evidence_details"][0]["start_seconds"] == 1.0
+
+
+def test_video_question_answer_rejects_unknown_event_citation():
+    class InvalidAnswerProvider(StaticProvider):
+        def answer(self, request, events):
+            return {
+                "text": "Unsupported answer.",
+                "event_evidence": [9],
+                "confidence": 0.9,
+                "uncertainty": "",
+            }
+
+    request = VideoAnalyzer.build_request(
+        duration_seconds=5.0,
+        frame_paths=["frames/frame-0001.jpg"],
+        frame_timestamps=[1.0],
+        user_question="What happens?",
+    )
+    with pytest.raises(VideoAnalysisError, match="event indexes"):
+        VideoAnalyzer(InvalidAnswerProvider([_event()])).analyze(request)
