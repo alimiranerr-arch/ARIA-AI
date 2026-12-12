@@ -28,6 +28,7 @@ def test_tesseract_ocr_returns_timestamp_and_normalized_word_boxes(tmp_path: Pat
         assert args[0] == "tesseract"
         assert args[-1] == "tsv"
         assert kwargs["shell"] is False
+        assert kwargs["stderr"] == subprocess.DEVNULL
         return SimpleNamespace(returncode=0, stdout=tsv, stderr=b"")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
