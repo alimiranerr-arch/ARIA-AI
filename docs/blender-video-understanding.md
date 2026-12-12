@@ -89,7 +89,10 @@ Do not hallucinate hidden settings from the final render.
 - `aria/agent_video_analysis.py` defines a provider-neutral, evidence-indexed
   analysis contract and validates timestamped events, including temporal
   alignment between cited frame, transcript, and OCR evidence. Results include
-  frame paths, timestamps, transcript excerpts, and OCR box details.
+  frame paths, timestamps, transcript excerpts, and OCR box details. It also
+  builds a chronological Blender operation graph from validated events, with
+  evidence references and optional before/after state continuity markers.
+  Graph edges mean "next observed event" only; they do not claim causation.
 - `aria/agent_ollama_video.py` can send bounded local JPEG frame batches to an
   explicitly installed Ollama vision model over loopback only. It can also
   answer a question from the validated event ledger and cite event indexes.
@@ -167,7 +170,8 @@ production-ready.
 
 ### C. Cross-modal reasoning
 - Align speech segments with visual operations.
-- Build an ordered operation ledger and dependency graph.
+- Extend the current chronological operation graph into a reviewed dependency
+  graph; do not infer prerequisites or causality from temporal order alone.
 - Support questions such as “Which modifier was added?”, “What changed after
   this node was connected?”, and “At what point did the camera move?”
 - Answer with timestamp citations and uncertainty.
