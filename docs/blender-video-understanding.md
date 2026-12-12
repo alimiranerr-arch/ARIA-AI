@@ -86,6 +86,36 @@ Do not hallucinate hidden settings from the final render.
 - `training/video_transcript_ingest.py` parses user-supplied SRT/VTT captions
   into timestamped review records; training approval remains false.
 
+## Wiring the current local prototype
+
+The trusted application can compose the current adapters like this after the
+user has installed FFmpeg and a compatible vision model in Ollama:
+
+```python
+from aria.agent_kernel import ToolRegistry
+from aria.agent_video import VideoIntake
+from aria.agent_video_analysis import VideoAnalyzer
+from aria.agent_ollama_video import OllamaLocalVideoProvider
+from aria.agent_video_pipeline import BlenderVideoPipeline
+
+workspace = "/path/to/authorized/video-workspace"
+vision = OllamaLocalVideoProvider(
+    workspace,
+    model="name-of-a-vision-model-already-installed-locally",
+)
+pipeline = BlenderVideoPipeline(
+    VideoIntake(workspace),
+    VideoAnalyzer(vision),
+)
+registry = ToolRegistry()
+pipeline.register(registry)
+```
+
+This enables the `video.analyze_file` tool for local visual analysis. Without
+an injected timestamped ASR provider, the pipeline extracts the audio track
+but cannot align spoken narration to Blender actions. The example does not
+download a model or make the feature production-ready.
+
 ## Milestones
 
 ### A. Reliable media timeline
