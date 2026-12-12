@@ -128,10 +128,11 @@ def _build_operation_graph(events: Sequence[Mapping[str, Any]]) -> dict[str, Any
 def _operation_tokens(node: Mapping[str, Any]) -> frozenset[str]:
     """Normalize visible operation labels without external semantic guessing."""
     import re
-    raw = " ".join(
-        str(node.get(key, ""))
-        for key in ("operation", "event_type", "summary")
-    ).casefold()
+    operation = str(node.get("operation", "")).strip()
+    event_type = str(node.get("event_type", "")).strip()
+    if not operation or operation.casefold() == "unknown":
+        operation = str(node.get("summary", ""))
+    raw = f"{operation} {event_type}".casefold()
     return frozenset(token for token in re.findall(r"[a-z0-9_]+", raw) if len(token) > 1)
 
 
