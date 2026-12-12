@@ -246,6 +246,9 @@ class VideoKnowledgeStore:
             connection.close()
         ranked = []
         for row in rows:
+            # Rejected observations must never re-enter learner-facing retrieval.
+            if row["review_status"] == "rejected":
+                continue
             tokens = _search_tokens(row["search_text"])
             overlap = terms & tokens
             if overlap:
