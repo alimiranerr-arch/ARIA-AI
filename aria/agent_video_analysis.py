@@ -92,10 +92,13 @@ def _bounded_geometry_node_graph(value: Any) -> dict[str, Any]:
             for raw_link in list(node_links)[:100]:
                 if isinstance(raw_link, Mapping):
                     source, target = raw_link.get("from_socket"), raw_link.get("to_socket")
+                    source_node, target_node = raw_link.get("from_node"), raw_link.get("to_node")
                     if isinstance(source, str) and isinstance(target, str):
                         links.append({
                             "node_label": label[:120],
+                            "from_node": source_node[:120] if isinstance(source_node, str) else None,
                             "from_socket": source[:100],
+                            "to_node": target_node[:120] if isinstance(target_node, str) else None,
                             "to_socket": target[:100],
                         })
         nodes.append({
