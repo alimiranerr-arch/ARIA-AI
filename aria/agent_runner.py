@@ -14,6 +14,7 @@ from aria.agent_executor import AgentExecutor, PlanExecutionReport
 from aria.agent_kernel import AgentKernel, TaskContext
 from aria.agent_planner import TaskPlan
 from aria.agent_planner_interface import PlannerProvider, request_plan
+from aria.agent_video_pipeline import BlenderVideoPipeline
 
 
 @dataclass(frozen=True)
@@ -25,16 +26,30 @@ class AgentRunResult:
 class AgentRunner:
     """Connect planner, registry allowlist, and executor without granting rights."""
 
-    def __init__(self, kernel: AgentKernel, planner: PlannerProvider, *, control: AgentControl | None = None) -> None:
+    def __init__(
+        self,
+        kernel: AgentKernel,
+        planner: PlannerProvider,
+        *,
+        control: AgentControl | None = None,
+        video_pipeline: BlenderVideoPipeline | None = None,
+    ) -> None:
         if not isinstance(kernel, AgentKernel):
             raise TypeError("kernel must be an AgentKernel")
         if not callable(getattr(planner, "create_plan", None)):
             raise TypeError("planner must implement create_plan(request)")
         if control is not None and not isinstance(control, AgentControl):
             raise TypeError("control must be an AgentControl")
+        if video_pipeline is not None and not isinstance(video_pipeline, BlenderVideoPipeline):
+            raise TypeError("video_pipeline must be a BlenderVideoPipeline")
         self.kernel = kernel
         self.planner = planner
         self.control = control
+        self.video_pipeline = video_pipeline
+        # Register before the executor/planner runs so the planner's trusted
+        # allowlist includes video.analyze_file from its first request.
+        if self.video_pipeline is not None:
+            self.video_pipeline.register(self.kernel.tools)
         self.executor = AgentExecutor(kernel, control=control)
 
     def run(
