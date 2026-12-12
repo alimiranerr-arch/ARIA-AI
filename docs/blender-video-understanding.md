@@ -70,6 +70,12 @@ Do not hallucinate hidden settings from the final render.
   Extracted frames include FFmpeg presentation
   timestamps parsed from the frame log; extraction fails closed if timestamps
   cannot be matched to output frames.
+- `aria/agent_video.py` also offers scene-aware sampling: the pipeline reserves
+  part of its bounded frame budget for uniform coverage of the whole video and
+  part for FFmpeg-detected visual scene changes. It merges the two timelines
+  and removes near-duplicate timestamps. This helps catch major UI transitions,
+  but does not guarantee capture of every mouse click, keystroke, or brief
+  parameter edit.
 - `aria/agent_video_pipeline.py` composes the media and analysis adapters into the workspace-scoped `video.analyze_file` Agent tool.
 - `aria/agent_audio.py` validates WAV input and delegates to an explicitly
   injected transcription callable. It accepts plain text or timestamped
@@ -135,7 +141,8 @@ make the feature production-ready.
 ### A. Reliable media timeline
 - Verify FFmpeg presentation timestamps against real sample videos on supported
   platforms.
-- Add scene-change-aware and question-focused frame sampling.
+- Evaluate scene-change-aware sampling on real Blender tutorials; add
+  question-focused resampling around uncertain events and important actions.
 - Integrate a vetted ASR provider that emits timestamped segments and language
   metadata; the current audio adapter accepts this format, but no ASR model is
   bundled.
