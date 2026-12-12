@@ -164,21 +164,49 @@ def summarize_dataset(documents: list[dict[str, str]]) -> dict:
 def split_documents(
     documents: list[dict[str, str]], seed: int = 42
 ) -> dict[str, list[dict[str, str]]]:
-    if len(documents) < 3:
-        raise ValueError("At least three unique documents are required for 3 splits")
-    shuffled = list(documents)
-    random.Random(seed).shuffle(shuffled)
-    count = len(shuffled)
-    train_count = max(1, int(count * 0.8))
-    validation_count = max(1, int(count * 0.1))
-    if train_count + validation_count >= count:
-        train_count = count - 2
-        validation_count = 1
-    return {
-        "train": shuffled[:train_count],
-        "validation": shuffled[train_count : train_count + validation_count],
-        "test": shuffled[train_count + validation_count :],
+    """Split by source URL so records from one video cannot leak across splits."""
+    groups: dict[str, list[dict[str, str]]] = {}
+    for document in documents:
+        source_key = document.get("source_url")
+        if not isinstance(source_key, str) or not source_key.strip():
+            raise ValueError("Every document needs a source_url for leakage-safe splitting")
+        groups.setdefault(source_key.strip(), []).append(document)
+    if len(groups) < 3:
+        raise ValueError(
+            "At least three distinct source URLs are required for train/validation/test splits"
+        )
+
+    rng = random.Random(seed)
+    source_keys = list(groups)
+    rng.shuffle(source_keys)
+    # Keep every source intact. Assign one source to each split first, then
+    # greedily place remaining sources into the split furthest below its target.
+    source_keys.sort(key=lambda key: len(groups[key]), reverse=True)
+    total = len(documents)
+    targets = {
+        "train": total * 0.8,
+        "validation": total * 0.1,
+        "test": total * 0.1,
     }
+    splits: dict[str, list[dict[str, str]]] = {
+        "train": [],
+        "validation": [],
+        "test": [],
+    }
+    for index, source_key in enumerate(source_keys):
+        if index == 0:
+            destination = "train"
+        elif index == 1:
+            destination = "validation"
+        elif index == 2:
+            destination = "test"
+        else:
+            destination = max(
+                splits,
+                key=lambda name: targets[name] - len(splits[name]),
+            )
+        splits[destination].extend(groups[source_key])
+    return splits
 
 
 def main() -> None:
