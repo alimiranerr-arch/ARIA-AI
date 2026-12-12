@@ -564,9 +564,20 @@ def _build_programming_teaching_module(
             for item in ocr_details[:30] if isinstance(item, Mapping) and item.get("text")
         ]
         step_number = len(lessons) + 1
+        code_review = {
+            "source_code_is_complete": False,
+            "syntax_or_runtime_correctness_verified": False,
+            "dependencies_verified": False,
+            "security_review_required": bool(code or command),
+            "check_for_embedded_secrets": bool(code or command),
+            "check_for_destructive_file_or_system_actions": bool(command or code),
+            "check_network_and_external_side_effects": bool(command or code),
+            "never_auto_execute_source_code_or_commands": True,
+        }
         lesson = {
             "lesson_step": step_number,
             "event_type": event_type,
+            "code_review": code_review,
             "heading": (concept or api or command or event_type.replace("_", " ").title())[:160],
             "what_the_source_explains": summary[:MAX_TEXT_CHARS],
             "language": language,
@@ -618,6 +629,19 @@ def _build_programming_teaching_module(
         "language_scope": "Only languages explicitly identified by source evidence are named.",
         "lesson_steps": lessons,
         "practice_exercises": exercises[:MAX_EVENTS],
+        "practice_safety": {
+            "auto_execution_enabled": False,
+            "unknown_commands_may_be_run": False,
+            "use_separate_practice_workspace": True,
+            "inspect_code_and_dependencies_before_execution": True,
+            "never_enter_passwords_api_keys_or_personal_data_into_examples": True,
+            "verify destructive_or_network_actions_before_use": True,
+            "note": (
+                "Video-derived code and commands are untrusted examples. ARIA records and explains "
+                "them but must not execute them automatically. A human should inspect the code, "
+                "dependencies, permissions, and side effects before trying it in a separate workspace."
+            ),
+        },
         "review_questions": [
             {
                 "question": f"What did the source demonstrate in step {item['lesson_step']}?",
@@ -633,14 +657,16 @@ def _build_programming_teaching_module(
             "steps_with_commands": sum(1 for item in lessons if item["command_observed"]),
             "steps_with_errors": sum(1 for item in lessons if item["error_observed"]),
             "steps_requiring_review": sum(1 for item in lessons if item["review_required"]),
+            "steps_with_code_safety_review": sum(1 for item in lessons if item["code_review"]["security_review_required"]),
             "practice_exercises": len(exercises),
         },
         "not_a_certified_course": True,
         "limitations": (
             "This is an outline reconstructed from analyzed frames, OCR, and transcript evidence. "
             "It is not proof that code is complete, correct, secure, or executable. Missing code, "
-            "dependencies, setup steps, and expected outputs must not be invented; review and run "
-            "examples in an isolated practice environment before relying on them."
+            "dependencies, setup steps, and expected outputs must not be invented. Source code "
+            "and commands are never auto-executed; inspect permissions, secrets, dependencies, "
+            "network access, and destructive side effects before any manual practice."
         ),
     }
 
