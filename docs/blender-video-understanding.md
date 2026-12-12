@@ -97,9 +97,14 @@ Do not hallucinate hidden settings from the final render.
   analyzed tutorial graphs using transparent normalized-token overlap, prioritizing
   the operation label and event type. Candidate matches retain each video's own
   timestamps and visual/audio/OCR evidence references. Unmatched operations are
-  reported separately. This is lexical similarity, not proof that two workflows
-  are semantically identical; it does not retain videos, create a training corpus,
-  or update model weights.
+  reported separately. It also reports visible interaction-method, shortcut,
+  menu-path, and parameter differences when the analyzer supplied those fields,
+  and flags relative-order changes among matched operations. Unknown or unreadable
+  values remain unavailable. This is lexical similarity, not proof that two
+  workflows are semantically identical; order is not dependency or causality.
+  It does not retain videos, create a training corpus, or update model weights.
+  The comparison is available as the workspace tool
+  `video.compare_blender_graphs`.
 
 - `aria/agent_ollama_video.py` can send bounded local JPEG frame batches to an
   explicitly installed Ollama vision model over loopback only. It can also
