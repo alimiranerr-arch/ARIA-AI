@@ -168,6 +168,67 @@ class VideoSourceCatalog:
         self._write(data)
         return {"status": "added", "source": source}
 
+    def review_curriculum_source(
+        self,
+        source_id: str,
+        *,
+        confirmed_source_id: str,
+        decision: str,
+        language_match: bool,
+        ratings: dict[str, int],
+        reviewer_note: str = "",
+    ) -> dict[str, Any]:
+        """Record a human quality review; never infer content or grant media rights."""
+        if not isinstance(source_id, str) or not re.fullmatch(r"youtube-[A-Za-z0-9_-]{11}", source_id):
+            raise VideoSourceCatalogError("A valid catalog source_id is required")
+        if confirmed_source_id != source_id:
+            raise VideoSourceCatalogError("Explicit source ID confirmation is required")
+        if decision not in {"accepted", "rejected", "needs_correction"}:
+            raise VideoSourceCatalogError("decision must be accepted, rejected, or needs_correction")
+        if type(language_match) is not bool:
+            raise VideoSourceCatalogError("language_match must be boolean")
+        required_ratings = {
+            "topic_relevance", "level_fit", "coverage_completeness",
+            "teaching_clarity", "practical_examples",
+        }
+        if not isinstance(ratings, dict) or set(ratings) != required_ratings:
+            raise VideoSourceCatalogError("All five quality ratings are required")
+        if any(type(value) is not int or not 1 <= value <= 5 for value in ratings.values()):
+            raise VideoSourceCatalogError("Quality ratings must be integers from 1 to 5")
+        if not isinstance(reviewer_note, str) or len(reviewer_note) > 1000:
+            raise VideoSourceCatalogError("reviewer_note must be at most 1000 characters")
+        if decision == "accepted" and (not language_match or min(ratings.values()) < 3):
+            raise VideoSourceCatalogError("Acceptance requires a language match and ratings of at least 3")
+        data = self._read()
+        source = next((item for item in data["sources"] if isinstance(item, dict) and item.get("source_id") == source_id), None)
+        if source is None:
+            raise VideoSourceCatalogError("Source was not found in the catalog")
+        if source.get("domain") != "programming" or not source.get("curriculum_track_id"):
+            raise VideoSourceCatalogError("Only a programming curriculum source can use this review")
+        source["review_status"] = decision
+        source["quality_review"] = {
+            "reviewed_at": datetime.now(timezone.utc).isoformat(),
+            "language_match": language_match,
+            "ratings_1_to_5": dict(ratings),
+            "average_rating": round(sum(ratings.values()) / len(ratings), 2),
+            "reviewer_note": reviewer_note.strip(),
+            "method": "human_supplied_assessment",
+        }
+        # Rights and training approval are independent and remain unchanged.
+        source["approved_for_training"] = False
+        source["model_weights_updated"] = False
+        self._write(data)
+        return {
+            "status": "review_recorded",
+            "source_id": source_id,
+            "review_status": decision,
+            "quality_review": source["quality_review"],
+            "rights_status": source.get("rights_status", "unknown"),
+            "approved_for_training": False,
+            "model_weights_updated": False,
+            "note": "This records a human assessment only; it does not verify playback, grant rights, ingest media, or train ARIA.",
+        }
+
     def curriculum_slot_status(self, *, curriculum_track_id: str | None = None) -> dict[str, Any]:
         """Show the four planned source slots for each language, without inventing URLs."""
         curriculum_path = self.root / "training" / "programming_language_curriculum.json"
@@ -273,6 +334,23 @@ class VideoSourceCatalog:
             required_arguments=("url", "domain"),
             max_argument_bytes=4096,
             max_result_bytes=16384,
+        ))
+        registry.register(ToolSpec(
+            "video.catalog_review_curriculum_source",
+            lambda args: self.review_curriculum_source(
+                args["source_id"],
+                confirmed_source_id=args["confirmed_source_id"],
+                decision=args["decision"],
+                language_match=args["language_match"],
+                ratings=args["ratings"],
+                reviewer_note=args.get("reviewer_note", ""),
+            ),
+            PermissionTier.WORKSPACE,
+            "Record a human quality assessment for a catalogued programming lesson; this does not verify rights or train the model.",
+            argument_types={"source_id": str, "confirmed_source_id": str, "decision": str, "language_match": bool, "ratings": dict, "reviewer_note": str},
+            required_arguments=("source_id", "confirmed_source_id", "decision", "language_match", "ratings"),
+            max_argument_bytes=8192,
+            max_result_bytes=8192,
         ))
         registry.register(ToolSpec(
             "video.curriculum_slots",
