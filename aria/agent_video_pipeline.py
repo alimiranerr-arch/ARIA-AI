@@ -1,0 +1,113 @@
+"""High-level local Blender video analysis orchestration for Agent Mode.
+
+This composes local FFmpeg preprocessing, an optional timestamped ASR adapter,
+and a provider-backed VideoAnalyzer. It does not bundle or train any model.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from aria.agent_audio import AudioTranscriber
+from aria.agent_kernel import PermissionTier, ToolRegistry, ToolSpec
+from aria.agent_video import VideoIntake
+from aria.agent_video_analysis import VideoAnalyzer
+
+
+class BlenderVideoPipeline:
+    """Compose media intake and evidence-grounded Blender analysis."""
+
+    def __init__(
+        self,
+        intake: VideoIntake,
+        analyzer: VideoAnalyzer,
+        *,
+        audio_transcriber: AudioTranscriber | None = None,
+    ) -> None:
+        if not isinstance(intake, VideoIntake):
+            raise TypeError("intake must be a VideoIntake")
+        if not isinstance(analyzer, VideoAnalyzer):
+            raise TypeError("analyzer must be a VideoAnalyzer")
+        if audio_transcriber is not None and not isinstance(audio_transcriber, AudioTranscriber):
+            raise TypeError("audio_transcriber must be an AudioTranscriber")
+        self.intake = intake
+        self.analyzer = analyzer
+        self.audio_transcriber = audio_transcriber
+
+    def analyze_file(
+        self,
+        relative_path: str,
+        output_directory: str,
+        *,
+        interval_seconds: int = 2,
+        max_frames: int = 120,
+        user_question: str = "",
+    ) -> dict[str, Any]:
+        metadata = self.intake.probe(relative_path)
+        extracted = self.intake.extract_frames(
+            relative_path,
+            output_directory,
+            interval_seconds=interval_seconds,
+            max_frames=max_frames,
+        )
+        transcript_segments: list[dict[str, Any]] = []
+        transcript_status = "no_audio_stream"
+        transcript_text = None
+
+        if metadata.has_audio:
+            if self.audio_transcriber is None:
+                transcript_status = "provider_not_configured"
+            else:
+                audio_file = output_directory.rstrip("/") + "/audio.wav"
+                audio_result = self.intake.extract_audio(relative_path, audio_file)
+                transcription = self.audio_transcriber.transcribe(audio_result["audio_file"])
+                transcript_status = transcription["status"]
+                transcript_text = transcription.get("transcript")
+                if transcription.get("timestamps_available"):
+                    transcript_segments = transcription.get("timestamped_segments") or []
+
+        frames = extracted["frames"]
+        request = self.analyzer.build_request(
+            duration_seconds=metadata.duration_seconds,
+            frame_paths=[frame["path"] for frame in frames],
+            frame_timestamps=[frame["timestamp_seconds"] for frame in frames],
+            transcript=transcript_segments,
+            user_question=user_question,
+            domain="blender",
+        )
+        analysis = self.analyzer.analyze(request)
+        return {
+            "status": "completed",
+            "source": relative_path,
+            "duration_seconds": metadata.duration_seconds,
+            "frame_count": extracted["frame_count"],
+            "frame_directory": extracted["output_directory"],
+            "transcription_status": transcript_status,
+            "timestamped_transcript_segments": len(transcript_segments),
+            "transcript_text_without_timestamps": transcript_text if not transcript_segments else None,
+            "analysis": analysis,
+        }
+
+    def register(self, registry: ToolRegistry) -> None:
+        """Register the composed local-video workflow as one workspace tool."""
+        registry.register(ToolSpec(
+            "video.analyze_file",
+            lambda arguments: self.analyze_file(
+                arguments["path"],
+                arguments["output_directory"],
+                interval_seconds=arguments.get("interval_seconds", 2),
+                max_frames=arguments.get("max_frames", 120),
+                user_question=arguments.get("user_question", ""),
+            ),
+            PermissionTier.WORKSPACE,
+            "Inspect and analyze an authorized local Blender tutorial video with timestamped evidence.",
+            argument_types={
+                "path": str,
+                "output_directory": str,
+                "interval_seconds": int,
+                "max_frames": int,
+                "user_question": str,
+            },
+            required_arguments=("path", "output_directory"),
+            max_argument_bytes=16_384,
+            max_result_bytes=1_048_576,
+        ))
