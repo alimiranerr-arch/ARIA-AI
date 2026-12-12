@@ -323,3 +323,43 @@ def test_video_request_rejects_invalid_sampling_labels():
             frame_timestamps=[1.0],
             frame_kinds=["guess"],
         )
+
+
+def test_video_event_can_cite_timestamped_ocr_observation():
+    request = VideoAnalyzer.build_request(
+        duration_seconds=5.0,
+        frame_paths=["frames/frame.jpg"],
+        frame_timestamps=[1.0],
+        ocr_observations=[{
+            "frame_index": 0,
+            "timestamp_seconds": 1.0,
+            "text": "Bevel",
+            "confidence": 0.92,
+            "bbox_normalized": [0.1, 0.2, 0.3, 0.1],
+        }],
+    )
+    event = _event()
+    event["visual_evidence"] = []
+    event["ocr_evidence"] = [0]
+
+    result = VideoAnalyzer(StaticProvider([event])).analyze(request)
+
+    assert result["events"][0]["ocr_evidence"] == [0]
+    assert result["events"][0]["ocr_evidence_details"][0]["text"] == "Bevel"
+    assert result["events"][0]["ocr_evidence_details"][0]["timestamp_seconds"] == 1.0
+
+
+def test_video_request_rejects_ocr_timestamp_not_matching_frame():
+    with pytest.raises(VideoAnalysisError, match="timestamp must match"):
+        VideoAnalyzer.build_request(
+            duration_seconds=5.0,
+            frame_paths=["frames/frame.jpg"],
+            frame_timestamps=[1.0],
+            ocr_observations=[{
+                "frame_index": 0,
+                "timestamp_seconds": 2.0,
+                "text": "Bevel",
+                "confidence": 0.92,
+                "bbox_normalized": [0.1, 0.2, 0.3, 0.1],
+            }],
+        )
