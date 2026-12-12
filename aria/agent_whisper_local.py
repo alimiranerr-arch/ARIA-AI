@@ -26,9 +26,9 @@ class FasterWhisperLocalTranscriber:
         model_path = Path(model_directory).expanduser().resolve(strict=True)
         if not model_path.is_dir():
             raise ValueError("Faster-Whisper model must be an existing local directory")
-        if device not in {"cpu", "cuda"}:
+        if not isinstance(device, str) or device not in {"cpu", "cuda"}:
             raise ValueError("device must be cpu or cuda")
-        if compute_type not in {"int8", "int8_float16", "float16", "float32"}:
+        if not isinstance(compute_type, str) or compute_type not in {"int8", "int8_float16", "float16", "float32"}:
             raise ValueError("Unsupported Faster-Whisper compute_type")
         if type(beam_size) is not int or not 1 <= beam_size <= 10:
             raise ValueError("beam_size must be between 1 and 10")
