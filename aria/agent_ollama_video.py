@@ -183,6 +183,9 @@ class OllamaLocalVideoProvider:
                     "mode": "visible mode or unknown",
                     "objects": ["visible object names only"],
                     "operation": "visible operation or unknown",
+                    "interaction_method": "keyboard shortcut, menu, toolbar, search, or unknown; only when evidenced",
+                    "shortcut": "exact shortcut only if clearly shown or spoken; otherwise unknown",
+                    "menu_path": "visible menu path only, otherwise unknown",
                     "shortcuts": ["only if clearly shown or spoken"],
                     "parameters": {"visible control name": "legible value only"},
                     "node_graph": [{
