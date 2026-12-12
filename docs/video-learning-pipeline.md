@@ -51,6 +51,12 @@
   recipe explicitly labels ordering as observed chronology, not causal
   dependency. It remains a non-executable draft and is never marked ready to
   replay automatically.
+- Blender analysis also emits a learner-facing `teaching_module` draft:
+  evidence-linked lesson steps, explicit learning objectives, source-grounded
+  self-check questions, and a guided-repeat exercise only when the source
+  actually exposes a repeat method. Missing actions, parameters, state
+  transitions, and prerequisites are marked as missing rather than invented.
+  This is an educational outline, not a validated course or proof of learning.
 - `aria/agent_video.py` provides a bounded scene-aware sampler used by the
   composed pipeline. It combines uniform full-video coverage with FFmpeg-
   detected visual scene changes. When timestamped narration is available, the
