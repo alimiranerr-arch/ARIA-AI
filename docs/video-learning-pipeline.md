@@ -93,6 +93,14 @@
   default; cross-domain linking requires an explicit flag. Rejected records are
   excluded, pending records are visibly labelled, and the result explicitly
   warns that lexical overlap does not prove semantic equivalence or causation.
+- `video.knowledge_compare` compares only explicitly observed scalar values
+  stored under the same structured field name (for example, a captured
+  parameter) across different sources. It returns both source references,
+  timestamps, evidence indexes, and the differing values for human review.
+  Different values are not automatically called contradictions: software
+  versions, settings, contexts, or extraction mistakes may explain them.
+  Rejected records are excluded, and pending records can be filtered out.
+  Neither tool merges records or approves model training.
   This is a transparent relationship hint, not a semantic knowledge graph.
   The library is durable across process restarts but is local to the configured
   workspace.
