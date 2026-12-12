@@ -345,14 +345,12 @@ class VideoKnowledgeStore:
             for candidate in eligible:
                 if candidate["record_id"] == seed["record_id"]:
                     continue
-                if candidate["source_id"] == seed["source_id"] and candidate["event_index"] if "event_index" in candidate.keys() else False:
+                if not allow_cross_domain and candidate["domain"] != seed["domain"]:
                     continue
                 shared = seed_terms & token_sets[candidate["record_id"]]
                 # Require at least two shared terms, or one distinctive technical token.
                 distinctive = {term for term in shared if len(term) >= 5 or any(ch in term for ch in "+#_.")}
                 if len(shared) < 2 and not distinctive:
-                    continue
-                if domain is not None and not allow_cross_domain and candidate["domain"] != domain:
                     continue
                 score = len(shared) / max(1, len(seed_terms))
                 candidates.append((score, candidate, shared))
