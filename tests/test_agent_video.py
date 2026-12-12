@@ -1,0 +1,74 @@
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+import aria.agent_video as video_module
+from aria.agent_video import VideoIntake, VideoIntakeError
+
+
+def test_extract_frames_returns_ffmpeg_presentation_timestamps(tmp_path: Path, monkeypatch):
+    source = tmp_path / "lesson.mp4"
+    source.write_bytes(b"placeholder-video")
+
+    def fake_run(args, **_kwargs):
+        if args[0] == "ffprobe":
+            payload = {
+                "streams": [{"codec_type": "video", "width": 1280, "height": 720}],
+                "format": {"duration": "4.0"},
+            }
+            return SimpleNamespace(
+                returncode=0,
+                stdout=json.dumps(payload).encode("utf-8"),
+                stderr=b"",
+            )
+        if args[0] == "ffmpeg":
+            pattern = args[-1]
+            Path(pattern.replace("%04d", "0001")).write_bytes(b"jpeg-one")
+            Path(pattern.replace("%04d", "0002")).write_bytes(b"jpeg-two")
+            return SimpleNamespace(
+                returncode=0,
+                stdout=b"",
+                stderr=(
+                    b"[Parsed_showinfo] n:0 pts:25 pts_time:0.250000\n"
+                    b"[Parsed_showinfo] n:1 pts:275 pts_time:2.750000\n"
+                ),
+            )
+        raise AssertionError("Unexpected subprocess")
+
+    monkeypatch.setattr(video_module.subprocess, "run", fake_run)
+    intake = VideoIntake(tmp_path)
+    result = intake.extract_frames(
+        "lesson.mp4", "frames", interval_seconds=2, max_frames=10
+    )
+
+    assert result["timestamps_seconds"] == [0.25, 2.75]
+    assert result["frames"][0]["path"] == "frames/frame-0001.jpg"
+    assert result["frames"][1]["timestamp_seconds"] == 2.75
+
+
+def test_extract_frames_fails_if_exact_timestamps_are_missing(tmp_path: Path, monkeypatch):
+    source = tmp_path / "lesson.mp4"
+    source.write_bytes(b"placeholder-video")
+
+    def fake_run(args, **_kwargs):
+        if args[0] == "ffprobe":
+            payload = {
+                "streams": [{"codec_type": "video", "width": 640, "height": 480}],
+                "format": {"duration": "4.0"},
+            }
+            return SimpleNamespace(
+                returncode=0,
+                stdout=json.dumps(payload).encode("utf-8"),
+                stderr=b"",
+            )
+        pattern = args[-1]
+        Path(pattern.replace("%04d", "0001")).write_bytes(b"jpeg-one")
+        return SimpleNamespace(returncode=0, stdout=b"", stderr=b"no timestamps")
+
+    monkeypatch.setattr(video_module.subprocess, "run", fake_run)
+    intake = VideoIntake(tmp_path)
+
+    with pytest.raises(VideoIntakeError, match="timestamps"):
+        intake.extract_frames("lesson.mp4", "frames", max_frames=1)
