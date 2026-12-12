@@ -259,3 +259,18 @@ similar visible result. It does not establish that the final meshes are
 equivalent, that the workflows are interchangeable, or that the same result
 was reached. Both videos still need visual review, and the bounded candidate
 scan may report truncation for large comparisons.
+
+
+### Evidence-linked procedure drafts
+
+Blender analysis responses now include a `procedure_recipe` draft assembled from
+the chronological operation graph. Each observed step can include its timestamp,
+operation and summary, visible interaction method/shortcut/menu path, bounded
+parameter values, described before/after state, viewport outcome, confidence,
+uncertainty, and visual/audio/OCR evidence indexes.
+
+The recipe is deliberately marked `execution_ready: false`. It is a
+human-reviewable reconstruction, not an executable Blender script or a
+guaranteed complete tutorial. Scene sampling can miss brief actions; hidden UI,
+unreadable values, skipped intermediate states, and ambiguous narration must
+be checked against the cited source frames before someone follows the steps.
