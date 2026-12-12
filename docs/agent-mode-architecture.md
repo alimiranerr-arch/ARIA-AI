@@ -88,3 +88,17 @@ Still missing for a user-facing Agent Mode:
 - audio transcription, trained multimodal video reasoning, and end-to-end evaluation.
 
 The current ARIA Transformer remains an experimental randomly initialized prototype, not a capable general-purpose model. Tool adapters require explicit trusted setup. Do not describe a capability as complete until it runs end-to-end and passes the final acceptance suite.
+
+
+## Video learning tool in AgentRunner
+
+The video pipeline is optional and is not silently created. Application code
+must explicitly construct a `BlenderVideoPipeline` (for example with
+`BlenderVideoPipeline.with_local_ollama(intake, model="...")`) and pass it as
+`video_pipeline=` to `AgentRunner`. The runner registers its
+workspace-scoped `video.analyze_file` tool before the first planning request,
+so the planner allowlist can include it. Use a user-authorized local video path,
+a workspace-relative output directory, and choose `domain="programming"` or
+`domain="blender"`. The model must already be installed in the local Ollama
+instance; this wiring does not install models, obtain video rights, or analyze
+anything until the registered tool is actually invoked.
