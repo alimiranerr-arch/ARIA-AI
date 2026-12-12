@@ -313,3 +313,17 @@ languages, UI scales, and tutorial styles.
   content extraction, human/evidence review, and creation of searchable
   knowledge records. Model-weight training is a separate optional process and
   is never implied by adding or analyzing a source.
+
+## One-call local Ollama wiring
+
+Applications that already have a configured `VideoIntake` can construct the
+pipeline with `BlenderVideoPipeline.with_local_ollama(intake, model="...")`.
+This explicitly connects `OllamaLocalVideoProvider` to `VideoAnalyzer` and
+keeps optional ASR/OCR providers injectable. The model name must refer to a
+vision-capable model already installed in the local Ollama instance. This
+factory does not install, download, or preflight the model, and it does not
+make remote requests; Ollama access remains restricted to a loopback endpoint.
+Call `analyze_file(..., domain="programming")` for software tutorials or
+`domain="blender"` for Blender tutorials. If no local vision model is
+available, analysis cannot proceed; no video has been analyzed merely by
+constructing the pipeline.
