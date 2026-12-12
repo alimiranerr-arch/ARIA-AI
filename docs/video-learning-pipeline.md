@@ -34,8 +34,19 @@
 - `aria/agent_video_pipeline.py` composes local media intake, optional
   timestamped transcription and OCR, and domain-specific analysis into the
   workspace-scoped `video.analyze_file` Agent tool. Its `domain` argument
-  selects `blender`, `programming`, or `general`. OCR can be disabled by
-  omitting the adapter; the engine and language packs are not bundled.
+  selects `blender`, `programming`, or `general`. When an injected analyzer
+  returns evidence-grounded events, the pipeline writes their knowledge records
+  to the workspace library. OCR can be disabled by omitting the adapter; the
+  engine and language packs are not bundled.
+- `training/video_knowledge_store.py` stores evidence-linked notes in
+  `.aria/knowledge/video_knowledge.sqlite3` using SQLite transactions and
+  workspace path checks. It deduplicates by domain, source, event index, and
+  timestamp; stores no source video; and keeps every record pending review with
+  training approval false.
+- The library registers `video.knowledge_search` and
+  `video.knowledge_stats` as read-only tools. Search uses transparent lexical
+  token overlap, not semantic retrieval. The library is durable across process
+  restarts but is local to the configured workspace.
 
 These components provide a usable integration structure, but they have not
 yet passed the combined test suite or an end-to-end evaluation against real
