@@ -202,6 +202,15 @@ class OllamaLocalVideoProvider:
                     "before_state": "state supported by earlier cited frames or unknown",
                     "after_state": "state supported by later cited frames or unknown",
                     "state_change": "observed difference between before_state and after_state",
+                    "geometry_outcome": {
+                        "object_or_region": "visible object or region name, otherwise unknown",
+                        "before_observation": "appearance supported by earlier supplied frame, otherwise unknown",
+                        "after_observation": "appearance supported by later supplied frame, otherwise unknown",
+                        "observed_change": "directly visible geometric or shading change, otherwise unknown",
+                        "evidence_frame_indexes": ["only indexes from supplied frame manifest"],
+                        "confidence": "number from 0 to 1",
+                        "uncertainty": "what cannot be established from the supplied frames",
+                    },
                     "inference": "separate inference from direct observation",
                 },
                 "confidence": "number from 0 to 1",
@@ -222,6 +231,7 @@ class OllamaLocalVideoProvider:
             + "\nTRANSCRIPT MANIFEST: " + json.dumps(transcript_manifest, ensure_ascii=False)
             + "\nOCR MANIFEST: " + json.dumps(ocr_manifest, ensure_ascii=False)
             + "\nUse OCR text as a reading aid only; confirm its context against the corresponding image."
+            + "\nFor Geometry Nodes, compare the visible node graph and the resulting viewport geometry across supplied timestamps. Record only changes directly visible in earlier/later frames. Never claim a node caused a geometry change unless the sequence and visual evidence support that limited conclusion; distinguish temporal association from proven causation. If the viewport result is absent, occluded, or too subtle, set geometry_outcome fields to unknown and explain uncertainty."
         )
 
     def _request_chunk(
