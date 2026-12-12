@@ -770,3 +770,56 @@ def test_cross_video_comparison_reports_geometry_node_and_socket_differences():
     assert comparison["changed_socket_values"][0]["second_value"] == "3.0"
     assert comparison["links_only_in_first"]
     assert comparison["links_only_in_second"]
+
+
+
+def test_geometry_outcome_requires_visual_evidence_and_is_compared():
+    first_event = _event()
+    first_event["blender_context"] = {
+        "operation": "Geometry Nodes edit",
+        "geometry_outcome": {
+            "object_or_region": "Cube",
+            "before_observation": "Cube is a regular block.",
+            "after_observation": "Cube has a rounded edge.",
+            "observed_change": "The visible edge appears rounded.",
+            "evidence_frame_indexes": [0],
+            "confidence": 0.8,
+            "uncertainty": "The full mesh is not visible.",
+        },
+    }
+    first = VideoAnalyzer(StaticProvider([first_event])).analyze(_request())
+    outcome = first["operation_graph"]["nodes"][0]["geometry_outcome"]
+    assert outcome["observed_change"] == "The visible edge appears rounded."
+    assert outcome["evidence_frame_indexes"] == [0]
+
+    second_event = _event()
+    second_event["blender_context"] = {
+        "operation": "Geometry Nodes edit",
+        "geometry_outcome": {
+            "object_or_region": "Cube",
+            "before_observation": "Cube is a regular block.",
+            "after_observation": "Cube has a tapered shape.",
+            "observed_change": "The visible sides appear tapered.",
+            "evidence_frame_indexes": [0],
+            "confidence": 0.75,
+            "uncertainty": "",
+        },
+    }
+    second = VideoAnalyzer(StaticProvider([second_event])).analyze(_request())
+    compared = compare_blender_operation_graphs(
+        first["operation_graph"], second["operation_graph"]
+    )
+    outcome_diff = compared["matches"][0]["geometry_outcome_comparison"]
+    assert outcome_diff["observed_change_text_differs"] is True
+    assert outcome_diff["causality_claimed"] is False
+
+    invalid_event = _event()
+    invalid_event["blender_context"] = {
+        "operation": "Geometry Nodes edit",
+        "geometry_outcome": {
+            "observed_change": "Rounded",
+            "evidence_frame_indexes": [99],
+        },
+    }
+    with pytest.raises(VideoAnalysisError, match="visual evidence"):
+        VideoAnalyzer(StaticProvider([invalid_event])).analyze(_request())
