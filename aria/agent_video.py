@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -137,10 +138,10 @@ class VideoIntake:
             raise VideoIntakeError("Output parent directory must already exist inside the workspace")
         output.mkdir(mode=0o700)
         pattern = output / "frame-%04d.jpg"
-        fps_filter = f"fps=1/{interval_seconds},scale='min(1280,iw)':-2"
+        fps_filter = f"fps=1/{interval_seconds},scale='min(1280,iw)':-2,showinfo"
         try:
             completed = subprocess.run(
-                [self.ffmpeg, "-nostdin", "-v", "error", "-i", str(source),
+                [self.ffmpeg, "-nostdin", "-v", "info", "-i", str(source),
                  "-vf", fps_filter, "-frames:v", str(max_frames), "-q:v", "4", "-n", str(pattern)],
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 check=False,
@@ -151,18 +152,31 @@ class VideoIntake:
             shutil.rmtree(output, ignore_errors=True)
             raise VideoIntakeError("Frame extraction could not be completed") from exc
         frames = sorted(output.glob("frame-*.jpg"))
-        if completed.returncode != 0 or not frames or len(frames) > max_frames:
+        log = completed.stderr.decode("utf-8", errors="replace") if completed.stderr else ""
+        timestamps = [
+            float(value) for value in re.findall(r"pts_time:([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))", log)
+        ]
+        if (
+            completed.returncode != 0 or not frames or len(frames) > max_frames
+            or len(timestamps) != len(frames)
+            or any(not 0 <= stamp <= metadata.duration_seconds for stamp in timestamps)
+        ):
             shutil.rmtree(output, ignore_errors=True)
-            raise VideoIntakeError("Frame extraction failed or returned an invalid frame set")
+            raise VideoIntakeError("Frame extraction failed or exact frame timestamps were unavailable")
+        frame_records = [
+            {
+                "path": (output / frame.name).relative_to(self.root).as_posix(),
+                "timestamp_seconds": timestamp,
+            }
+            for frame, timestamp in zip(frames, timestamps)
+        ]
         return {
             "source": relative_path,
             "output_directory": output.relative_to(self.root).as_posix(),
             "frame_count": len(frames),
             "interval_seconds": interval_seconds,
-            "timestamps_seconds": [
-                min(index * interval_seconds, metadata.duration_seconds)
-                for index in range(len(frames))
-            ],
+            "timestamps_seconds": timestamps,
+            "frames": frame_records,
             "semantic_analysis": "not_performed",
         }
 
