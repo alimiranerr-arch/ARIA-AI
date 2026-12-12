@@ -43,6 +43,14 @@
   for tool identity. Unknown is preferred over guessing. These are extraction
   constraints only; recognition accuracy has not yet been validated on real
   tutorial footage.
+- The generated Blender procedure recipe now expands each observed event into
+  a numbered lesson step with editor, selected object, active tool, operation,
+  parameters, before/after state, and separate evidence indexes. Each step
+  includes a manual verification target and source-observed result, while
+  coverage counters expose missing citations or missing observations. The
+  recipe explicitly labels ordering as observed chronology, not causal
+  dependency. It remains a non-executable draft and is never marked ready to
+  replay automatically.
 - `aria/agent_video.py` provides a bounded scene-aware sampler used by the
   composed pipeline. It combines uniform full-video coverage with FFmpeg-
   detected visual scene changes. When timestamped narration is available, the
