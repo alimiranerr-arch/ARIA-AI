@@ -93,6 +93,14 @@ Do not hallucinate hidden settings from the final render.
   builds a chronological Blender operation graph from validated events, with
   evidence references and optional before/after state continuity markers.
   Graph edges mean "next observed event" only; they do not claim causation.
+- `compare_blender_operation_graphs(first_graph, second_graph)` compares two
+  analyzed tutorial graphs using transparent normalized-token overlap, prioritizing
+  the operation label and event type. Candidate matches retain each video's own
+  timestamps and visual/audio/OCR evidence references. Unmatched operations are
+  reported separately. This is lexical similarity, not proof that two workflows
+  are semantically identical; it does not retain videos, create a training corpus,
+  or update model weights.
+
 - `aria/agent_ollama_video.py` can send bounded local JPEG frame batches to an
   explicitly installed Ollama vision model over loopback only. It can also
   answer a question from the validated event ledger and cite event indexes.
