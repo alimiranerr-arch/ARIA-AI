@@ -296,6 +296,88 @@ def _build_blender_procedure_recipe(
         ),
     }
 
+
+def _build_blender_knowledge_records(
+    operation_graph: Mapping[str, Any],
+) -> list[dict[str, Any]]:
+    """Create compact searchable notes from observed events, preserving provenance."""
+    records: list[dict[str, Any]] = []
+    for node in operation_graph.get("nodes", [])[:MAX_EVENTS]:
+        if not isinstance(node, Mapping):
+            continue
+        geometry = node.get("geometry_outcome", {})
+        if not isinstance(geometry, Mapping):
+            geometry = {}
+        graph = node.get("geometry_node_graph", {})
+        if not isinstance(graph, Mapping):
+            graph = {}
+        node_labels = [
+            str(item.get("node_type", "")) + " " + str(item.get("label", ""))
+            for item in graph.get("nodes", [])[:100] if isinstance(item, Mapping)
+        ] if isinstance(graph.get("nodes", []), list) else []
+        parameters = node.get("parameters", {})
+        if not isinstance(parameters, Mapping):
+            parameters = {}
+        searchable = [
+            str(node.get("operation", "")), str(node.get("event_type", "")),
+            str(node.get("summary", "")), str(node.get("interaction_method") or ""),
+            str(node.get("shortcut") or ""), str(node.get("menu_path") or ""),
+            str(geometry.get("object_or_region", "")),
+            str(geometry.get("observed_change", "")),
+            *node_labels,
+            *(str(key) + " " + str(value) for key, value in list(parameters.items())[:30]),
+        ]
+        records.append({
+            "record_id": f"blender-event-{node.get('event_index', len(records))}",
+            "timestamp_seconds": node.get("start_seconds"),
+            "title": str(node.get("operation", "Observed Blender event"))[:160],
+            "summary": str(node.get("summary", ""))[:MAX_TEXT_CHARS],
+            "search_text": " ".join(searchable)[:8_000],
+            "parameters_observed": dict(list(parameters.items())[:30]),
+            "geometry_node_labels": node_labels[:100],
+            "observed_result": str(geometry.get("observed_change", "unknown"))[:500],
+            "visual_evidence": list(node.get("visual_evidence", []))[:100],
+            "audio_evidence": list(node.get("audio_evidence", []))[:100],
+            "ocr_evidence": list(node.get("ocr_evidence", []))[:100],
+            "confidence": node.get("confidence", 0.0),
+            "uncertainty": str(geometry.get("uncertainty", ""))[:MAX_TEXT_CHARS],
+            "review_required": not bool(node.get("visual_evidence") or node.get("audio_evidence") or node.get("ocr_evidence"))
+                or float(node.get("confidence", 0.0)) < 0.75,
+            "source_video_retained": False,
+            "training_approved": False,
+        })
+    return records
+
+
+def search_blender_knowledge_records(
+    records: Sequence[Mapping[str, Any]], query: str, *, limit: int = 10
+) -> list[dict[str, Any]]:
+    """Rank supplied knowledge notes by transparent lexical overlap."""
+    import re
+    if not isinstance(query, str) or not query.strip() or len(query) > 500:
+        raise VideoAnalysisError("Knowledge search query must contain 1 to 500 characters")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
+        raise VideoAnalysisError("Knowledge search limit must be between 1 and 50")
+    terms = set(re.findall(r"[a-z0-9_]+", query.casefold()))
+    if not terms:
+        return []
+    ranked: list[tuple[float, int, Mapping[str, Any]]] = []
+    for index, record in enumerate(records[:MAX_EVENTS * 20]):
+        if not isinstance(record, Mapping):
+            continue
+        haystack = str(record.get("search_text", "")).casefold()
+        tokens = set(re.findall(r"[a-z0-9_]+", haystack))
+        overlap = terms & tokens
+        if overlap:
+            score = len(overlap) / len(terms)
+            ranked.append((score, -index, record))
+    ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return [
+        {"match_score": round(score, 4), **dict(record)}
+        for score, _index, record in ranked[:limit]
+    ]
+
+
 def _operation_tokens(node: Mapping[str, Any]) -> frozenset[str]:
     """Normalize visible operation labels without external semantic guessing."""
     import re
@@ -994,6 +1076,10 @@ class VideoAnalyzer:
             "procedure_recipe": (
                 _build_blender_procedure_recipe(operation_graph)
                 if isinstance(operation_graph, Mapping) else None
+            ),
+            "blender_knowledge_records": (
+                _build_blender_knowledge_records(operation_graph)
+                if isinstance(operation_graph, Mapping) else []
             ),
             "evidence_policy": "Every event is grounded in supplied frame, transcript, and/or OCR evidence indexes.",
         }
