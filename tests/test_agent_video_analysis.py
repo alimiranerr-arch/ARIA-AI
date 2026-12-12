@@ -585,3 +585,32 @@ def test_cross_video_comparison_rejects_invalid_threshold_and_nodes():
         compare_blender_operation_graphs({"nodes": []}, {"nodes": []}, minimum_similarity=1.5)
     with pytest.raises(VideoAnalysisError, match="invalid node"):
         compare_blender_operation_graphs({"nodes": [{"operation": 7}]}, {"nodes": []})
+
+
+
+def test_video_analyzer_registers_cross_video_comparison_tool():
+    registry = ToolRegistry()
+    VideoAnalyzer().register(registry)
+    first = {
+        "nodes": [{
+            "event_index": 0, "operation": "Add Bevel Modifier",
+            "event_type": "modifier", "summary": "Bevel added.",
+            "start_seconds": 1.0, "visual_evidence": [0],
+        }]
+    }
+    second = {
+        "nodes": [{
+            "event_index": 0, "operation": "Add Bevel Modifier",
+            "event_type": "modifier", "summary": "Bevel added.",
+            "start_seconds": 3.0, "visual_evidence": [1],
+        }]
+    }
+
+    result = AgentKernel(registry).run_step(
+        TaskContext(),
+        "video.compare_blender_graphs",
+        {"first_graph": first, "second_graph": second},
+    )
+
+    assert result["status"] == "compared"
+    assert len(result["matches"]) == 1
