@@ -905,7 +905,7 @@ class VideoAnalyzer:
             ):
                 raise VideoAnalysisError("Event timestamps must be inside the video")
             if not isinstance(kind, str) or kind not in (
-                BLENDER_EVENT_TYPES if request.domain == "blender" else BLENDER_EVENT_TYPES | {"general"}
+                BLENDER_EVENT_TYPES if request.domain == "blender" else PROGRAMMING_EVENT_TYPES if request.domain == "programming" else BLENDER_EVENT_TYPES | PROGRAMMING_EVENT_TYPES | {"general"}
             ):
                 raise VideoAnalysisError("Unsupported event_type")
             if not isinstance(summary, str) or not summary or len(summary) > MAX_TEXT_CHARS:
