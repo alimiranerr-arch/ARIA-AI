@@ -274,6 +274,7 @@ class VideoSourceCatalog:
                     "title": source.get("title") if source else None,
                     "rights_status": source.get("rights_status") if source else None,
                     "review_status": source.get("review_status") if source else None,
+                    "quality_review": source.get("quality_review") if source else None,
                     "ingestion_status": source.get("ingestion_status") if source else None,
                     "content_analysis_status": source.get("content_analysis_status") if source else None,
                 })
