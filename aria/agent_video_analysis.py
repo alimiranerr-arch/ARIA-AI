@@ -98,7 +98,7 @@ class VideoAnalyzer:
         if not 0 < duration <= 30 * 60:
             raise VideoAnalysisError("Video duration must be within the 30-minute limit")
         if len(frame_paths) != len(frame_timestamps) or not 1 <= len(frame_paths) <= MAX_FRAMES:
-            raise VideoAnalysisError("Provide 1..120 matching frame paths and timestamps")
+            raise VideoAnalysisError("Provide 1..600 matching frame paths and timestamps")
         if domain not in {"blender", "general"}:
             raise VideoAnalysisError("Supported analysis domains are blender and general")
         if not isinstance(user_question, str) or len(user_question) > 2_000:
@@ -225,6 +225,26 @@ class VideoAnalyzer:
             ))
 
         events.sort(key=lambda event: (event.start_seconds, event.end_seconds))
+        return {
+            "status": "completed",
+            "analysis_performed": True,
+            "domain": request.domain,
+            "events": [
+                {
+                    "start_seconds": event.start_seconds,
+                    "end_seconds": event.end_seconds,
+                    "event_type": event.event_type,
+                    "summary": event.summary,
+                    "visual_evidence": list(event.visual_evidence),
+                    "audio_evidence": list(event.audio_evidence),
+                    "blender_context": dict(event.blender_context),
+                    "confidence": event.confidence,
+                    "uncertainty": event.uncertainty,
+                }
+                for event in events
+            ],
+            "evidence_policy": "Every event is grounded in supplied frame and/or transcript indexes.",
+        }
 
     def register(self, registry: ToolRegistry) -> None:
         """Register a workspace-scoped Blender video analysis tool."""
@@ -251,24 +271,3 @@ class VideoAnalyzer:
             max_argument_bytes=1_048_576,
             max_result_bytes=1_048_576,
         ))
-
-        return {
-            "status": "completed",
-            "analysis_performed": True,
-            "domain": request.domain,
-            "events": [
-                {
-                    "start_seconds": event.start_seconds,
-                    "end_seconds": event.end_seconds,
-                    "event_type": event.event_type,
-                    "summary": event.summary,
-                    "visual_evidence": list(event.visual_evidence),
-                    "audio_evidence": list(event.audio_evidence),
-                    "blender_context": dict(event.blender_context),
-                    "confidence": event.confidence,
-                    "uncertainty": event.uncertainty,
-                }
-                for event in events
-            ],
-            "evidence_policy": "Every event is grounded in supplied frame and/or transcript indexes.",
-        }
