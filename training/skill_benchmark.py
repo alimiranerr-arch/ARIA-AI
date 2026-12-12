@@ -156,8 +156,6 @@ def main() -> None:
         results.append(row)
         group = aggregates[case["domain"]]
         group["cases"] += 1
-        group["score"] += result["score"]
-        group["maximum"] += result["maximum"]
         group["passed"] += int(result["passed"])
         if result["status"] == "missing":
             group["missing"] += 1
@@ -165,6 +163,8 @@ def main() -> None:
             group["awaiting_manual_review"] += 1
         else:
             group["scored"] += 1
+            group["score"] += result["score"]
+            group["maximum"] += result["maximum"]
 
     summary = {}
     for domain, group in aggregates.items():
