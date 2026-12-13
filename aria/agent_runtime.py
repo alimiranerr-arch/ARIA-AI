@@ -21,6 +21,8 @@ from aria.agent_video import VideoIntake
 from aria.agent_video_ocr import TesseractVideoOCR
 from aria.agent_video_pipeline import BlenderVideoPipeline
 from aria.agent_whisper_local import FasterWhisperLocalTranscriber
+from training.audio_knowledge_ingest import AudioKnowledgeIngestor
+from training.video_knowledge_store import VideoKnowledgeStore
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,7 @@ class LocalAgentRuntime:
     runner: AgentRunner
     video_pipeline: BlenderVideoPipeline | None
     audio_transcriber: AudioTranscriber | None
+    audio_learning_ingestor: AudioKnowledgeIngestor | None
     ocr: TesseractVideoOCR | None
     research_store: ResearchKnowledgeStore
     research_search_enabled: bool
@@ -104,6 +107,16 @@ def create_local_agent_runtime(
         )
 
     kernel = AgentKernel()
+    audio_learning_ingestor = None
+    if audio_transcriber is not None:
+        media_knowledge_store = (
+            video_pipeline.knowledge_store if video_pipeline is not None
+            else VideoKnowledgeStore(root)
+        )
+        audio_learning_ingestor = AudioKnowledgeIngestor(
+            audio_transcriber, media_knowledge_store
+        )
+        audio_learning_ingestor.register(kernel.tools)
     research_store = ResearchKnowledgeStore(root)
     research_store.register_tools(kernel.tools)
     research_review_enabled = research_review_model is not None
@@ -127,6 +140,7 @@ def create_local_agent_runtime(
         runner=runner,
         video_pipeline=video_pipeline,
         audio_transcriber=audio_transcriber,
+        audio_learning_ingestor=audio_learning_ingestor,
         ocr=ocr,
         research_store=research_store,
         research_search_enabled=research_search_enabled,
