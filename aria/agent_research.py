@@ -201,6 +201,11 @@ class ResearchKnowledgeStore:
         with self._connect() as db:
             for raw in records:
                 item = self._prepare(raw)
+                if item.status not in {"discovered", "unverified"}:
+                    raise ResearchStoreError(
+                        "New agent-stored findings must remain discovered or unverified; "
+                        "review statuses require a separate trusted review workflow"
+                    )
                 identity = "\n".join((item.claim, item.source_url, item.source_title, now))
                 finding_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
                 db.execute("""
@@ -254,6 +259,7 @@ class ResearchKnowledgeStore:
             description="Search stored research findings with source and timestamp provenance.",
             argument_types={"query": str, "topic": str, "limit": int},
             required_arguments=("query",),
+            max_result_bytes=262144,
         ))
         registry.register(ToolSpec(
             name="research.store_findings",
