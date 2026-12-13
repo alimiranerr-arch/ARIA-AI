@@ -98,3 +98,20 @@ background searches.
 - The tool is read-only and does not issue a true/false verdict or update
   model weights. Conflicting claims remain unresolved until independently
   checked against suitable primary evidence or trusted human review.
+
+## Candidate-claim review packet
+
+- `research.build_claim_review_packet` accepts exactly two imported document IDs.
+- It deterministically segments each text into candidate sentences and returns
+  up to 20 indexed excerpts per source, with character offsets into the original
+  imported text and source provenance.
+- This stage does **not** understand meaning, identify corrections, or decide
+  whether claims agree. It prepares a bounded packet and a review schema for a
+  downstream model or human reviewer.
+- Every proposed comparison must cite the document ID and sentence index.
+  Reviewers must distinguish publication dates from event dates and treat
+  insufficient evidence as unresolved.
+- Sentence segmentation is heuristic; abbreviations, unusual punctuation, and
+  formatting can produce imperfect boundaries. Excerpts may be truncated.
+- The tool is read-only, does not fetch more pages, does not mark findings
+  verified, and does not update model weights.
