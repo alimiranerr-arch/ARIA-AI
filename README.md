@@ -71,6 +71,10 @@ For curated text metadata, see `data/README.md` and `training/prepare_data.py`. 
 
 The target architecture for broad URL/file analysis is documented in [`docs/universal-source-ingestion-architecture.md`](docs/universal-source-ingestion-architecture.md), with connector security requirements in [`docs/source-connector-contract.md`](docs/source-connector-contract.md). The original Blender animation workflow is specified in [`docs/blender-original-animation-pipeline.md`](docs/blender-original-animation-pipeline.md). These are engineering specifications; they are not claims that all connectors, video analysis, or Blender rendering are already implemented.
 
+## Verified research foundation
+
+The initial workspace-scoped research knowledge store is implemented in [`aria/agent_research.py`](aria/agent_research.py) and documented in [`docs/research-knowledge-store.md`](docs/research-knowledge-store.md). It preserves source URLs, claims, excerpts, publication/event/retrieval timestamps, and review status, and is registered in the local Agent runtime. It does **not** yet connect to a live search provider or scheduler, and storing findings does not verify them or train model weights.
+
 ## Multimodal roadmap
 
 The target architecture for temporal video, audio, and visual-language understanding is documented in [`docs/video-understanding-roadmap.md`](docs/video-understanding-roadmap.md). This is a design roadmap, not an implemented feature.
