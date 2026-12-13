@@ -86,3 +86,15 @@ background searches.
 - This is an ingestion boundary, not a safe arbitrary-URL fetcher. A future
   network fetcher must independently implement DNS/IP validation, redirect
   controls, response-size and content-type limits, timeouts, and approval.
+
+## Side-by-side full-source comparison
+
+- `research.compare_source_documents` accepts exactly two previously imported
+  document IDs and returns their bounded text with source, timestamp, and
+  content-hash provenance.
+- It flags same-domain pairs, missing publication timestamps, and identical
+  text hashes. These are review clues, not a truth score or proof of source
+  independence.
+- The tool is read-only and does not issue a true/false verdict or update
+  model weights. Conflicting claims remain unresolved until independently
+  checked against suitable primary evidence or trusted human review.
