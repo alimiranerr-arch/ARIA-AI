@@ -69,3 +69,20 @@ payment setup.
 The current integration is an optional provider adapter, not an always-on
 internet monitor. It does not create accounts, purchase a plan, or start
 background searches.
+
+## Full-source text import
+
+- `research.import_source_text` accepts up to 50,000 characters of plain text
+  supplied by an explicitly authorized source reader. It requires external-action
+  approval and stores the source URL, title, publisher, topic, publication/event
+  timestamps, retrieval time, and SHA-256 content hash.
+- ARIA does **not** fetch the URL, authenticate the page, or establish that the
+  supplied text is complete or lawful to use. The caller must obtain it through
+  an authorized method. Do not bypass logins, paywalls, DRM, or platform controls.
+- Imported documents remain `unverified`; the content is not a truth verdict and
+  does not update model weights.
+- `research.get_source_text` reads one document by its exact document ID.
+  The read is bounded by the import limit.
+- This is an ingestion boundary, not a safe arbitrary-URL fetcher. A future
+  network fetcher must independently implement DNS/IP validation, redirect
+  controls, response-size and content-type limits, timeouts, and approval.
