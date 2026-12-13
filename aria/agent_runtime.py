@@ -1,0 +1,107 @@
+"""Explicit local Agent Mode composition root.
+
+This factory wires already-installed local services into AgentRunner. It does
+not download models, capture microphone input, or grant external permissions.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from aria.agent_audio import AudioTranscriber
+from aria.agent_control import AgentControl
+from aria.agent_kernel import AgentKernel
+from aria.agent_planner_interface import PlannerProvider
+from aria.agent_runner import AgentRunner
+from aria.agent_video import VideoIntake
+from aria.agent_video_ocr import TesseractVideoOCR
+from aria.agent_video_pipeline import BlenderVideoPipeline
+from aria.agent_whisper_local import FasterWhisperLocalTranscriber
+
+
+@dataclass(frozen=True)
+class LocalAgentRuntime:
+    """Composed runtime and optional local media services."""
+
+    runner: AgentRunner
+    video_pipeline: BlenderVideoPipeline | None
+    audio_transcriber: AudioTranscriber | None
+    ocr: TesseractVideoOCR | None
+
+
+def create_local_agent_runtime(
+    workspace: str | Path,
+    planner: PlannerProvider,
+    *,
+    vision_model: str | None = None,
+    speech_model_directory: str | Path | None = None,
+    speech_device: str = "cpu",
+    speech_compute_type: str = "int8",
+    speech_beam_size: int = 5,
+    enable_ocr: bool = False,
+    ocr_executable: str = "tesseract",
+    ocr_languages: str = "eng+tur",
+    ffmpeg: str = "ffmpeg",
+    ffprobe: str = "ffprobe",
+    control: AgentControl | None = None,
+) -> LocalAgentRuntime:
+    """Build Agent Mode with explicitly configured, preinstalled local services.
+
+    A vision pipeline is enabled only when a local Ollama model name is given.
+    Speech is enabled only when an existing local Faster-Whisper model directory
+    is given. Optional OCR requires a separately installed Tesseract executable.
+    """
+    root = Path(workspace).expanduser().resolve(strict=True)
+    if not root.is_dir():
+        raise NotADirectoryError("Agent workspace must be an existing directory")
+    if vision_model is not None and (
+        not isinstance(vision_model, str) or not vision_model.strip()
+    ):
+        raise ValueError("vision_model must be a non-empty local Ollama model name")
+    if type(enable_ocr) is not bool:
+        raise TypeError("enable_ocr must be a bool")
+
+    audio_transcriber = None
+    if speech_model_directory is not None:
+        local_asr = FasterWhisperLocalTranscriber(
+            str(speech_model_directory),
+            device=speech_device,
+            compute_type=speech_compute_type,
+            beam_size=speech_beam_size,
+        )
+        audio_transcriber = AudioTranscriber(root, transcriber=local_asr)
+
+    ocr = (
+        TesseractVideoOCR(
+            root,
+            executable=ocr_executable,
+            languages=ocr_languages,
+        )
+        if enable_ocr
+        else None
+    )
+
+    video_pipeline = None
+    if vision_model is not None:
+        intake = VideoIntake(root, ffmpeg=ffmpeg, ffprobe=ffprobe)
+        video_pipeline = BlenderVideoPipeline.with_local_ollama(
+            intake,
+            vision_model.strip(),
+            audio_transcriber=audio_transcriber,
+            ocr=ocr,
+        )
+
+    kernel = AgentKernel()
+    runner = AgentRunner(
+        kernel,
+        planner,
+        control=control,
+        video_pipeline=video_pipeline,
+        speech_transcriber=audio_transcriber,
+    )
+    return LocalAgentRuntime(
+        runner=runner,
+        video_pipeline=video_pipeline,
+        audio_transcriber=audio_transcriber,
+        ocr=ocr,
+    )
