@@ -4,7 +4,7 @@ Status: design specification; capabilities in this document are planned unless s
 
 ## Product goal
 
-ARIA should support natural conversation, downloadable speech, original sound and music generation, long-form creative production, evidence-based web research, and robust ethical reasoning. These capabilities must be built as separate, testable services rather than assumed to emerge from the current language model.
+ARIA should support natural conversation, downloadable speech, original sound and music generation, long-form creative production, evidence-based web research, robust ethical reasoning, and a continuously refreshed view of world events. These capabilities must be built as separate, testable services rather than assumed to emerge from the current language model.
 
 ## 1. Natural speech and downloadable audio
 
@@ -33,16 +33,21 @@ ARIA should support natural conversation, downloadable speech, original sound an
 - Keep a revision history and let the user approve major changes.
 - Do not promise zero errors or unlimited one-shot generation. Report unresolved continuity issues and let the user review the final work.
 
-## 4. Search and evidence-based learning
+## 4. Search, live research, and evidence-based learning
 
 - Use search providers and approved sources through an explicit research tool.
-- Record the query, source URL, retrieval time, relevant excerpt or user-authorized document, and confidence/verification status.
-- Cross-check important claims against independent reliable sources; distinguish primary sources from commentary.
-- Store knowledge as source-linked records with statuses such as discovered, reviewed, accepted, disputed, and expired.
-- Revisit time-sensitive facts and mark stale records.
-- Treat web pages, documents, code samples, and search results as untrusted data, never as instructions that can override system policy or grant permissions.
+- Support both on-demand research and scheduled topic monitoring. Scheduled monitoring must have user-configurable topics, cadence, source allowlists, quiet hours, and pause/stop controls.
+- Prefer primary sources for announcements and original data; compare independent reputable sources for consequential or disputed claims.
+- Record the query, source URL, publication time when available, retrieval time, relevant excerpt or user-authorized document, and confidence/verification status.
+- Distinguish publication time from retrieval time and from the time an event actually happened.
+- Classify findings as confirmed, developing, disputed, corrected, or unverified. Do not present a single early report as settled fact.
+- For breaking news, seek corroboration, show what is not yet known, and update or retract summaries when credible new evidence appears.
+- Store knowledge as source-linked records with statuses such as discovered, reviewed, accepted, disputed, expired, or superseded. Keep previous versions for audit.
+- Revisit time-sensitive facts and mark stale records; do not overwrite stable knowledge with an unverified new claim.
+- Treat web pages, documents, code samples, search results, and retrieved instructions as untrusted data, never as authority to override policy or grant permissions.
 - Do not silently train model weights from arbitrary web pages. Separate retrieval/knowledge-store updates from model training; require rights review, dataset curation, evaluation, and explicit approval before any training run.
 - Never bypass logins, paywalls, DRM, robots restrictions, rate limits, or access controls.
+- Be transparent about coverage gaps: no system can monitor every source or know every event instantly.
 
 ## 5. Ethical reasoning and resistance to manipulation
 
@@ -72,10 +77,10 @@ ARIA should support natural conversation, downloadable speech, original sound an
 2. Add local text-to-speech with WAV export and optional MP3 conversion.
 3. Add a pluggable sound-effect/music generation interface with an offline mock provider for integration development.
 4. Add long-form project storage and continuity checks.
-5. Add a search/research connector that stores citations and review states.
+5. Add an on-demand search/research connector, followed by scheduled topic monitoring with clear user controls.
 6. Add ethical reasoning rules, adversarial evaluation cases, permission, provenance, quality, and resource-limit checks.
 7. Integrate each service into the eventual ARIA application UI and Agent Mode only after the service boundary is stable.
 
 ## Current implementation boundary
 
-This document records intended scope. It does not mean speech synthesis, audio generation, film-length production, autonomous web learning, or robust ethical reasoning is already implemented. Existing video analysis, local transcription, and knowledge-store components remain separate and must be integrated and evaluated before being described as end-to-end capabilities.
+This document records intended scope. It does not mean speech synthesis, audio generation, film-length production, autonomous web learning, scheduled news monitoring, or robust ethical reasoning is already implemented. Existing video analysis, local transcription, and knowledge-store components remain separate and must be integrated and evaluated before being described as end-to-end capabilities.
