@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import uuid
 from typing import Any, Mapping, Sequence
 from urllib.parse import urlsplit
 
@@ -142,6 +143,22 @@ class ResearchKnowledgeStore:
         """)
         db.execute("CREATE INDEX IF NOT EXISTS idx_research_topic ON findings(topic, retrieved_at)")
         db.execute("CREATE INDEX IF NOT EXISTS idx_research_status ON findings(status, retrieved_at)")
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS research_watches (
+                watch_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                topic TEXT NOT NULL,
+                source_url TEXT NOT NULL,
+                interval_minutes INTEGER NOT NULL,
+                enabled INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                next_due_at TEXT NOT NULL,
+                last_checked_at TEXT,
+                last_notification_at TEXT
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS idx_research_watches_due ON research_watches(enabled, next_due_at)")
         db.commit()
         return db
 
@@ -830,7 +847,128 @@ class ResearchKnowledgeStore:
             max_argument_bytes=4096,
             max_result_bytes=65536,
         ))
+    def create_watch(
+        self, name: str, topic: str, source_url: str, *, interval_minutes: int = 1440
+    ) -> dict[str, Any]:
+        """Save a bounded monitoring definition; this does not schedule or fetch anything."""
+        if not isinstance(name, str) or not name.strip() or len(name) > 120:
+            raise ResearchStoreError("name must contain 1 to 120 characters")
+        if not isinstance(topic, str) or not topic.strip() or len(topic) > 160:
+            raise ResearchStoreError("topic must contain 1 to 160 characters")
+        safe_url = _safe_url(source_url)
+        if type(interval_minutes) is not int or interval_minutes not in {60, 1440, 10080}:
+            raise ResearchStoreError("interval_minutes must be 60, 1440, or 10080")
+        now = datetime.now(timezone.utc)
+        stamp = now.isoformat()
+        watch_id = uuid.uuid4().hex
+        with self._connect() as db:
+            active = db.execute(
+                "SELECT COUNT(*) FROM research_watches WHERE enabled = 1"
+            ).fetchone()[0]
+            if active >= 100:
+                raise ResearchStoreError("At most 100 enabled research watches are allowed")
+            db.execute("""
+                INSERT INTO research_watches
+                (watch_id, name, topic, source_url, interval_minutes, enabled,
+                 created_at, updated_at, next_due_at, last_checked_at, last_notification_at)
+                VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, NULL, NULL)
+            """, (watch_id, name.strip(), topic.strip(), safe_url, interval_minutes,
+                  stamp, stamp, stamp))
+        return {
+            "watch_id": watch_id, "name": name.strip(), "topic": topic.strip(),
+            "source_url": safe_url, "interval_minutes": interval_minutes,
+            "enabled": True, "next_due_at": stamp, "last_checked_at": None,
+            "last_notification_at": None, "monitoring_started": False,
+            "note": "Definition saved only. No scheduler, source fetch, or notification is running.",
+        }
+
+    def set_watch_enabled(self, watch_id: str, enabled: bool) -> dict[str, Any]:
+        if not isinstance(watch_id, str) or not re.fullmatch(r"[0-9a-f]{32}", watch_id):
+            raise ResearchStoreError("watch_id is invalid")
+        if type(enabled) is not bool:
+            raise ResearchStoreError("enabled must be a boolean")
+        now = _utc_now()
+        with self._connect() as db:
+            changed = db.execute(
+                "UPDATE research_watches SET enabled = ?, updated_at = ? WHERE watch_id = ?",
+                (1 if enabled else 0, now, watch_id),
+            ).rowcount
+            if not changed:
+                return {"found": False, "watch_id": watch_id}
+            row = db.execute(
+                "SELECT watch_id, name, topic, source_url, interval_minutes, enabled, "
+                "next_due_at, last_checked_at, last_notification_at "
+                "FROM research_watches WHERE watch_id = ?", (watch_id,)
+            ).fetchone()
+        result = dict(row)
+        result["enabled"] = bool(result["enabled"])
+        result["monitoring_started"] = False
+        result["note"] = "Pause/resume changes the saved definition only; no background worker exists."
+        return {"found": True, "watch": result}
+
+    def list_watches(self, *, due_only: bool = False, limit: int = 100) -> dict[str, Any]:
+        if type(due_only) is not bool:
+            raise ResearchStoreError("due_only must be a boolean")
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ResearchStoreError("limit must be between 1 and 100")
+        now = _utc_now()
+        where = "WHERE enabled = 1 AND next_due_at <= ?" if due_only else ""
+        params: tuple[Any, ...] = (now, limit) if due_only else (limit,)
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT watch_id, name, topic, source_url, interval_minutes, enabled, "
+                "created_at, updated_at, next_due_at, last_checked_at, last_notification_at "
+                "FROM research_watches " + where + " ORDER BY next_due_at ASC LIMIT ?",
+                params,
+            ).fetchall()
+        watches = [dict(row) for row in rows]
+        for watch in watches:
+            watch["enabled"] = bool(watch["enabled"])
+            watch["state"] = (
+                "paused" if not watch["enabled"] else
+                "due_definition_only" if watch["next_due_at"] <= now else "scheduled_definition_only"
+            )
+        return {
+            "count": len(watches), "watches": watches,
+            "scheduler_running": False, "source_fetching_enabled": False,
+            "notifications_enabled": False,
+            "note": "Due means the saved UTC due time has passed; it does not mean a source was checked.",
+        }
+
     def register_tools(self, registry: ToolRegistry) -> None:
+        registry.register(ToolSpec(
+            name="research.create_watch",
+            handler=lambda args: self.create_watch(
+                args["name"], args["topic"], args["source_url"],
+                interval_minutes=args.get("interval_minutes", 1440),
+            ),
+            permission=PermissionTier.WORKSPACE,
+            description="Save a user-authorized, bounded source-watch definition; does not start a scheduler, fetch sources, or send notifications.",
+            argument_types={"name": str, "topic": str, "source_url": str, "interval_minutes": int},
+            required_arguments=("name", "topic", "source_url"),
+            max_argument_bytes=4096,
+            max_result_bytes=8192,
+        ))
+        registry.register(ToolSpec(
+            name="research.set_watch_enabled",
+            handler=lambda args: self.set_watch_enabled(args["watch_id"], args["enabled"]),
+            permission=PermissionTier.WORKSPACE,
+            description="Pause or resume a saved research-watch definition; no background worker is started.",
+            argument_types={"watch_id": str, "enabled": bool},
+            required_arguments=("watch_id", "enabled"),
+            max_argument_bytes=2048,
+            max_result_bytes=8192,
+        ))
+        registry.register(ToolSpec(
+            name="research.list_watches",
+            handler=lambda args: self.list_watches(
+                due_only=args.get("due_only", False), limit=args.get("limit", 100)
+            ),
+            permission=PermissionTier.READ_ONLY,
+            description="List saved research-watch definitions and due times; does not check sources or send alerts.",
+            argument_types={"due_only": bool, "limit": int},
+            max_result_bytes=32768,
+        ))
         registry.register(ToolSpec(
             name="research.import_source_text",
             handler=lambda args: self.import_source_text(
