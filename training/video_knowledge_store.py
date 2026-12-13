@@ -1252,6 +1252,9 @@ class VideoKnowledgeStore:
             if isinstance(source_ref, str) and source_ref.startswith("https://"):
                 source_url = source_ref
                 source_kind = "remote_video"
+            elif isinstance(source_ref, str) and source_ref.startswith("local://audio/"):
+                source_url = source_ref
+                source_kind = "local_audio"
             else:
                 source_url = "local://video/" + hashlib.sha256(
                     row["source_id"].encode("utf-8")
