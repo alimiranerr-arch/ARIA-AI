@@ -66,17 +66,20 @@ class BraveWebSearchProvider:
             return None
         return value
 
-    def search(self, query: str, *, count: int = 8) -> list[SearchHit]:
+    def search(self, query: str, *, count: int = 8, search_lang: str = 'tr') -> list[SearchHit]:
         if not isinstance(query, str) or not query.strip() or len(query) > MAX_QUERY_CHARS:
             raise ValueError("query must contain 1 to 600 characters")
         if type(count) is not int or not 1 <= count <= 10:
             raise ValueError("count must be between 1 and 10")
+        if search_lang not in ("tr", "en"):
+            raise ValueError("search_lang must be tr or en")
 
         params = urllib.parse.urlencode({
             "q": query.strip(),
             "count": count,
             "safesearch": "strict",
             "country": "ALL",
+            "search_lang": search_lang,
             "text_decorations": "false",
             "extra_snippets": "false",
             "result_filter": "web",
