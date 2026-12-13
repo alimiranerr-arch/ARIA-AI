@@ -76,21 +76,22 @@ Status: local persistence, optional approved Brave Search, and saved watch defin
 
 ### Worker hand-off groundwork
 
-- The store now supports an atomic due-job lease for a trusted in-process worker:
-  `claim_due_watches(worker_id, limit, lease_seconds)` claims at most 20
-  currently due definitions, with a bounded 30–900 second lease. SQLite
-  `BEGIN IMMEDIATE` plus conditional updates prevent two workers from claiming
-  the same active lease at once.
-- `finish_watch_check` accepts completion metadata only from the worker that
-  owns a still-valid lease. Outcomes are limited to `changed`, `unchanged`,
-  and `failed`; failed attempts are made eligible for retry after 15 minutes,
-  while successful attempts use the configured interval.
-- Expired leases can be reclaimed. Paused watches are not claimable.
+- `research.claim_due_watches` reserves up to 10 due definitions for 1–15
+  minutes. Each claim receives a cryptographically random, 48-hex-character
+  lease token. Conditional updates and lease expiry prevent an old worker from
+  completing a job after another worker has reclaimed it.
+- `research.finish_watch_check` requires the exact watch ID and current lease
+  token. Outcomes are limited to `changed`, `no_change`, and `failed`.
+  Failed attempts use bounded exponential retry backoff, capped at seven days;
+  successful checks use the configured watch interval. The store records the
+  result and releases the lease.
+- Paused watches are not claimable. Expired leases can be reclaimed.
 - These are queue/lease primitives, **not a running worker**. No scheduler
   invokes them, no URL is fetched, and no notification is sent. The trusted
   worker and an SSRF-hardened, approval-gated source-reader adapter remain
-  separate implementation tasks. Only that worker should call the completion
-  method after a real attempt.
+  separate implementation tasks. Only that worker should submit completion
+  metadata after a real source-check attempt.
+
 
 ## Provider boundary
 
