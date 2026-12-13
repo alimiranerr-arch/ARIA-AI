@@ -11,9 +11,10 @@ monitoring are not implemented.
   superseded-finding reference.
 - Source URLs are restricted to HTTP(S), and embedded URL credentials are
   rejected.
-- Records are append-only. A correction or changed assessment should be stored
-  as a new finding with an appropriate status and, when applicable,
-  `supersedes_id`; the old record remains available for audit.
+- Records are append-only. Agent-accessible ingestion accepts only `discovered`
+  or `unverified`; it cannot label its own findings corroborated or corrected.
+  A future trusted review workflow must create review-state transitions and
+  preserve prior records for audit.
 - Status labels include discovered, reviewed, corroborated, disputed,
   corrected, expired, superseded, and unverified.
 - The local Agent runtime registers read-only search and workspace-scoped
@@ -22,8 +23,8 @@ monitoring are not implemented.
 ## What is not implemented
 
 - No search provider, browser crawler, feed reader, or news API is connected.
-- No automatic corroboration occurs. A stored status is supplied by the
-  trusted caller and is not proof that a claim is true.
+- No automatic corroboration occurs. The current agent ingestion path cannot
+  self-assign a verified status; a trusted human review workflow is still needed.
 - No scheduler, topic subscriptions, quiet hours, or pause/stop UI exists.
 - No model weights are updated. Stored findings are retrieval records only.
 - No training permission is implied by storing a public URL or excerpt.
