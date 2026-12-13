@@ -527,6 +527,47 @@ class ResearchKnowledgeStore:
             ),
         }
 
+    def source_version_history(self, source_url: str, *, limit: int = 20) -> dict[str, Any]:
+        """List append-only snapshots imported for one exact source URL."""
+        safe_url = _safe_url(source_url)
+        parsed = urlsplit(safe_url)
+        normalized_url = (
+            parsed.scheme.lower() + "://" + parsed.netloc.lower()
+            + (parsed.path or "/") + (("?" + parsed.query) if parsed.query else "")
+        )
+        if type(limit) is not int or not 1 <= limit <= 50:
+            raise ResearchStoreError("limit must be between 1 and 50")
+        with self._connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS source_documents (
+                    document_id TEXT PRIMARY KEY, source_url TEXT NOT NULL,
+                    source_title TEXT NOT NULL, publisher TEXT NOT NULL,
+                    topic TEXT NOT NULL, page_text TEXT NOT NULL,
+                    content_sha256 TEXT NOT NULL, published_at TEXT, event_at TEXT,
+                    retrieved_at TEXT NOT NULL, status TEXT NOT NULL
+                )
+            """)
+            rows = db.execute("""
+                SELECT document_id, source_url, source_title, publisher, topic,
+                       content_sha256, published_at, event_at, retrieved_at, status
+                FROM source_documents WHERE lower(source_url) = lower(?)
+                ORDER BY retrieved_at ASC, document_id ASC LIMIT ?
+            """, (normalized_url, limit)).fetchall()
+        versions = [dict(row) for row in rows]
+        previous_hash = None
+        for index, version in enumerate(versions):
+            version["version_number"] = index + 1
+            version["text_changed_from_previous"] = (
+                previous_hash is not None and version["content_sha256"] != previous_hash
+            )
+            previous_hash = version["content_sha256"]
+        return {
+            "source_url": normalized_url, "version_count": len(versions),
+            "versions": versions,
+            "note": "Manual snapshots only. Changed text does not prove an official correction, accuracy, or continuous monitoring.",
+            "automatic_correction_verdict": None, "model_weights_updated": False,
+        }
+
     def get_source_text(self, document_id: str) -> dict[str, Any]:
         """Read one previously imported source document by its exact identifier."""
         if not isinstance(document_id, str) or not re.fullmatch(r"[0-9a-f]{64}", document_id):
@@ -761,6 +802,18 @@ class ResearchKnowledgeStore:
             argument_types={"document_id": str},
             required_arguments=("document_id",),
             max_result_bytes=65536,
+        ))
+        registry.register(ToolSpec(
+            name="research.source_version_history",
+            handler=lambda args: self.source_version_history(
+                args["source_url"], limit=args.get("limit", 20)
+            ),
+            permission=PermissionTier.READ_ONLY,
+            description="List manually imported snapshots for one exact source URL and flag changed text hashes; does not verify corrections.",
+            argument_types={"source_url": str, "limit": int},
+            required_arguments=("source_url",),
+            max_argument_bytes=4096,
+            max_result_bytes=32768,
         ))
         registry.register(ToolSpec(
             name="research.build_claim_review_packet",
