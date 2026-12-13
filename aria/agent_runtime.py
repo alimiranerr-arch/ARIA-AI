@@ -105,6 +105,7 @@ def create_local_agent_runtime(
     if research_search_enabled:
         provider = BraveWebSearchProvider(research_api_key)
         research_store.register_search_tool(kernel.tools, provider)
+        research_store.register_multi_search_tool(kernel.tools, provider)
     runner = AgentRunner(
         kernel,
         planner,
