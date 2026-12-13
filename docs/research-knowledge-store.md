@@ -1,6 +1,6 @@
 # ARIA Research Knowledge Store
 
-Status: local persistence and an optional approved Brave Search adapter are implemented; scheduled monitoring is not implemented.
+Status: local persistence, optional approved Brave Search, and saved watch definitions are implemented; scheduled monitoring is not implemented.
 
 ## What is implemented
 
@@ -35,7 +35,7 @@ Status: local persistence and an optional approved Brave Search adapter are impl
 
 ## What is not implemented
 
-- No scheduler, topic subscriptions, quiet hours, or pause/stop UI exists.
+- No background scheduler, source polling, notifications, quiet-hours support, or pause/stop UI exists. Saved watch definitions can be paused/resumed through workspace tools.
 - No automatic corroboration occurs. The current agent ingestion path cannot
   self-assign a verified status; a trusted human review workflow is still needed.
 - Evidence comparison is a review aid, not semantic contradiction detection;
@@ -43,6 +43,28 @@ Status: local persistence and an optional approved Brave Search adapter are impl
 - No independent second-source corroboration or full article retrieval is performed.
 - No model weights are updated. Stored findings are retrieval records only.
 - No training permission is implied by storing a public URL or excerpt.
+
+
+## Saved source-watch definitions (configuration only)
+
+- `research.create_watch` stores one explicitly selected HTTP(S) source URL,
+  a short name, topic, and one of three bounded intervals: hourly (60 minutes),
+  daily (1,440 minutes), or weekly (10,080 minutes). At most 100 enabled
+  definitions are allowed.
+- `research.list_watches` lists saved definitions; its `due_only` filter
+  compares the stored UTC due time with the current time. A due definition
+  means only that its timestamp has passed.
+- `research.set_watch_enabled` pauses or resumes a definition. Create and
+  pause/resume operations are workspace-scoped; listing is read-only.
+- These records do **not** start a scheduler, fetch a source, update
+  `last_checked_at`, send a notification, or train model weights. The runtime
+  currently reports these capabilities as disabled. A future worker must add
+  bounded polling, SSRF protections, explicit external-action approval,
+  retry/backoff limits, audit logs, and user-controlled notification settings
+  before claiming live monitoring.
+- The initial implementation intentionally uses UTC due timestamps and does
+  not yet support quiet hours, local-time scheduling, multiple URLs per watch,
+  or notification channels.
 
 ## Provider boundary
 
