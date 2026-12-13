@@ -148,3 +148,19 @@ background searches.
 - This is a manual history lookup, not a scheduler or live monitor. An authorized
   reader must import each new snapshot. No automatic status changes, correction
   verdicts, or model-weight updates occur.
+
+
+## Local review of source-version changes
+
+- When a local Ollama review model is explicitly configured, ARIA registers
+  `research.review_source_version_changes`. It accepts two imported snapshots
+  and requires them to have the same source URL.
+- Snapshots are ordered by retrieval time. The local reviewer is asked to
+  identify changed claims, possible update/correction language, contradictions,
+  and unresolved questions with citations to both versions.
+- This is only a review aid. It cannot certify an official correction or decide
+  that the newest version is true. Publisher confirmation and human review
+  remain necessary.
+- The tool is read-only: it does not fetch pages, schedule monitoring, change
+  source statuses, or train model weights. It is available only when the local
+  review model is configured.
