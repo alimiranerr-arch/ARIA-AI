@@ -992,11 +992,12 @@ class ResearchKnowledgeStore:
             next_due = (now + __import__("datetime").timedelta(minutes=delay)).isoformat()
             db.execute("""
                 UPDATE research_watches
-                SET next_due_at = ?, last_checked_at = ?,
+                SET next_due_at = ?,
+                    last_checked_at = CASE WHEN ? THEN ? ELSE last_checked_at END,
                     last_notification_at = CASE WHEN ? THEN ? ELSE last_notification_at END,
                     lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
                 WHERE watch_id = ? AND lease_owner = ?
-            """, (next_due, stamp if outcome != "failed" else None,
+            """, (next_due, 1 if outcome != "failed" else 0, stamp,
                   1 if notification_sent else 0, stamp, stamp, watch_id, worker_id))
         return {
             "found": True, "completed": True, "outcome": outcome,
