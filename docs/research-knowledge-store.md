@@ -230,3 +230,21 @@ responsible for safe, authorized acquisition and for supplying trustworthy
 source metadata. Hash equality only detects identical supplied text; it does
 not detect semantic changes or establish truth. A stored snapshot remains
 unverified, and model weights are never updated.
+
+## Provider-neutral source-reader interface
+
+- `aria/agent_source_reader.py` defines `SourceReader`, `SourceReadLimits`,
+  and `SourceReadResult` as a provider-neutral boundary for a future approved
+  reader. It validates bounded metadata, access status, HTTP(S) URLs, timestamps,
+  and extracted-text size.
+- The interface defines ceilings for response bytes, extracted text, connection
+  and total time, and redirect count. A concrete provider must enforce these
+  limits rather than merely echo them.
+- This is a contract only: no HTTP client, DNS lookup, source fetch, scheduler,
+  approval UI, or notification channel has been added. The Protocol cannot
+  enforce SSRF protections or user consent by itself.
+- Before a remote implementation is enabled, it must pin validated DNS
+  destinations at connection time, reject loopback/private/link-local/reserved
+  addresses, revalidate every redirect, disable ambient credentials and proxy
+  inheritance, restrict content types, and enforce byte/time limits. Every
+  network read remains an explicit external action.
