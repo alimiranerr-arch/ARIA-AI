@@ -454,7 +454,137 @@ class ResearchKnowledgeStore:
             max_result_bytes=196608,
         ))
 
+    def import_source_text(
+        self,
+        *,
+        source_url: str,
+        source_title: str,
+        page_text: str,
+        publisher: str = "",
+        topic: str = "general",
+        published_at: str | None = None,
+        event_at: str | None = None,
+    ) -> dict[str, Any]:
+        """Store bounded plain text supplied by an explicitly authorized fetcher.
+
+        This method does not fetch URLs, execute HTML, or establish that the
+        supplied text is authentic. The caller is responsible for obtaining
+        the text lawfully and safely; records remain unverified.
+        """
+        safe_url = _safe_url(source_url)
+        if not isinstance(source_title, str) or not source_title.strip() or len(source_title) > 500:
+            raise ResearchStoreError("source_title must contain 1 to 500 characters")
+        if not isinstance(page_text, str) or not page_text.strip() or len(page_text) > 50000:
+            raise ResearchStoreError("page_text must contain 1 to 50000 characters")
+        if not isinstance(publisher, str) or len(publisher) > 300:
+            raise ResearchStoreError("publisher must be at most 300 characters")
+        if not isinstance(topic, str) or not topic.strip() or len(topic) > 160:
+            raise ResearchStoreError("topic must contain 1 to 160 characters")
+        published = _valid_timestamp(published_at, "published_at")
+        event = _valid_timestamp(event_at, "event_at")
+        now = _utc_now()
+        content_hash = hashlib.sha256(page_text.encode("utf-8")).hexdigest()
+        document_id = hashlib.sha256(
+            (safe_url + "\n" + content_hash).encode("utf-8")
+        ).hexdigest()
+        with self._connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS source_documents (
+                    document_id TEXT PRIMARY KEY,
+                    source_url TEXT NOT NULL,
+                    source_title TEXT NOT NULL,
+                    publisher TEXT NOT NULL,
+                    topic TEXT NOT NULL,
+                    page_text TEXT NOT NULL,
+                    content_sha256 TEXT NOT NULL,
+                    published_at TEXT,
+                    event_at TEXT,
+                    retrieved_at TEXT NOT NULL,
+                    status TEXT NOT NULL
+                )
+            """)
+            db.execute("""
+                INSERT OR IGNORE INTO source_documents
+                (document_id, source_url, source_title, publisher, topic, page_text,
+                 content_sha256, published_at, event_at, retrieved_at, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unverified')
+            """, (
+                document_id, safe_url, source_title.strip(), publisher, topic.strip(),
+                page_text, content_hash, published, event, now,
+            ))
+            inserted = db.execute("SELECT changes()").fetchone()[0]
+        return {
+            "document_id": document_id,
+            "inserted": bool(inserted),
+            "content_sha256": content_hash,
+            "characters_stored": len(page_text),
+            "retrieved_at": now,
+            "status": "unverified",
+            "model_weights_updated": False,
+            "warning": (
+                "Text was supplied by the caller; ARIA did not fetch or authenticate "
+                "the page. Verify permissions, source identity, and publication dates."
+            ),
+        }
+
+    def get_source_text(self, document_id: str) -> dict[str, Any]:
+        """Read one previously imported source document by its exact identifier."""
+        if not isinstance(document_id, str) or not re.fullmatch(r"[0-9a-f]{64}", document_id):
+            raise ResearchStoreError("document_id must be a SHA-256 identifier")
+        with self._connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS source_documents (
+                    document_id TEXT PRIMARY KEY,
+                    source_url TEXT NOT NULL,
+                    source_title TEXT NOT NULL,
+                    publisher TEXT NOT NULL,
+                    topic TEXT NOT NULL,
+                    page_text TEXT NOT NULL,
+                    content_sha256 TEXT NOT NULL,
+                    published_at TEXT,
+                    event_at TEXT,
+                    retrieved_at TEXT NOT NULL,
+                    status TEXT NOT NULL
+                )
+            """)
+            row = db.execute(
+                "SELECT * FROM source_documents WHERE document_id = ?", (document_id,)
+            ).fetchone()
+        if row is None:
+            return {"found": False, "document_id": document_id}
+        return {"found": True, **dict(row), "model_weights_updated": False}
+
     def register_tools(self, registry: ToolRegistry) -> None:
+        registry.register(ToolSpec(
+            name="research.import_source_text",
+            handler=lambda args: self.import_source_text(
+                source_url=args["source_url"],
+                source_title=args["source_title"],
+                page_text=args["page_text"],
+                publisher=args.get("publisher", ""),
+                topic=args.get("topic", "general"),
+                published_at=args.get("published_at"),
+                event_at=args.get("event_at"),
+            ),
+            permission=PermissionTier.EXTERNAL,
+            description="Import bounded plain text already obtained by an authorized source reader; does not fetch or authenticate the URL and stores it as unverified.",
+            argument_types={
+                "source_url": str, "source_title": str, "page_text": str,
+                "publisher": str, "topic": str, "published_at": str, "event_at": str,
+            },
+            required_arguments=("source_url", "source_title", "page_text"),
+            max_argument_bytes=65536,
+            max_result_bytes=8192,
+        ))
+        registry.register(ToolSpec(
+            name="research.get_source_text",
+            handler=lambda args: self.get_source_text(args["document_id"]),
+            permission=PermissionTier.READ_ONLY,
+            description="Read one imported source document by its exact SHA-256 identifier.",
+            argument_types={"document_id": str},
+            required_arguments=("document_id",),
+            max_result_bytes=65536,
+        ))
         registry.register(ToolSpec(
             name="research.search_knowledge",
             handler=lambda args: self.search(
