@@ -14,6 +14,7 @@ from aria.agent_kernel import AgentKernel
 from aria.agent_local_ollama import OllamaLocalPlannerProvider
 from aria.agent_planner_interface import PlannerProvider
 from aria.agent_runner import AgentRunner
+from aria.agent_research import ResearchKnowledgeStore
 from aria.agent_video import VideoIntake
 from aria.agent_video_ocr import TesseractVideoOCR
 from aria.agent_video_pipeline import BlenderVideoPipeline
@@ -28,6 +29,7 @@ class LocalAgentRuntime:
     video_pipeline: BlenderVideoPipeline | None
     audio_transcriber: AudioTranscriber | None
     ocr: TesseractVideoOCR | None
+    research_store: ResearchKnowledgeStore
 
 
 def create_local_agent_runtime(
@@ -93,6 +95,8 @@ def create_local_agent_runtime(
         )
 
     kernel = AgentKernel()
+    research_store = ResearchKnowledgeStore(root)
+    research_store.register_tools(kernel.tools)
     runner = AgentRunner(
         kernel,
         planner,
@@ -105,6 +109,7 @@ def create_local_agent_runtime(
         video_pipeline=video_pipeline,
         audio_transcriber=audio_transcriber,
         ocr=ocr,
+        research_store=research_store,
     )
 
 
