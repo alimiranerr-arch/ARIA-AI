@@ -680,6 +680,44 @@ class ResearchKnowledgeStore:
             "warning": "This is a side-by-side evidence view. Similarity, disagreement, or domain diversity does not establish truth or independent corroboration.",
         }
 
+    def build_source_version_review_packet(
+        self, document_ids: Sequence[str]
+    ) -> dict[str, Any]:
+        """Prepare a review packet for two snapshots of one exact source URL."""
+        comparison = self.compare_source_documents(document_ids)
+        if not comparison.get("found"):
+            return comparison
+        documents = comparison["documents"]
+        def normalized(value: str) -> str:
+            parsed = urlsplit(value)
+            return (parsed.scheme.lower() + "://" + parsed.netloc.lower()
+                    + (parsed.path or "/") + (("?" + parsed.query) if parsed.query else ""))
+        if normalized(documents[0]["source_url"]) != normalized(documents[1]["source_url"]):
+            raise ResearchStoreError("Version review requires the exact same source URL")
+        ordered = sorted(documents, key=lambda item: (item["retrieved_at"], item["document_id"]))
+        packet = self.build_claim_review_packet(
+            [ordered[0]["document_id"], ordered[1]["document_id"]]
+        )
+        if not packet.get("found"):
+            return packet
+        packet["comparison_type"] = "same_source_version_change"
+        packet["version_context"] = {
+            "earlier_document_id": ordered[0]["document_id"],
+            "later_document_id": ordered[1]["document_id"],
+            "earlier_retrieved_at": ordered[0]["retrieved_at"],
+            "later_retrieved_at": ordered[1]["retrieved_at"],
+            "content_hash_changed": ordered[0]["content_sha256"] != ordered[1]["content_sha256"],
+            "correction_status": "unconfirmed",
+        }
+        packet["review_instructions"].extend([
+            "These are snapshots of one source URL, not independent publishers.",
+            "Identify changed claims and cite both versions with sentence indexes.",
+            "Correction/update language is only a candidate; do not claim an official correction without publisher evidence.",
+            "Do not assume the later snapshot is more accurate; preserve unresolved differences.",
+        ])
+        packet["automatic_correction_verdict"] = None
+        return packet
+
     def build_claim_review_packet(self, document_ids: Sequence[str]) -> dict[str, Any]:
         """Extract bounded candidate sentences for downstream model-assisted review.
 
@@ -749,6 +787,14 @@ class ResearchKnowledgeStore:
             "warning": "Sentence boundaries are heuristic. A downstream model or reviewer must perform the semantic comparison and verify cited passages against the full sources.",
         }
 
+    def _review_source_versions(
+        self, document_ids: Sequence[str], review_method: Any
+    ) -> dict[str, Any]:
+        packet = self.build_source_version_review_packet(document_ids)
+        if not packet.get("found"):
+            return packet
+        return review_method(packet)
+
     def register_claim_review_tool(self, registry: ToolRegistry, reviewer: Any) -> None:
         """Register model-assisted comparison using an explicitly supplied local reviewer."""
         review_method = getattr(reviewer, "review_claim_packet", None)
@@ -772,6 +818,18 @@ class ResearchKnowledgeStore:
             max_result_bytes=65536,
         ))
 
+        registry.register(ToolSpec(
+            name="research.review_source_version_changes",
+            handler=lambda args: self._review_source_versions(
+                args["document_ids"], review_method
+            ),
+            permission=PermissionTier.READ_ONLY,
+            description="Compare two snapshots of the same source URL with the configured local model; does not confirm official corrections.",
+            argument_types={"document_ids": list},
+            required_arguments=("document_ids",),
+            max_argument_bytes=4096,
+            max_result_bytes=65536,
+        ))
     def register_tools(self, registry: ToolRegistry) -> None:
         registry.register(ToolSpec(
             name="research.import_source_text",
