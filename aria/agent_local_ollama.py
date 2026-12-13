@@ -273,12 +273,18 @@ class OllamaLocalEvidenceReviewer:
                     refs = item.get("source_refs")
                     if not isinstance(refs, list) or not refs:
                         raise PlannerProviderError("Every claim needs source references")
+                    cited_documents = set()
                     for ref in refs:
                         if not isinstance(ref, dict):
                             raise PlannerProviderError("Invalid source reference")
                         pair = (ref.get("document_id"), ref.get("sentence_index"))
                         if pair not in allowed:
                             raise PlannerProviderError("Model cited a sentence not present in the input")
+                        cited_documents.add(pair[0])
+                    if category in {"shared_claims", "contradictions"} and len(cited_documents) != 2:
+                        raise PlannerProviderError("Shared claims and contradictions must cite both source documents")
+                    if category == "unsupported_claims" and len(cited_documents) != 1:
+                        raise PlannerProviderError("Unsupported claims must identify exactly one source document")
             if any(not isinstance(item, str) for item in result["unresolved_questions"]):
                 raise PlannerProviderError("Invalid unresolved question entry")
             return {
