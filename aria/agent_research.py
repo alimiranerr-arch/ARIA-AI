@@ -1,0 +1,266 @@
+"""Workspace-scoped, provenance-preserving store for externally researched findings.
+
+This module does not fetch the web or train model weights. A trusted search
+provider must supply bounded results; records remain unverified until reviewed.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import sqlite3
+from typing import Any, Mapping, Sequence
+from urllib.parse import urlsplit
+
+from aria.agent_kernel import PermissionTier, ToolRegistry, ToolSpec
+
+
+STATUSES = {
+    "discovered", "reviewed", "corroborated", "disputed",
+    "corrected", "expired", "superseded", "unverified",
+}
+MAX_BATCH = 50
+MAX_DB_BYTES = 128 * 1024 * 1024
+
+
+class ResearchStoreError(ValueError):
+    """Invalid research finding or unsafe store path."""
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _valid_timestamp(value: Any, field: str, *, optional: bool = True) -> str | None:
+    if value is None and optional:
+        return None
+    if not isinstance(value, str) or len(value) > 64:
+        raise ResearchStoreError(f"{field} must be an ISO-8601 timestamp")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ResearchStoreError(f"{field} must be an ISO-8601 timestamp") from exc
+    if parsed.tzinfo is None:
+        raise ResearchStoreError(f"{field} must include a timezone")
+    return parsed.astimezone(timezone.utc).isoformat()
+
+
+def _safe_url(value: Any) -> str:
+    if not isinstance(value, str) or len(value) > 2048:
+        raise ResearchStoreError("source_url must be a URL of at most 2048 characters")
+    parsed = urlsplit(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ResearchStoreError("source_url must use HTTP or HTTPS")
+    if parsed.username is not None or parsed.password is not None:
+        raise ResearchStoreError("Credentials are not allowed in source URLs")
+    return value
+
+
+@dataclass(frozen=True)
+class ResearchFinding:
+    claim: str
+    source_url: str
+    source_title: str
+    excerpt: str = ""
+    publisher: str = ""
+    published_at: str | None = None
+    event_at: str | None = None
+    status: str = "discovered"
+    confidence: float | None = None
+    topic: str = "general"
+    supersedes_id: str | None = None
+
+
+class ResearchKnowledgeStore:
+    """Append-only SQLite store with explicit provenance and review status."""
+
+    def __init__(
+        self,
+        workspace: str | os.PathLike[str],
+        relative_path: str = ".aria/knowledge/research.sqlite3",
+    ) -> None:
+        root = Path(workspace).expanduser().resolve(strict=True)
+        if not root.is_dir():
+            raise NotADirectoryError("Research workspace must be an existing directory")
+        rel = Path(relative_path)
+        if rel.is_absolute() or not rel.parts or any(p in {"", ".", ".."} for p in rel.parts):
+            raise ResearchStoreError("Database path must be workspace-relative")
+        cursor = root
+        for part in rel.parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise ResearchStoreError("Symbolic links are not allowed in store paths")
+        path = (root / rel).resolve(strict=False)
+        try:
+            path.relative_to(root)
+        except ValueError as exc:
+            raise ResearchStoreError("Database path escapes the workspace") from exc
+        if path.exists() and (path.is_symlink() or not path.is_file()):
+            raise ResearchStoreError("Database must be a regular file")
+        self.root = root
+        self.path = path
+
+    def _connect(self) -> sqlite3.Connection:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        cursor = self.root
+        for part in self.path.parent.relative_to(self.root).parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise ResearchStoreError("Symbolic links are not allowed in store directories")
+        if self.path.is_symlink():
+            raise ResearchStoreError("Database cannot be a symbolic link")
+        if self.path.exists() and self.path.stat().st_size > MAX_DB_BYTES:
+            raise ResearchStoreError("Research database exceeds its size limit")
+        db = sqlite3.connect(str(self.path), timeout=5.0)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA busy_timeout = 5000")
+        db.execute("PRAGMA journal_mode = DELETE")
+        db.execute("PRAGMA synchronous = FULL")
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS findings (
+                finding_id TEXT PRIMARY KEY,
+                claim TEXT NOT NULL,
+                source_url TEXT NOT NULL,
+                source_title TEXT NOT NULL,
+                excerpt TEXT NOT NULL,
+                publisher TEXT NOT NULL,
+                published_at TEXT,
+                event_at TEXT,
+                retrieved_at TEXT NOT NULL,
+                status TEXT NOT NULL,
+                confidence REAL,
+                topic TEXT NOT NULL,
+                supersedes_id TEXT,
+                created_at TEXT NOT NULL
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS idx_research_topic ON findings(topic, retrieved_at)")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_research_status ON findings(status, retrieved_at)")
+        db.commit()
+        return db
+
+    @staticmethod
+    def _prepare(raw: Mapping[str, Any]) -> ResearchFinding:
+        if not isinstance(raw, Mapping):
+            raise ResearchStoreError("Each finding must be an object")
+        claim = raw.get("claim")
+        title = raw.get("source_title")
+        excerpt = raw.get("excerpt", "")
+        publisher = raw.get("publisher", "")
+        topic = raw.get("topic", "general")
+        status = raw.get("status", "discovered")
+        confidence = raw.get("confidence")
+        supersedes_id = raw.get("supersedes_id")
+        if not isinstance(claim, str) or not claim.strip() or len(claim) > 4000:
+            raise ResearchStoreError("claim must contain 1 to 4000 characters")
+        if not isinstance(title, str) or not title.strip() or len(title) > 500:
+            raise ResearchStoreError("source_title must contain 1 to 500 characters")
+        if not isinstance(excerpt, str) or len(excerpt) > 8000:
+            raise ResearchStoreError("excerpt must be at most 8000 characters")
+        if not isinstance(publisher, str) or len(publisher) > 300:
+            raise ResearchStoreError("publisher must be at most 300 characters")
+        if not isinstance(topic, str) or not topic.strip() or len(topic) > 160:
+            raise ResearchStoreError("topic must contain 1 to 160 characters")
+        if status not in STATUSES:
+            raise ResearchStoreError("Unsupported research status")
+        if confidence is not None and (
+            isinstance(confidence, bool) or not isinstance(confidence, (int, float))
+            or not math.isfinite(float(confidence)) or not 0 <= float(confidence) <= 1
+        ):
+            raise ResearchStoreError("confidence must be between 0 and 1")
+        if supersedes_id is not None and (
+            not isinstance(supersedes_id, str) or len(supersedes_id) != 64
+            or not re.fullmatch(r"[0-9a-f]{64}", supersedes_id)
+        ):
+            raise ResearchStoreError("supersedes_id must be a finding SHA-256 id")
+        return ResearchFinding(
+            claim=claim.strip(),
+            source_url=_safe_url(raw.get("source_url")),
+            source_title=title.strip(),
+            excerpt=excerpt,
+            publisher=publisher,
+            published_at=_valid_timestamp(raw.get("published_at"), "published_at"),
+            event_at=_valid_timestamp(raw.get("event_at"), "event_at"),
+            status=status,
+            confidence=float(confidence) if confidence is not None else None,
+            topic=topic.strip(),
+            supersedes_id=supersedes_id,
+        )
+
+    def add_findings(self, records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+        if not isinstance(records, Sequence) or isinstance(records, (str, bytes)) or not 1 <= len(records) <= MAX_BATCH:
+            raise ResearchStoreError("Provide between 1 and 50 findings")
+        now = _utc_now()
+        inserted = 0
+        ids: list[str] = []
+        with self._connect() as db:
+            for raw in records:
+                item = self._prepare(raw)
+                identity = "\n".join((item.claim, item.source_url, item.source_title, now))
+                finding_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+                db.execute("""
+                    INSERT OR IGNORE INTO findings
+                    (finding_id, claim, source_url, source_title, excerpt, publisher,
+                     published_at, event_at, retrieved_at, status, confidence, topic,
+                     supersedes_id, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    finding_id, item.claim, item.source_url, item.source_title,
+                    item.excerpt, item.publisher, item.published_at, item.event_at,
+                    now, item.status, item.confidence, item.topic, item.supersedes_id, now,
+                ))
+                inserted += db.execute("SELECT changes()").fetchone()[0]
+                ids.append(finding_id)
+        return {"inserted": inserted, "finding_ids": ids, "retrieved_at": now,
+                "model_weights_updated": False, "status": "stored_unverified_or_reviewable"}
+
+    def search(self, query: str, *, topic: str | None = None, limit: int = 10) -> dict[str, Any]:
+        if not isinstance(query, str) or len(query) > 500:
+            raise ResearchStoreError("query must be at most 500 characters")
+        if topic is not None and (not isinstance(topic, str) or len(topic) > 160):
+            raise ResearchStoreError("topic is invalid")
+        if type(limit) is not int or not 1 <= limit <= 50:
+            raise ResearchStoreError("limit must be between 1 and 50")
+        terms = [term for term in re.findall(r"[\w+#.-]+", query.casefold()) if len(term) > 1][:12]
+        clauses = []
+        params: list[Any] = []
+        if topic:
+            clauses.append("topic = ?")
+            params.append(topic)
+        if terms:
+            clauses.append("(" + " OR ".join("lower(claim) LIKE ?" for _ in terms) + ")")
+            params.extend(f"%{term}%" for term in terms)
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT * FROM findings" + where + " ORDER BY retrieved_at DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
+        return {"count": len(rows), "findings": [dict(row) for row in rows],
+                "note": "Stored findings are evidence records, not automatically verified facts."}
+
+    def register_tools(self, registry: ToolRegistry) -> None:
+        registry.register(ToolSpec(
+            name="research.search_knowledge",
+            handler=lambda args: self.search(
+                args.get("query", ""), topic=args.get("topic"), limit=args.get("limit", 10)
+            ),
+            permission=PermissionTier.READ_ONLY,
+            description="Search stored research findings with source and timestamp provenance.",
+            argument_types={"query": str, "topic": str, "limit": int},
+            required_arguments=("query",),
+        ))
+        registry.register(ToolSpec(
+            name="research.store_findings",
+            handler=lambda args: self.add_findings(args["findings"]),
+            permission=PermissionTier.WORKSPACE,
+            description="Store bounded source-linked findings; storage does not verify claims or train model weights.",
+            argument_types={"findings": list},
+            required_arguments=("findings",),
+            max_argument_bytes=262144,
+        ))
