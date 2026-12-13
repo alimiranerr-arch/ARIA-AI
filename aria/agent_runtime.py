@@ -11,6 +11,7 @@ from pathlib import Path
 from aria.agent_audio import AudioTranscriber
 from aria.agent_control import AgentControl
 from aria.agent_kernel import AgentKernel
+from aria.agent_local_ollama import OllamaLocalPlannerProvider
 from aria.agent_planner_interface import PlannerProvider
 from aria.agent_runner import AgentRunner
 from aria.agent_video import VideoIntake
@@ -104,4 +105,50 @@ def create_local_agent_runtime(
         video_pipeline=video_pipeline,
         audio_transcriber=audio_transcriber,
         ocr=ocr,
+    )
+
+
+
+def create_local_ollama_agent_runtime(
+    workspace: str | Path,
+    planner_model: str,
+    *,
+    planner_endpoint: str = "http://127.0.0.1:11434",
+    planner_timeout_seconds: float = 30,
+    vision_model: str | None = None,
+    speech_model_directory: str | Path | None = None,
+    speech_device: str = "cpu",
+    speech_compute_type: str = "int8",
+    speech_beam_size: int = 5,
+    enable_ocr: bool = False,
+    ocr_executable: str = "tesseract",
+    ocr_languages: str = "eng+tur",
+    ffmpeg: str = "ffmpeg",
+    ffprobe: str = "ffprobe",
+    control: AgentControl | None = None,
+) -> LocalAgentRuntime:
+    """Compose Agent Mode with an already-running local Ollama planner.
+
+    The planner model must already be installed and Ollama must already be
+    running on loopback. This helper does not download or launch anything.
+    """
+    planner = OllamaLocalPlannerProvider(
+        planner_model,
+        endpoint=planner_endpoint,
+        timeout_seconds=planner_timeout_seconds,
+    )
+    return create_local_agent_runtime(
+        workspace,
+        planner,
+        vision_model=vision_model,
+        speech_model_directory=speech_model_directory,
+        speech_device=speech_device,
+        speech_compute_type=speech_compute_type,
+        speech_beam_size=speech_beam_size,
+        enable_ocr=enable_ocr,
+        ocr_executable=ocr_executable,
+        ocr_languages=ocr_languages,
+        ffmpeg=ffmpeg,
+        ffprobe=ffprobe,
+        control=control,
     )
