@@ -54,14 +54,21 @@ Status: local persistence, optional approved Brave Search, and saved watch defin
 - `research.list_watches` lists saved definitions; its `due_only` filter
   compares the stored UTC due time with the current time. A due definition
   means only that its timestamp has passed.
-- `research.set_watch_enabled` pauses or resumes a definition. Create and
-  pause/resume operations are workspace-scoped; listing is read-only.
-- These records do **not** start a scheduler, fetch a source, update
-  `last_checked_at`, send a notification, or train model weights. The runtime
-  currently reports these capabilities as disabled. A future worker must add
-  bounded polling, SSRF protections, explicit external-action approval,
-  retry/backoff limits, audit logs, and user-controlled notification settings
-  before claiming live monitoring.
+- `research.set_watch_enabled` pauses or resumes a definition. Create,
+  pause/resume, lease, and completion-record operations are workspace-scoped;
+  listing is read-only.
+- `research.claim_due_watches` leases up to 10 due definitions to one worker
+  for 1-15 minutes. A conditional SQLite update prevents a second worker from
+  taking an unexpired lease. Expired leases can be reclaimed.
+- `research.finish_watch_check` accepts only `changed`, `no_change`, or
+  `failed`, validates the lease token and expiry, records the result, and
+  releases the lease. Failures use bounded exponential retry spacing, capped
+  at seven days. This records a result supplied by a caller; it does not verify
+  that a source was actually fetched correctly.
+- These tools do **not** start a scheduler, fetch a source, send a notification,
+  or train model weights. A future worker must add bounded polling, SSRF
+  protections, explicit external-action approval, audit logs, and
+  user-controlled notification settings before claiming live monitoring.
 - The initial implementation intentionally uses UTC due timestamps and does
   not yet support quiet hours, local-time scheduling, multiple URLs per watch,
   or notification channels.
