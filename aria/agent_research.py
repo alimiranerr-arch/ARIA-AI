@@ -1051,7 +1051,7 @@ class ResearchKnowledgeStore:
             raise ResearchStoreError("watch_id is invalid")
         if not isinstance(lease_token, str) or not re.fullmatch(r"[0-9a-f]{48}", lease_token):
             raise ResearchStoreError("lease_token is invalid")
-        if result not in {"changed", "no_change", "failed"}:
+        if not isinstance(result, str) or result not in {"changed", "no_change", "failed"}:
             raise ResearchStoreError("result must be changed, no_change, or failed")
         if not isinstance(error, str) or len(error) > 1000:
             raise ResearchStoreError("error must be at most 1000 characters")
