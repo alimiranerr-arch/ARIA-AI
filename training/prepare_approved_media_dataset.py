@@ -91,6 +91,8 @@ def prepare_dataset(
         "train_source_ids": sorted({item["source_id"] for item in train_items}),
         "validation_source_ids": sorted(validation_ids),
         "dataset_versions": sorted({item["dataset_version"] for item in records}),
+        "train_sha256": hashlib.sha256(train_text.encode("utf-8")).hexdigest(),
+        "validation_sha256": hashlib.sha256(validation_text.encode("utf-8")).hexdigest(),
         "approved_records_only": True,
         "source_grouped_split": True,
         "training_started": False,
