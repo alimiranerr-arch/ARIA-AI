@@ -6,7 +6,7 @@ provider must supply bounded results; records remain unverified until reviewed.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import math
@@ -936,7 +936,7 @@ class ResearchKnowledgeStore:
             raise ResearchStoreError("lease_seconds must be between 30 and 900")
         now = datetime.now(timezone.utc)
         stamp = now.isoformat()
-        lease_until = (now + __import__("datetime").timedelta(seconds=lease_seconds)).isoformat()
+        lease_until = (now + timedelta(seconds=lease_seconds)).isoformat()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             rows = db.execute("""
@@ -989,7 +989,7 @@ class ResearchKnowledgeStore:
                 return {"found": False, "completed": False,
                         "note": "No active lease owned by this worker."}
             delay = row["interval_minutes"] if outcome != "failed" else 15
-            next_due = (now + __import__("datetime").timedelta(minutes=delay)).isoformat()
+            next_due = (now + timedelta(minutes=delay)).isoformat()
             db.execute("""
                 UPDATE research_watches
                 SET next_due_at = ?,
