@@ -467,6 +467,17 @@ class ResearchKnowledgeStore:
             max_result_bytes=262144,
         ))
         registry.register(ToolSpec(
+            name="research.compare_evidence",
+            handler=lambda args: self.compare_evidence(
+                args.get("query", ""), topic=args.get("topic"), limit=args.get("limit", 30)
+            ),
+            permission=PermissionTier.READ_ONLY,
+            description="Prepare a source-linked evidence packet and source-diversity summary for review; does not issue a truth verdict.",
+            argument_types={"query": str, "topic": str, "limit": int},
+            required_arguments=("query",),
+            max_result_bytes=262144,
+        ))
+        registry.register(ToolSpec(
             name="research.store_findings",
             handler=lambda args: self.add_findings(args["findings"]),
             permission=PermissionTier.WORKSPACE,
