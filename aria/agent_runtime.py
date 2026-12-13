@@ -6,6 +6,7 @@ not download models, capture microphone input, or grant external permissions.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
 
 from aria.agent_audio import AudioTranscriber
@@ -15,6 +16,7 @@ from aria.agent_local_ollama import OllamaLocalPlannerProvider
 from aria.agent_planner_interface import PlannerProvider
 from aria.agent_runner import AgentRunner
 from aria.agent_research import ResearchKnowledgeStore
+from aria.agent_research_provider import BraveWebSearchProvider
 from aria.agent_video import VideoIntake
 from aria.agent_video_ocr import TesseractVideoOCR
 from aria.agent_video_pipeline import BlenderVideoPipeline
@@ -30,6 +32,7 @@ class LocalAgentRuntime:
     audio_transcriber: AudioTranscriber | None
     ocr: TesseractVideoOCR | None
     research_store: ResearchKnowledgeStore
+    research_search_enabled: bool
 
 
 def create_local_agent_runtime(
@@ -97,6 +100,11 @@ def create_local_agent_runtime(
     kernel = AgentKernel()
     research_store = ResearchKnowledgeStore(root)
     research_store.register_tools(kernel.tools)
+    research_api_key = os.environ.get("BRAVE_SEARCH_API_KEY", "").strip()
+    research_search_enabled = bool(research_api_key)
+    if research_search_enabled:
+        provider = BraveWebSearchProvider(research_api_key)
+        research_store.register_search_tool(kernel.tools, provider)
     runner = AgentRunner(
         kernel,
         planner,
@@ -110,6 +118,7 @@ def create_local_agent_runtime(
         audio_transcriber=audio_transcriber,
         ocr=ocr,
         research_store=research_store,
+        research_search_enabled=research_search_enabled,
     )
 
 
