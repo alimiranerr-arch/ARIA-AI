@@ -41,3 +41,23 @@ This composition root is an integration seam for an application; it is not a
 finished desktop/mobile app, and it does not mean videos have been analyzed or
 model weights have been trained. External actions still require the existing
 trusted approval path.
+
+
+## Optional local Ollama planner
+
+If Ollama is already running on loopback and the planner model is already
+installed, the convenience factory can create the planner adapter as well:
+
+```python
+from aria.agent_runtime import create_local_ollama_agent_runtime
+
+runtime = create_local_ollama_agent_runtime(
+    workspace="./aria_workspace",
+    planner_model="my-installed-planner",
+    vision_model="my-installed-vision-model",  # optional
+    speech_model_directory="./models/whisper-small",  # optional
+)
+```
+
+Planner and vision model names may refer to separately installed models. The
+helper does not download models, start Ollama, or make a remote connection.
