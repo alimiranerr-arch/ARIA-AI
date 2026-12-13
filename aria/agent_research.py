@@ -708,6 +708,29 @@ class ResearchKnowledgeStore:
             "warning": "Sentence boundaries are heuristic. A downstream model or reviewer must perform the semantic comparison and verify cited passages against the full sources.",
         }
 
+    def register_claim_review_tool(self, registry: ToolRegistry, reviewer: Any) -> None:
+        """Register model-assisted comparison using an explicitly supplied local reviewer."""
+        review_method = getattr(reviewer, "review_claim_packet", None)
+        if not callable(review_method):
+            raise TypeError("reviewer must provide review_claim_packet(packet)")
+
+        def review(args: Mapping[str, Any]) -> dict[str, Any]:
+            packet = self.build_claim_review_packet(args["document_ids"])
+            if not packet.get("found"):
+                return packet
+            return review_method(packet)
+
+        registry.register(ToolSpec(
+            name="research.review_source_claims",
+            handler=review,
+            permission=PermissionTier.READ_ONLY,
+            description="Compare claims from two imported sources with the configured local model; validate sentence citations and return an unverified review aid, not a truth verdict.",
+            argument_types={"document_ids": list},
+            required_arguments=("document_ids",),
+            max_argument_bytes=4096,
+            max_result_bytes=65536,
+        ))
+
     def register_tools(self, registry: ToolRegistry) -> None:
         registry.register(ToolSpec(
             name="research.import_source_text",
