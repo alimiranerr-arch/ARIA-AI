@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import json
 from pathlib import Path
 
 import torch
@@ -76,6 +77,7 @@ def main() -> None:
     parser.add_argument("--eval-interval", type=int, default=50)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--resume", action="store_true", help="Continue from --output checkpoint")
+    parser.add_argument("--media-manifest", type=Path, help="Require a matching rights-approved media dataset manifest")
     parser.add_argument("--output", type=Path, default=Path("checkpoints/aria-small.pt"))
     args = parser.parse_args()
 
@@ -89,6 +91,25 @@ def main() -> None:
         raise SystemExit("seq-len and learning-rate must be positive; seed cannot be negative")
     if args.resume and not args.output.is_file():
         raise SystemExit(f"Resume checkpoint not found: {args.output}")
+
+    if args.media_manifest is not None:
+        if not args.media_manifest.is_file():
+            raise SystemExit(f"Media approval manifest not found: {args.media_manifest}")
+        try:
+            media_manifest = json.loads(args.media_manifest.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise SystemExit("Media approval manifest is invalid") from exc
+        if (
+            not isinstance(media_manifest, dict)
+            or media_manifest.get("approved_records_only") is not True
+            or media_manifest.get("source_grouped_split") is not True
+            or media_manifest.get("training_started") is not False
+            or media_manifest.get("model_weights_updated") is not False
+            or media_manifest.get("train_sha256") != file_sha256(args.data)
+            or media_manifest.get("validation_sha256") != (file_sha256(args.validation_data) if args.validation_data.is_file() else None)
+        ):
+            raise SystemExit("Media manifest approval or dataset hashes do not match; refusing media training")
+        print("Media manifest verified: approved records and source-isolated split.")
 
     tokenizer = ByteTokenizer()
     encoded = tokenizer.encode(args.data.read_text(encoding="utf-8"))
