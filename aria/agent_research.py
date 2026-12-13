@@ -250,6 +250,50 @@ class ResearchKnowledgeStore:
         return {"count": len(rows), "findings": [dict(row) for row in rows],
                 "note": "Stored findings are evidence records, not automatically verified facts."}
 
+    def compare_evidence(
+        self, query: str, *, topic: str | None = None, limit: int = 30
+    ) -> dict[str, Any]:
+        """Build a source-diversity evidence packet for downstream review.
+
+        This deliberately does not infer truth or contradictions from snippets.
+        It exposes records side by side so a reviewer can inspect differences.
+        """
+        packet = self.search(query, topic=topic, limit=limit)
+        findings = packet["findings"]
+        domains: dict[str, int] = {}
+        for item in findings:
+            host = (urlsplit(item["source_url"]).hostname or "").lower()
+            if host.startswith("www."):
+                host = host[4:]
+            if host:
+                domains[host] = domains.get(host, 0) + 1
+        return {
+            "query": query,
+            "topic": topic,
+            "finding_count": len(findings),
+            "distinct_source_domains": len(domains),
+            "repeated_source_domains": [
+                {"domain": domain, "records": count}
+                for domain, count in sorted(domains.items(), key=lambda pair: (-pair[1], pair[0]))
+                if count > 1
+            ],
+            "evidence": [
+                {key: item[key] for key in (
+                    "finding_id", "claim", "source_title", "source_url", "publisher",
+                    "excerpt", "published_at", "event_at", "retrieved_at", "status"
+                )}
+                for item in findings
+            ],
+            "review_guidance": [
+                "Compare claims and dates; similar headlines may describe different events.",
+                "Check whether sources independently report the claim or repeat one original report.",
+                "Treat disagreement as unresolved until primary evidence or trusted review resolves it.",
+                "A distinct domain count is not a truth score and does not prove independence.",
+            ],
+            "automatic_verdict": None,
+            "model_weights_updated": False,
+        }
+
     def register_search_tool(
         self, registry: ToolRegistry, provider: BraveWebSearchProvider
     ) -> None:
