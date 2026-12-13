@@ -115,3 +115,21 @@ background searches.
   formatting can produce imperfect boundaries. Excerpts may be truncated.
 - The tool is read-only, does not fetch more pages, does not mark findings
   verified, and does not update model weights.
+
+## Optional local-model claim review
+
+- Configure `research_review_model` when composing the local runtime to register
+  `research.review_source_claims`. The named Ollama model must already be
+  installed and running on loopback; this does not download or launch a model.
+- The tool sends only the bounded, indexed sentence packet from two previously
+  imported documents to the local Ollama endpoint. It does not send source text
+  to a hosted model or fetch additional pages.
+- The response must contain the required review categories. Every cited
+  document ID and sentence index is checked against the input packet; invalid
+  or invented citation references cause the response to be rejected.
+- Citation validation confirms only that a sentence was supplied, not that the
+  model interpreted it correctly or that its conclusion is true. Human review
+  and primary-source verification remain necessary.
+- The tool is read-only: it does not change source statuses, create verified
+  findings, or update model weights. It is disabled unless a local review model
+  is explicitly configured.
