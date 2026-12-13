@@ -310,6 +310,106 @@ class ResearchKnowledgeStore:
             max_result_bytes=98304,
         ))
 
+    def register_multi_search_tool(
+        self, registry: ToolRegistry, provider: BraveWebSearchProvider
+    ) -> None:
+        """Register bounded multi-query research with URL deduplication.
+
+        Every result remains discovered/unverified. This groups evidence; it
+        does not claim that multiple snippets independently prove a claim.
+        """
+        if not isinstance(provider, BraveWebSearchProvider):
+            raise TypeError("A trusted BraveWebSearchProvider is required")
+
+        def multi_search(args: Mapping[str, Any]) -> dict[str, Any]:
+            queries = args["queries"]
+            topic = args.get("topic", "general")
+            count = args.get("count", 5)
+            search_lang = args.get("search_lang", "tr")
+            if not isinstance(queries, list) or not 2 <= len(queries) <= 5:
+                raise ResearchStoreError("Provide between 2 and 5 research queries")
+            if any(not isinstance(q, str) or not q.strip() or len(q) > 600 for q in queries):
+                raise ResearchStoreError("Each query must contain 1 to 600 characters")
+            if len({q.strip().casefold() for q in queries}) != len(queries):
+                raise ResearchStoreError("Research queries must be distinct")
+            if type(count) is not int or not 1 <= count <= 5:
+                raise ResearchStoreError("count must be between 1 and 5 per query")
+            if search_lang not in {"tr", "en"}:
+                raise ResearchStoreError("search_lang must be tr or en")
+
+            unique: dict[str, dict[str, str]] = {}
+            for query in queries:
+                hits = provider.search(query.strip(), count=count, search_lang=search_lang)
+                for hit in hits:
+                    parsed = urlsplit(hit.url)
+                    normalized_url = (
+                        parsed.scheme.lower(), parsed.netloc.lower(),
+                        parsed.path.rstrip("/") or "/", parsed.query,
+                    )
+                    key = "|".join(normalized_url)
+                    if key in unique:
+                        continue
+                    unique[key] = {
+                        "query": query.strip(),
+                        "claim": hit.description or hit.title,
+                        "source_url": hit.url,
+                        "source_title": hit.title,
+                        "excerpt": hit.description,
+                        "publisher": hit.publisher,
+                    }
+
+            records = [
+                {
+                    "claim": item["claim"],
+                    "source_url": item["source_url"],
+                    "source_title": item["source_title"],
+                    "excerpt": item["excerpt"],
+                    "publisher": item["publisher"],
+                    "topic": topic,
+                    "status": "discovered",
+                }
+                for item in unique.values()
+            ]
+            stored = self.add_findings(records) if records else {
+                "inserted": 0, "finding_ids": [], "model_weights_updated": False
+            }
+            results = [
+                {
+                    "query": item["query"],
+                    "title": item["source_title"],
+                    "url": item["source_url"],
+                    "description": item["excerpt"],
+                    "publisher": item["publisher"],
+                    "status": "discovered",
+                }
+                for item in unique.values()
+            ]
+            return {
+                "queries": [q.strip() for q in queries],
+                "provider": "Brave Search",
+                "result_count": len(results),
+                "results": results,
+                "stored_finding_ids": stored["finding_ids"],
+                "model_weights_updated": False,
+                "warning": (
+                    "Results from multiple queries are grouped evidence, not automatic "
+                    "independent corroboration or confirmed facts."
+                ),
+            }
+
+        registry.register(ToolSpec(
+            name="research.multi_search",
+            handler=multi_search,
+            permission=PermissionTier.EXTERNAL,
+            description="Run 2-5 distinct web searches, deduplicate source URLs, and store results as unverified findings; requires explicit approval.",
+            argument_types={
+                "queries": list, "topic": str, "count": int, "search_lang": str,
+            },
+            required_arguments=("queries",),
+            max_argument_bytes=8192,
+            max_result_bytes=196608,
+        ))
+
     def register_tools(self, registry: ToolRegistry) -> None:
         registry.register(ToolSpec(
             name="research.search_knowledge",
