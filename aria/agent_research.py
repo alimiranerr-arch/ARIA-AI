@@ -13,6 +13,7 @@ import math
 import os
 from pathlib import Path
 import re
+import secrets
 import sqlite3
 import uuid
 from typing import Any, Mapping, Sequence
@@ -166,6 +167,16 @@ class ResearchKnowledgeStore:
         if "lease_expires_at" not in watch_columns:
             db.execute("ALTER TABLE research_watches ADD COLUMN lease_expires_at TEXT")
         db.execute("CREATE INDEX IF NOT EXISTS idx_research_watches_due ON research_watches(enabled, next_due_at)")
+        watch_columns = {row["name"] for row in db.execute("PRAGMA table_info(research_watches)")}
+        for column, declaration in (
+            ("lease_token", "TEXT"),
+            ("lease_expires_at", "TEXT"),
+            ("failure_count", "INTEGER NOT NULL DEFAULT 0"),
+            ("last_error", "TEXT"),
+            ("last_result", "TEXT"),
+        ):
+            if column not in watch_columns:
+                db.execute(f"ALTER TABLE research_watches ADD COLUMN {column} {declaration}")
         db.commit()
         return db
 
@@ -993,6 +1004,87 @@ class ResearchKnowledgeStore:
             "note": "Completion metadata recorded; this method does not itself fetch or notify.",
         }
 
+    def claim_due_watches(self, *, limit: int = 10, lease_minutes: int = 5) -> dict[str, Any]:
+        """Lease due definitions to one worker; never performs network access."""
+        if type(limit) is not int or not 1 <= limit <= 10:
+            raise ResearchStoreError("limit must be between 1 and 10")
+        if type(lease_minutes) is not int or not 1 <= lease_minutes <= 15:
+            raise ResearchStoreError("lease_minutes must be between 1 and 15")
+        now = datetime.now(timezone.utc)
+        stamp = now.isoformat()
+        expiry = (now.timestamp() + lease_minutes * 60)
+        expires_at = datetime.fromtimestamp(expiry, timezone.utc).isoformat()
+        claimed = []
+        with self._connect() as db:
+            rows = db.execute("""
+                SELECT watch_id, name, topic, source_url, interval_minutes
+                FROM research_watches
+                WHERE enabled = 1 AND next_due_at <= ?
+                  AND (lease_token IS NULL OR lease_expires_at IS NULL OR lease_expires_at <= ?)
+                ORDER BY next_due_at ASC LIMIT ?
+            """, (stamp, stamp, limit)).fetchall()
+            for row in rows:
+                token = secrets.token_hex(24)
+                updated = db.execute("""
+                    UPDATE research_watches
+                    SET lease_token = ?, lease_expires_at = ?, updated_at = ?
+                    WHERE watch_id = ? AND enabled = 1
+                      AND (lease_token IS NULL OR lease_expires_at IS NULL OR lease_expires_at <= ?)
+                """, (token, expires_at, stamp, row["watch_id"], stamp)).rowcount
+                if updated:
+                    item = dict(row)
+                    item["lease_token"] = token
+                    item["lease_expires_at"] = expires_at
+                    claimed.append(item)
+        return {
+            "claimed_count": len(claimed), "watches": claimed,
+            "network_access_performed": False, "sources_checked": False,
+            "note": "Leases reserve work only. A separate approved reader must perform any source access.",
+        }
+
+    def finish_watch_check(
+        self, watch_id: str, lease_token: str, result: str, *, error: str = ""
+    ) -> dict[str, Any]:
+        """Record a completed externally-authorized check and release its lease."""
+        if not isinstance(watch_id, str) or not re.fullmatch(r"[0-9a-f]{32}", watch_id):
+            raise ResearchStoreError("watch_id is invalid")
+        if not isinstance(lease_token, str) or not re.fullmatch(r"[0-9a-f]{48}", lease_token):
+            raise ResearchStoreError("lease_token is invalid")
+        if result not in {"changed", "no_change", "failed"}:
+            raise ResearchStoreError("result must be changed, no_change, or failed")
+        if not isinstance(error, str) or len(error) > 1000:
+            raise ResearchStoreError("error must be at most 1000 characters")
+        now = datetime.now(timezone.utc)
+        stamp = now.isoformat()
+        with self._connect() as db:
+            row = db.execute("""
+                SELECT interval_minutes, failure_count FROM research_watches
+                WHERE watch_id = ? AND lease_token = ?
+            """, (watch_id, lease_token)).fetchone()
+            if row is None:
+                return {"updated": False, "reason": "missing_or_stale_lease"}
+            failures = row["failure_count"] + 1 if result == "failed" else 0
+            multiplier = min(2 ** min(failures, 6), 64) if result == "failed" else 1
+            delay_minutes = min(row["interval_minutes"] * multiplier, 10080)
+            next_due = (now.timestamp() + delay_minutes * 60)
+            next_due_at = datetime.fromtimestamp(next_due, timezone.utc).isoformat()
+            db.execute("""
+                UPDATE research_watches
+                SET last_checked_at = ?, next_due_at = ?, lease_token = NULL,
+                    lease_expires_at = NULL, failure_count = ?, last_error = ?,
+                    last_result = ?, updated_at = ?
+                WHERE watch_id = ? AND lease_token = ?
+            """, (
+                stamp, next_due_at, failures, error.strip() if result == "failed" else "",
+                result, stamp, watch_id, lease_token,
+            ))
+        return {
+            "updated": True, "watch_id": watch_id, "last_checked_at": stamp,
+            "last_result": result, "failure_count": failures,
+            "next_due_at": next_due_at, "notification_sent": False,
+            "model_weights_updated": False,
+        }
+
     def list_watches(self, *, due_only: bool = False, limit: int = 100) -> dict[str, Any]:
         if type(due_only) is not bool:
             raise ResearchStoreError("due_only must be a boolean")
@@ -1044,6 +1136,30 @@ class ResearchKnowledgeStore:
             argument_types={"watch_id": str, "enabled": bool},
             required_arguments=("watch_id", "enabled"),
             max_argument_bytes=2048,
+            max_result_bytes=8192,
+        ))
+        registry.register(ToolSpec(
+            name="research.claim_due_watches",
+            handler=lambda args: self.claim_due_watches(
+                limit=args.get("limit", 10), lease_minutes=args.get("lease_minutes", 5)
+            ),
+            permission=PermissionTier.WORKSPACE,
+            description="Lease due watch definitions to one worker; performs no network access or source checking.",
+            argument_types={"limit": int, "lease_minutes": int},
+            max_argument_bytes=2048,
+            max_result_bytes=16384,
+        ))
+        registry.register(ToolSpec(
+            name="research.finish_watch_check",
+            handler=lambda args: self.finish_watch_check(
+                args["watch_id"], args["lease_token"], args["result"],
+                error=args.get("error", ""),
+            ),
+            permission=PermissionTier.WORKSPACE,
+            description="Record the outcome of a separately authorized source check and release its lease; does not send notifications.",
+            argument_types={"watch_id": str, "lease_token": str, "result": str, "error": str},
+            required_arguments=("watch_id", "lease_token", "result"),
+            max_argument_bytes=4096,
             max_result_bytes=8192,
         ))
         registry.register(ToolSpec(
