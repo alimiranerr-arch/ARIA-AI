@@ -12,7 +12,7 @@ from pathlib import Path
 from aria.agent_audio import AudioTranscriber
 from aria.agent_control import AgentControl
 from aria.agent_kernel import AgentKernel
-from aria.agent_local_ollama import OllamaLocalPlannerProvider
+from aria.agent_local_ollama import OllamaLocalEvidenceReviewer, OllamaLocalPlannerProvider
 from aria.agent_planner_interface import PlannerProvider
 from aria.agent_runner import AgentRunner
 from aria.agent_research import ResearchKnowledgeStore
@@ -33,6 +33,7 @@ class LocalAgentRuntime:
     ocr: TesseractVideoOCR | None
     research_store: ResearchKnowledgeStore
     research_search_enabled: bool
+    research_review_enabled: bool
 
 
 def create_local_agent_runtime(
@@ -40,6 +41,7 @@ def create_local_agent_runtime(
     planner: PlannerProvider,
     *,
     vision_model: str | None = None,
+    research_review_model: str | None = None,
     speech_model_directory: str | Path | None = None,
     speech_device: str = "cpu",
     speech_compute_type: str = "int8",
@@ -60,6 +62,10 @@ def create_local_agent_runtime(
     root = Path(workspace).expanduser().resolve(strict=True)
     if not root.is_dir():
         raise NotADirectoryError("Agent workspace must be an existing directory")
+    if research_review_model is not None and (
+        not isinstance(research_review_model, str) or not research_review_model.strip()
+    ):
+        raise ValueError("research_review_model must be a non-empty local Ollama model name")
     if vision_model is not None and (
         not isinstance(vision_model, str) or not vision_model.strip()
     ):
@@ -100,6 +106,10 @@ def create_local_agent_runtime(
     kernel = AgentKernel()
     research_store = ResearchKnowledgeStore(root)
     research_store.register_tools(kernel.tools)
+    research_review_enabled = research_review_model is not None
+    if research_review_enabled:
+        reviewer = OllamaLocalEvidenceReviewer(research_review_model.strip())
+        research_store.register_claim_review_tool(kernel.tools, reviewer)
     research_api_key = os.environ.get("BRAVE_SEARCH_API_KEY", "").strip()
     research_search_enabled = bool(research_api_key)
     if research_search_enabled:
@@ -120,6 +130,7 @@ def create_local_agent_runtime(
         ocr=ocr,
         research_store=research_store,
         research_search_enabled=research_search_enabled,
+        research_review_enabled=research_review_enabled,
     )
 
 
@@ -131,6 +142,7 @@ def create_local_ollama_agent_runtime(
     planner_endpoint: str = "http://127.0.0.1:11434",
     planner_timeout_seconds: float = 30,
     vision_model: str | None = None,
+    research_review_model: str | None = None,
     speech_model_directory: str | Path | None = None,
     speech_device: str = "cpu",
     speech_compute_type: str = "int8",
@@ -156,6 +168,7 @@ def create_local_ollama_agent_runtime(
         workspace,
         planner,
         vision_model=vision_model,
+        research_review_model=research_review_model,
         speech_model_directory=speech_model_directory,
         speech_device=speech_device,
         speech_compute_type=speech_compute_type,
