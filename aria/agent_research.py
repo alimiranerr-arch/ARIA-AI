@@ -18,6 +18,7 @@ from typing import Any, Mapping, Sequence
 from urllib.parse import urlsplit
 
 from aria.agent_kernel import PermissionTier, ToolRegistry, ToolSpec
+from aria.agent_research_provider import BraveWebSearchProvider
 
 
 STATUSES = {
@@ -166,7 +167,7 @@ class ResearchKnowledgeStore:
             raise ResearchStoreError("publisher must be at most 300 characters")
         if not isinstance(topic, str) or not topic.strip() or len(topic) > 160:
             raise ResearchStoreError("topic must contain 1 to 160 characters")
-        if status not in STATUSES:
+        if not isinstance(status, str) or status not in STATUSES:
             raise ResearchStoreError("Unsupported research status")
         if confidence is not None and (
             isinstance(confidence, bool) or not isinstance(confidence, (int, float))
@@ -248,6 +249,66 @@ class ResearchKnowledgeStore:
             ).fetchall()
         return {"count": len(rows), "findings": [dict(row) for row in rows],
                 "note": "Stored findings are evidence records, not automatically verified facts."}
+
+    def register_search_tool(
+        self, registry: ToolRegistry, provider: BraveWebSearchProvider
+    ) -> None:
+        """Register opt-in web search; network access requires per-action approval."""
+        if not isinstance(provider, BraveWebSearchProvider):
+            raise TypeError("A trusted BraveWebSearchProvider is required")
+
+        def search_and_store(args: Mapping[str, Any]) -> dict[str, Any]:
+            query = args["query"]
+            topic = args.get("topic", "general")
+            count = args.get("count", 8)
+            search_lang = args.get("search_lang", "tr")
+            hits = provider.search(query, count=count, search_lang=search_lang)
+            records = [
+                {
+                    "claim": hit.description or hit.title,
+                    "source_url": hit.url,
+                    "source_title": hit.title,
+                    "excerpt": hit.description,
+                    "publisher": hit.publisher,
+                    "topic": topic,
+                    "status": "discovered",
+                }
+                for hit in hits
+            ]
+            stored = self.add_findings(records) if records else {
+                "inserted": 0, "finding_ids": [], "model_weights_updated": False
+            }
+            return {
+                "query": query,
+                "provider": "Brave Search",
+                "result_count": len(hits),
+                "results": [
+                    {
+                        "title": hit.title,
+                        "url": hit.url,
+                        "description": hit.description,
+                        "publisher": hit.publisher,
+                        "status": "discovered",
+                    }
+                    for hit in hits
+                ],
+                "stored_finding_ids": stored["finding_ids"],
+                "model_weights_updated": False,
+                "warning": "Search snippets are unverified evidence, not confirmed facts.",
+            }
+
+        registry.register(ToolSpec(
+            name="research.web_search",
+            handler=search_and_store,
+            permission=PermissionTier.EXTERNAL,
+            description="Search the web through the configured provider and store results as unverified findings; requires explicit approval.",
+            argument_types={
+                "query": str, "topic": str, "count": int, "search_lang": str,
+            },
+            required_arguments=("query",),
+            max_argument_bytes=4096,
+            max_result_bytes=98304,
+        ))
 
     def register_tools(self, registry: ToolRegistry) -> None:
         registry.register(ToolSpec(
