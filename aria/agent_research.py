@@ -554,6 +554,91 @@ class ResearchKnowledgeStore:
             return {"found": False, "document_id": document_id}
         return {"found": True, **dict(row), "model_weights_updated": False}
 
+    def compare_source_documents(self, document_ids: Sequence[str]) -> dict[str, Any]:
+        """Return two imported source texts side by side without judging truth."""
+        if (
+            not isinstance(document_ids, Sequence)
+            or isinstance(document_ids, (str, bytes))
+            or len(document_ids) != 2
+        ):
+            raise ResearchStoreError("Provide exactly two source document IDs")
+        if document_ids[0] == document_ids[1]:
+            raise ResearchStoreError("Source document IDs must be different")
+        for document_id in document_ids:
+            if not isinstance(document_id, str) or not re.fullmatch(r"[0-9a-f]{64}", document_id):
+                raise ResearchStoreError("Each document ID must be a SHA-256 identifier")
+
+        with self._connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS source_documents (
+                    document_id TEXT PRIMARY KEY,
+                    source_url TEXT NOT NULL,
+                    source_title TEXT NOT NULL,
+                    publisher TEXT NOT NULL,
+                    topic TEXT NOT NULL,
+                    page_text TEXT NOT NULL,
+                    content_sha256 TEXT NOT NULL,
+                    published_at TEXT,
+                    event_at TEXT,
+                    retrieved_at TEXT NOT NULL,
+                    status TEXT NOT NULL
+                )
+            """)
+            rows = [
+                db.execute(
+                    "SELECT * FROM source_documents WHERE document_id = ?",
+                    (document_id,),
+                ).fetchone()
+                for document_id in document_ids
+            ]
+        missing = [
+            document_ids[index] for index, row in enumerate(rows) if row is None
+        ]
+        if missing:
+            return {
+                "found": False,
+                "missing_document_ids": missing,
+                "automatic_verdict": None,
+                "model_weights_updated": False,
+            }
+
+        documents = [dict(row) for row in rows]
+        domains = []
+        for item in documents:
+            host = (urlsplit(item["source_url"]).hostname or "").lower()
+            domains.append(host[4:] if host.startswith("www.") else host)
+        notes = []
+        if domains[0] == domains[1]:
+            notes.append("Both documents use the same publisher domain; they are not independent sources by domain.")
+        if not all(item["published_at"] for item in documents):
+            notes.append("At least one publication timestamp is missing; chronology cannot be compared reliably.")
+        if documents[0]["content_sha256"] == documents[1]["content_sha256"]:
+            notes.append("The text hashes match; the supplied page texts are byte-for-byte identical.")
+        return {
+            "found": True,
+            "documents": [
+                {
+                    "document_id": item["document_id"],
+                    "source_url": item["source_url"],
+                    "source_title": item["source_title"],
+                    "publisher": item["publisher"],
+                    "topic": item["topic"],
+                    "published_at": item["published_at"],
+                    "event_at": item["event_at"],
+                    "retrieved_at": item["retrieved_at"],
+                    "content_sha256": item["content_sha256"],
+                    "status": item["status"],
+                    "page_text": item["page_text"],
+                }
+                for item in documents
+            ],
+            "same_domain": domains[0] == domains[1],
+            "comparison_notes": notes,
+            "automatic_verdict": None,
+            "model_weights_updated": False,
+            "warning": "This is a side-by-side evidence view. Similarity, disagreement, or domain diversity does not establish truth or independent corroboration.",
+        }
+
     def register_tools(self, registry: ToolRegistry) -> None:
         registry.register(ToolSpec(
             name="research.import_source_text",
@@ -584,6 +669,16 @@ class ResearchKnowledgeStore:
             argument_types={"document_id": str},
             required_arguments=("document_id",),
             max_result_bytes=65536,
+        ))
+        registry.register(ToolSpec(
+            name="research.compare_source_documents",
+            handler=lambda args: self.compare_source_documents(args["document_ids"]),
+            permission=PermissionTier.READ_ONLY,
+            description="Read two imported source documents side by side with provenance and chronology notes; does not decide which source is true.",
+            argument_types={"document_ids": list},
+            required_arguments=("document_ids",),
+            max_argument_bytes=4096,
+            max_result_bytes=220000,
         ))
         registry.register(ToolSpec(
             name="research.search_knowledge",
