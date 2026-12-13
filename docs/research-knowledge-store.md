@@ -213,3 +213,20 @@ background searches.
 - The tool is read-only: it does not fetch pages, schedule monitoring, change
   source statuses, or train model weights. It is available only when the local
   review model is configured.
+
+
+## Leased watch snapshot handoff
+
+`research.complete_watch_snapshot` accepts bounded page text supplied by a
+separately approved reader for a currently leased watch. It verifies the lease,
+requires the supplied URL to match the saved watch URL, stores the text as an
+`unverified` source snapshot, compares its SHA-256 hash with the latest saved
+snapshot, and records `changed` or `no_change` through the lease completion
+path.
+
+This is a handoff boundary, not a network reader: the method does not resolve
+hosts, fetch URLs, follow redirects, or send notifications. The caller remains
+responsible for safe, authorized acquisition and for supplying trustworthy
+source metadata. Hash equality only detects identical supplied text; it does
+not detect semantic changes or establish truth. A stored snapshot remains
+unverified, and model weights are never updated.
