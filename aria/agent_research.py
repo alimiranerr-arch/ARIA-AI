@@ -1059,11 +1059,13 @@ class ResearchKnowledgeStore:
         stamp = now.isoformat()
         with self._connect() as db:
             row = db.execute("""
-                SELECT interval_minutes, failure_count FROM research_watches
+                SELECT interval_minutes, failure_count, lease_expires_at FROM research_watches
                 WHERE watch_id = ? AND lease_token = ?
             """, (watch_id, lease_token)).fetchone()
-            if row is None:
+            if row is None or not row["lease_expires_at"]:
                 return {"updated": False, "reason": "missing_or_stale_lease"}
+            if datetime.fromisoformat(row["lease_expires_at"]) <= now:
+                return {"updated": False, "reason": "lease_expired"}
             failures = row["failure_count"] + 1 if result == "failed" else 0
             multiplier = min(2 ** min(failures, 6), 64) if result == "failed" else 1
             delay_minutes = min(row["interval_minutes"] * multiplier, 10080)
@@ -1097,7 +1099,8 @@ class ResearchKnowledgeStore:
         with self._connect() as db:
             rows = db.execute(
                 "SELECT watch_id, name, topic, source_url, interval_minutes, enabled, "
-                "created_at, updated_at, next_due_at, last_checked_at, last_notification_at "
+                "created_at, updated_at, next_due_at, last_checked_at, last_notification_at, "
+                "lease_expires_at, failure_count, last_error, last_result "
                 "FROM research_watches " + where + " ORDER BY next_due_at ASC LIMIT ?",
                 params,
             ).fetchall()
