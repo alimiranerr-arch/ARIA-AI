@@ -649,7 +649,7 @@ class ResearchKnowledgeStore:
         if not comparison.get("found"):
             return comparison
 
-        sentence_pattern = re.compile(r"[^.!?\\n]+(?:[.!?]+(?=\\s|$)|(?=\\n|$))")
+        sentence_pattern = re.compile(r"[^.!?\n]+(?:[.!?]+(?=\s|$)|(?=\n|$))")
         documents = []
         for source in comparison["documents"]:
             text = source["page_text"]
