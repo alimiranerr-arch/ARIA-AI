@@ -133,3 +133,18 @@ background searches.
 - The tool is read-only: it does not change source statuses, create verified
   findings, or update model weights. It is disabled unless a local review model
   is explicitly configured.
+
+
+## Source-version history
+
+- `research.source_version_history` lists up to 50 previously imported snapshots
+  for one exact source URL, ordered by retrieval time. It exposes each snapshot's
+  content hash, publication/event/retrieval timestamps, and document ID.
+- A changed hash indicates that newly supplied text differs from an earlier
+  imported snapshot. It does not prove an official correction, that the newest
+  version is more accurate, or that the text was obtained completely or authentically.
+- Snapshots are append-only; old text is retained. URL matching is conservative
+  and does not merge different paths or query strings.
+- This is a manual history lookup, not a scheduler or live monitor. An authorized
+  reader must import each new snapshot. No automatic status changes, correction
+  verdicts, or model-weight updates occur.
