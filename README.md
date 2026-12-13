@@ -73,7 +73,7 @@ The target architecture for broad URL/file analysis is documented in [`docs/univ
 
 ## Verified research foundation
 
-The initial workspace-scoped research knowledge store is implemented in [`aria/agent_research.py`](aria/agent_research.py) and documented in [`docs/research-knowledge-store.md`](docs/research-knowledge-store.md). It preserves source URLs, claims, excerpts, publication/event/retrieval timestamps, and review status, and is registered in the local Agent runtime. It does **not** yet connect to a live search provider or scheduler, and storing findings does not verify them or train model weights.
+The workspace-scoped research knowledge store is implemented in [`aria/agent_research.py`](aria/agent_research.py). An optional Brave Search adapter is available in [`aria/agent_research_provider.py`](aria/agent_research_provider.py); it is disabled unless `BRAVE_SEARCH_API_KEY` is configured. Web searches require explicit external-action approval and store results as unverified findings. Scheduled monitoring, independent source corroboration, and model-weight training are not implemented. See [`docs/research-knowledge-store.md`](docs/research-knowledge-store.md).
 
 ## Multimodal roadmap
 
