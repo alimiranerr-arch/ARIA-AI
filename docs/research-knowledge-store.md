@@ -66,6 +66,25 @@ Status: local persistence, optional approved Brave Search, and saved watch defin
   not yet support quiet hours, local-time scheduling, multiple URLs per watch,
   or notification channels.
 
+
+### Worker hand-off groundwork
+
+- The store now supports an atomic due-job lease for a trusted in-process worker:
+  `claim_due_watches(worker_id, limit, lease_seconds)` claims at most 20
+  currently due definitions, with a bounded 30–900 second lease. SQLite
+  `BEGIN IMMEDIATE` plus conditional updates prevent two workers from claiming
+  the same active lease at once.
+- `finish_watch_check` accepts completion metadata only from the worker that
+  owns a still-valid lease. Outcomes are limited to `changed`, `unchanged`,
+  and `failed`; failed attempts are made eligible for retry after 15 minutes,
+  while successful attempts use the configured interval.
+- Expired leases can be reclaimed. Paused watches are not claimable.
+- These are queue/lease primitives, **not a running worker**. No scheduler
+  invokes them, no URL is fetched, and no notification is sent. The trusted
+  worker and an SSRF-hardened, approval-gated source-reader adapter remain
+  separate implementation tasks. Only that worker should call the completion
+  method after a real attempt.
+
 ## Provider boundary
 
 A future search connector should return bounded structured findings to this
