@@ -1000,6 +1000,52 @@ class ResearchKnowledgeStore:
             "model_weights_updated": False,
         }
 
+    def complete_watch_with_snapshot(
+        self, watch_id: str, lease_token: str, *, source_url: str,
+        source_title: str, page_text: str, publisher: str = "",
+        published_at: str | None = None, event_at: str | None = None,
+    ) -> dict[str, Any]:
+        """Store caller-fetched text for a leased watch; never fetches the URL."""
+        if not isinstance(watch_id, str) or not re.fullmatch(r"[0-9a-f]{32}", watch_id):
+            raise ResearchStoreError("watch_id is invalid")
+        if not isinstance(lease_token, str) or not re.fullmatch(r"[0-9a-f]{48}", lease_token):
+            raise ResearchStoreError("lease_token is invalid")
+        safe_url = _safe_url(source_url)
+        now = datetime.now(timezone.utc)
+        with self._connect() as db:
+            watch = db.execute("""
+                SELECT source_url, topic, enabled, lease_expires_at
+                FROM research_watches WHERE watch_id = ? AND lease_token = ?
+            """, (watch_id, lease_token)).fetchone()
+        if watch is None or not watch["enabled"] or not watch["lease_expires_at"]:
+            raise ResearchStoreError("No active lease exists for this enabled watch")
+        if datetime.fromisoformat(watch["lease_expires_at"]) <= now:
+            raise ResearchStoreError("Watch lease has expired")
+        def normalized(value: str) -> str:
+            parsed = urlsplit(value)
+            return (parsed.scheme.lower() + "://" + parsed.netloc.lower()
+                    + (parsed.path or "/") + (("?" + parsed.query) if parsed.query else ""))
+        if normalized(safe_url) != normalized(watch["source_url"]):
+            raise ResearchStoreError("Fetched source URL does not match the leased watch")
+        history = self.source_version_history(safe_url, limit=50)
+        previous_hash = history["versions"][-1]["content_sha256"] if history["versions"] else None
+        imported = self.import_source_text(
+            source_url=safe_url, source_title=source_title, page_text=page_text,
+            publisher=publisher, topic=watch["topic"],
+            published_at=published_at, event_at=event_at,
+        )
+        outcome = "changed" if previous_hash is None or previous_hash != imported["content_sha256"] else "no_change"
+        finished = self.finish_watch_check(watch_id, lease_token, outcome)
+        return {
+            "stored": imported["inserted"], "document_id": imported["document_id"],
+            "content_sha256": imported["content_sha256"], "snapshot_status": "unverified",
+            "watch_completed": bool(finished.get("updated")), "outcome": outcome,
+            "finish": finished,
+            "change_detection": "SHA-256 text hash only; no semantic or truth assessment.",
+            "network_access_performed": False, "notification_sent": False,
+            "model_weights_updated": False,
+        }
+
     def list_watches(self, *, due_only: bool = False, limit: int = 100) -> dict[str, Any]:
         if type(due_only) is not bool:
             raise ResearchStoreError("due_only must be a boolean")
@@ -1087,6 +1133,25 @@ class ResearchKnowledgeStore:
             description="List saved research-watch definitions and due times; does not check sources or send alerts.",
             argument_types={"due_only": bool, "limit": int},
             max_result_bytes=32768,
+        ))
+        registry.register(ToolSpec(
+            name="research.complete_watch_snapshot",
+            handler=lambda args: self.complete_watch_with_snapshot(
+                args["watch_id"], args["lease_token"],
+                source_url=args["source_url"], source_title=args["source_title"],
+                page_text=args["page_text"], publisher=args.get("publisher", ""),
+                published_at=args.get("published_at"), event_at=args.get("event_at"),
+            ),
+            permission=PermissionTier.EXTERNAL,
+            description="Store caller-supplied text from a separately approved reader for a leased watch; compare hashes only and perform no network access.",
+            argument_types={
+                "watch_id": str, "lease_token": str, "source_url": str,
+                "source_title": str, "page_text": str, "publisher": str,
+                "published_at": str, "event_at": str,
+            },
+            required_arguments=("watch_id", "lease_token", "source_url", "source_title", "page_text"),
+            max_argument_bytes=65536,
+            max_result_bytes=8192,
         ))
         registry.register(ToolSpec(
             name="research.import_source_text",
