@@ -18,6 +18,10 @@ Status: local persistence and an optional approved Brave Search adapter are impl
   corrected, expired, superseded, and unverified.
 - The local Agent runtime registers read-only knowledge search and
   workspace-scoped storage tools.
+- `research.compare_evidence` returns source-linked findings side by side,
+  counts distinct source domains, and flags repeated domains for review. It
+  deliberately does not infer a truth score or automatically decide that
+  conflicting snippets are factual contradictions.
 - When `BRAVE_SEARCH_API_KEY` is configured in the runtime environment, it
   also registers `research.web_search` using the fixed Brave HTTPS endpoint.
   Network search is classified as `external` and requires explicit
@@ -34,6 +38,8 @@ Status: local persistence and an optional approved Brave Search adapter are impl
 - No scheduler, topic subscriptions, quiet hours, or pause/stop UI exists.
 - No automatic corroboration occurs. The current agent ingestion path cannot
   self-assign a verified status; a trusted human review workflow is still needed.
+- Evidence comparison is a review aid, not semantic contradiction detection;
+  resolving conflicting claims requires inspecting full sources and dates.
 - No independent second-source corroboration or full article retrieval is performed.
 - No model weights are updated. Stored findings are retrieval records only.
 - No training permission is implied by storing a public URL or excerpt.
