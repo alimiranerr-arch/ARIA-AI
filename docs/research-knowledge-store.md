@@ -22,8 +22,11 @@ Status: local persistence and an optional approved Brave Search adapter are impl
   also registers `research.web_search` using the fixed Brave HTTPS endpoint.
   Network search is classified as `external` and requires explicit
   action-specific approval through the Agent permission layer.
-- Search uses strict SafeSearch, caps each query to 10 results, validates
-  returned HTTP(S) URLs, rejects redirects, and does not fetch result pages.
+- Single-query search uses strict SafeSearch, caps each query to 10 results,
+  validates returned HTTP(S) URLs, rejects redirects, and does not fetch result pages.
+- `research.multi_search` accepts 2-5 distinct queries, caps each query to 5
+  results, deduplicates identical source URLs, and groups the findings in one
+  response. It does not imply independent corroboration.
 - Search results are stored as `discovered`; snippets are unverified evidence.
 
 ## What is not implemented
@@ -31,7 +34,6 @@ Status: local persistence and an optional approved Brave Search adapter are impl
 - No scheduler, topic subscriptions, quiet hours, or pause/stop UI exists.
 - No automatic corroboration occurs. The current agent ingestion path cannot
   self-assign a verified status; a trusted human review workflow is still needed.
-- No scheduler, topic subscriptions, quiet hours, or pause/stop UI exists.
 - No independent second-source corroboration or full article retrieval is performed.
 - No model weights are updated. Stored findings are retrieval records only.
 - No training permission is implied by storing a public URL or excerpt.
