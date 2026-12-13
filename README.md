@@ -26,7 +26,7 @@ This repository is an early research scaffold, not a finished assistant. No capa
 | Image-text fusion | Experimental architecture that lets text positions attend to image tokens |
 | Video pipeline | Local media preprocessing plus an evidence-grounded, provider-neutral analysis contract; no bundled ASR or vision model, so semantic analysis is not available by default |
 | Image data preparation | Local image-caption metadata validation, content hashing, and splits |
-| Voice | Planned; not implemented |
+| Voice | Local WAV transcription bridge with transcript confirmation; live microphone capture and voice UI are not implemented |
 | Android / Windows apps | Planned; not implemented |
 | Cloud API and accounts | Planned; not implemented |
 
@@ -103,7 +103,7 @@ See `training/prepare_image_data.py` for the image-caption metadata format and l
 2. Document and benchmark the text baseline on a reviewed held-out dataset.
 3. Design an efficient Turkish-English tokenizer and compare it experimentally.
 4. Build a real image-caption data loader and multimodal training/evaluation loop.
-5. Add voice, secure cloud inference, and client applications only after the core model has measurable results.
+5. Add live microphone capture, secure cloud inference, and client applications only after the core model has measurable results.
 
 ## Tokenizer efficiency baseline
 
@@ -120,6 +120,8 @@ held-out evaluation rules, and quality checks—see
 
 
 ## Agent Mode foundations
+
+The optional local composition root is [`aria/agent_runtime.py`](aria/agent_runtime.py). It wires an injected planner to the kernel and can enable video analysis, local Faster-Whisper transcription, and Tesseract OCR when the corresponding local models/tools are already installed. See [`docs/agent-runtime-composition.md`](docs/agent-runtime-composition.md). This does not provide microphone capture, a client UI, or model downloads.
 
 The initial Agent Mode foundations are implemented as small, testable components:
 - [Agent kernel](aria/agent_kernel.py): task context, bounded event log, cancellation, tool registry, and permission-tier checks.
