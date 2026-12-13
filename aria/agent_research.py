@@ -158,6 +158,13 @@ class ResearchKnowledgeStore:
                 last_notification_at TEXT
             )
         """)
+        watch_columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(research_watches)").fetchall()
+        }
+        if "lease_owner" not in watch_columns:
+            db.execute("ALTER TABLE research_watches ADD COLUMN lease_owner TEXT")
+        if "lease_expires_at" not in watch_columns:
+            db.execute("ALTER TABLE research_watches ADD COLUMN lease_expires_at TEXT")
         db.execute("CREATE INDEX IF NOT EXISTS idx_research_watches_due ON research_watches(enabled, next_due_at)")
         db.commit()
         return db
@@ -905,6 +912,86 @@ class ResearchKnowledgeStore:
         result["monitoring_started"] = False
         result["note"] = "Pause/resume changes the saved definition only; no background worker exists."
         return {"found": True, "watch": result}
+
+    def claim_due_watches(
+        self, worker_id: str, *, limit: int = 10, lease_seconds: int = 300
+    ) -> dict[str, Any]:
+        """Atomically lease due definitions to one trusted in-process worker."""
+        if not isinstance(worker_id, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", worker_id):
+            raise ResearchStoreError("worker_id must be 1 to 80 safe identifier characters")
+        if type(limit) is not int or not 1 <= limit <= 20:
+            raise ResearchStoreError("limit must be between 1 and 20")
+        if type(lease_seconds) is not int or not 30 <= lease_seconds <= 900:
+            raise ResearchStoreError("lease_seconds must be between 30 and 900")
+        now = datetime.now(timezone.utc)
+        stamp = now.isoformat()
+        lease_until = (now + __import__("datetime").timedelta(seconds=lease_seconds)).isoformat()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute("""
+                SELECT watch_id, name, topic, source_url, interval_minutes, next_due_at
+                FROM research_watches
+                WHERE enabled = 1 AND next_due_at <= ?
+                  AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
+                ORDER BY next_due_at ASC LIMIT ?
+            """, (stamp, stamp, limit)).fetchall()
+            claimed = []
+            for row in rows:
+                changed = db.execute("""
+                    UPDATE research_watches SET lease_owner = ?, lease_expires_at = ?
+                    WHERE watch_id = ? AND enabled = 1
+                      AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
+                """, (worker_id, lease_until, row["watch_id"], stamp)).rowcount
+                if changed:
+                    item = dict(row)
+                    item["lease_expires_at"] = lease_until
+                    claimed.append(item)
+        return {
+            "worker_id": worker_id, "claimed_count": len(claimed),
+            "watches": claimed, "lease_seconds": lease_seconds,
+            "source_fetching_performed": False,
+            "note": "These are leased jobs only. The caller must use an independently approved source reader.",
+        }
+
+    def finish_watch_check(
+        self, watch_id: str, worker_id: str, outcome: str, *,
+        notification_sent: bool = False
+    ) -> dict[str, Any]:
+        """Complete a leased job after a trusted worker has actually attempted it."""
+        if not isinstance(watch_id, str) or not re.fullmatch(r"[0-9a-f]{32}", watch_id):
+            raise ResearchStoreError("watch_id is invalid")
+        if not isinstance(worker_id, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", worker_id):
+            raise ResearchStoreError("worker_id is invalid")
+        if outcome not in {"changed", "unchanged", "failed"}:
+            raise ResearchStoreError("outcome must be changed, unchanged, or failed")
+        if type(notification_sent) is not bool:
+            raise ResearchStoreError("notification_sent must be a boolean")
+        now = datetime.now(timezone.utc)
+        stamp = now.isoformat()
+        with self._connect() as db:
+            row = db.execute("""
+                SELECT interval_minutes FROM research_watches
+                WHERE watch_id = ? AND enabled = 1 AND lease_owner = ?
+                  AND lease_expires_at > ?
+            """, (watch_id, worker_id, stamp)).fetchone()
+            if row is None:
+                return {"found": False, "completed": False,
+                        "note": "No active lease owned by this worker."}
+            delay = row["interval_minutes"] if outcome != "failed" else 15
+            next_due = (now + __import__("datetime").timedelta(minutes=delay)).isoformat()
+            db.execute("""
+                UPDATE research_watches
+                SET next_due_at = ?, last_checked_at = ?,
+                    last_notification_at = CASE WHEN ? THEN ? ELSE last_notification_at END,
+                    lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
+                WHERE watch_id = ? AND lease_owner = ?
+            """, (next_due, stamp if outcome != "failed" else None,
+                  1 if notification_sent else 0, stamp, stamp, watch_id, worker_id))
+        return {
+            "found": True, "completed": True, "outcome": outcome,
+            "next_due_at": next_due, "notification_sent_recorded": notification_sent,
+            "note": "Completion metadata recorded; this method does not itself fetch or notify.",
+        }
 
     def list_watches(self, *, due_only: bool = False, limit: int = 100) -> dict[str, Any]:
         if type(due_only) is not bool:
