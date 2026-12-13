@@ -1,7 +1,6 @@
 # ARIA Research Knowledge Store
 
-Status: initial local persistence layer implemented; internet search and scheduled
-monitoring are not implemented.
+Status: local persistence and an optional approved Brave Search adapter are implemented; scheduled monitoring is not implemented.
 
 ## What is implemented
 
@@ -17,15 +16,23 @@ monitoring are not implemented.
   preserve prior records for audit.
 - Status labels include discovered, reviewed, corroborated, disputed,
   corrected, expired, superseded, and unverified.
-- The local Agent runtime registers read-only search and workspace-scoped
-  storage tools.
+- The local Agent runtime registers read-only knowledge search and
+  workspace-scoped storage tools.
+- When `BRAVE_SEARCH_API_KEY` is configured in the runtime environment, it
+  also registers `research.web_search` using the fixed Brave HTTPS endpoint.
+  Network search is classified as `external` and requires explicit
+  action-specific approval through the Agent permission layer.
+- Search uses strict SafeSearch, caps each query to 10 results, validates
+  returned HTTP(S) URLs, rejects redirects, and does not fetch result pages.
+- Search results are stored as `discovered`; snippets are unverified evidence.
 
 ## What is not implemented
 
-- No search provider, browser crawler, feed reader, or news API is connected.
+- No scheduler, topic subscriptions, quiet hours, or pause/stop UI exists.
 - No automatic corroboration occurs. The current agent ingestion path cannot
   self-assign a verified status; a trusted human review workflow is still needed.
 - No scheduler, topic subscriptions, quiet hours, or pause/stop UI exists.
+- No independent second-source corroboration or full article retrieval is performed.
 - No model weights are updated. Stored findings are retrieval records only.
 - No training permission is implied by storing a public URL or excerpt.
 
@@ -40,3 +47,17 @@ for consequential or disputed claims.
 
 The initial store is a persistence foundation, not a complete research agent
 or a production-ready fact-checking system.
+
+## Provider setup and cost boundary
+
+The Brave adapter is disabled unless `BRAVE_SEARCH_API_KEY` is present in the
+process environment. The key is never exposed to the planner or written into
+the research database. Search-provider account activation, pricing, quotas,
+and card requirements are controlled by the provider and may change; check
+the provider's current official terms before enabling it. Do not commit API
+keys to Git. A parent or responsible adult should handle any account or
+payment setup.
+
+The current integration is an optional provider adapter, not an always-on
+internet monitor. It does not create accounts, purchase a plan, or start
+background searches.
