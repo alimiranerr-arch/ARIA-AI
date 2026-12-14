@@ -13,7 +13,7 @@ const APPROVED_SOURCES = {
     sourceUrl: "https://openlogicproject.org/download/",
     license: "CC BY 4.0",
     licenseUrl: "https://openlogicproject.org/olp-license/",
-    attribution: "Open Logic Project (CC BY 4.0)"
+    attribution: "Open Logic Project; extracted and chunked for search, formatting changed; CC BY 4.0"
   },
   "dixon-idiomatic-english-1891": {
     title: "Dictionary of Idiomatic English Phrases (1891), James Main Dixon",
