@@ -67,7 +67,7 @@ def audio_segments_to_learning_records(
             language=language,
             start_ms=start_ms,
             end_ms=end_ms,
-            upstream_sources_reviewed=[f"speech_to_text:{engine_name}:{engine_version}"],
+            processing_provenance=[f"speech_to_text:{engine_name}:{engine_version}"],
         ))
         previous_start = start_ms
 
