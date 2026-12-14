@@ -15,7 +15,7 @@ from training.verified_dataset import verify_prepared_dataset
 def get_batch(tokens: torch.Tensor, batch_size: int, seq_len: int, device: torch.device):
     if len(tokens) <= seq_len:
         raise ValueError(f"Training text must contain more than {seq_len} UTF-8 bytes")
-    starts = torch.randint(0, len(tokens) - seq_len - 1, (batch_size,))
+    starts = torch.randint(0, len(tokens) - seq_len, (batch_size,))
     x = torch.stack([tokens[i : i + seq_len] for i in starts])
     y = torch.stack([tokens[i + 1 : i + seq_len + 1] for i in starts])
     return x.to(device), y.to(device)
@@ -58,7 +58,9 @@ def main() -> None:
 
     tokenizer = ByteTokenizer()
     encoded = tokenizer.encode(args.data.read_text(encoding="utf-8"))
-    if len(encoded) <= args.seq_len + 1:
+    if args.seq_len <= 0:
+        raise SystemExit("seq-len must be positive")
+    if len(encoded) <= args.seq_len:
         raise SystemExit("Dataset is too small for the selected sequence length")
     tokens = torch.tensor(encoded, dtype=torch.long)
 
