@@ -69,7 +69,7 @@ async function retrieve(env, question) {
   const match = sourceTerms(question.split(/\s+/));
   if (!match) return [];
   const result = await env.DB.prepare(
-    "SELECT k.chunk_id, k.source_id, k.title, k.content, k.page, k.source_url, k.license " +
+    "SELECT k.chunk_id, k.source_id, k.title, k.content, k.page, k.source_url, k.license, k.attribution " +
     "FROM knowledge_fts f JOIN knowledge_chunks k ON k.rowid = f.rowid " +
     "WHERE knowledge_fts MATCH ? ORDER BY bm25(knowledge_fts) LIMIT 4"
   ).bind(match).all();
