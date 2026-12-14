@@ -3,7 +3,7 @@
 #define MyAppPublisher "ARIA Project"
 #define MyAppExeName "ARIA.exe"
 [Setup]
-AppId={{8C3B7F6A-4A9D-4A42-9B87-ARIA00000002}
+AppId={{8C3B7F6A-4A9D-4A42-9B87-8A1A00000002}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
