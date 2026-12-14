@@ -62,6 +62,8 @@ def main() -> int:
         "source_id", "title", "note", "license", "attribution",
         "rights_basis", "review_status", "approved_for_rag", "human_reviewed",
     )}
+    if document.get("license_url"):
+        payload["license_url"] = document["license_url"]
     if document.get("source_url"):
         payload["source_url"] = document["source_url"]
     if document.get("timestamp_range"):
