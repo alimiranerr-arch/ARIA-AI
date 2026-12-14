@@ -41,6 +41,8 @@ class LearningRecord:
 def _optional_http_url(value: str | None, field: str) -> str | None:
     if value is None or value == "":
         return None
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be an HTTP(S) URL string")
     if len(value) > _MAX_FIELD_CHARS:
         raise ValueError(f"{field} is too long")
     parsed = urlparse(value)
@@ -61,7 +63,7 @@ def create_learning_record(
     language: str | None = None,
 ) -> LearningRecord:
     """Normalize extracted content and create an unapproved review record."""
-    if source_type not in _ALLOWED_TYPES:
+    if not isinstance(source_type, str) or source_type not in _ALLOWED_TYPES:
         raise ValueError("source_type must be pdf, video, audio, or text")
     for field, value in (("source_id", source_id), ("title", title),
                          ("license_name", license_name)):
