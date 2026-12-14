@@ -261,6 +261,10 @@ def main() -> int:
             ingest(db, args.library_root, args.ingest, args.confirm_original_1891_only)
             return 0
         url = loopback_chat_url(args.ollama_url)
+        print(
+            f"Yerel RAG açık. Yanıt motoru: Ollama/{args.model}; "
+            "ARIA Luna 6.5 proje adıyla sunulan bu akış model ağırlıklarını eğitmez."
+        )
         if args.question is not None:
             questions = [args.question]
         else:
