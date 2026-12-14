@@ -53,4 +53,4 @@ def test_rejects_empty_transcript_and_empty_text():
 
 def test_records_stt_engine_provenance():
     record = _convert([{"start_ms": 0, "end_ms": 100, "text": "test"}])[0]
-    assert "speech_to_text:test-stt:1.2" in record.upstream_sources_reviewed
+    assert "speech_to_text:test-stt:1.2" in record.processing_provenance
