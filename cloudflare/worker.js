@@ -10,6 +10,7 @@ const MAX_VIDEO_CHARS = 45_000;
 const APPROVED_SOURCES = {
   "open-logic-project": {
     title: "Open Logic Project — forall x",
+    sha256: "38f20e4c52d73caee24a0ab7e7d87cded3d26457ad45c64df3a4bc3a1c414805",
     sourceUrl: "https://openlogicproject.org/download/",
     license: "CC BY 4.0",
     licenseUrl: "https://openlogicproject.org/olp-license/",
@@ -17,6 +18,7 @@ const APPROVED_SOURCES = {
   },
   "dixon-idiomatic-english-1891": {
     title: "Dictionary of Idiomatic English Phrases (1891), James Main Dixon",
+    sha256: "6f3474492ac87ae9a8a07a4591b792c37a3abcaf3a43fa39dcf7769f3676da7",
     sourceUrl: "https://commons.wikimedia.org/wiki/File:Dictionary_of_idiomatic_English_phrases_(IA_dictionaryofidio00dixo).pdf",
     license: "Public domain — original 1891 text only",
     licenseUrl: "https://commons.wikimedia.org/wiki/File:Dictionary_of_idiomatic_English_phrases_(IA_dictionaryofidio00dixo).pdf",
@@ -79,6 +81,9 @@ async function retrieve(env, question) {
 async function ingest(body, env) {
   const source = APPROVED_SOURCES[body.source_id];
   if (!source) return json({ error: "This source is not on ARIA's approved RAG list." }, 403);
+  if (typeof body.source_sha256 !== "string" || body.source_sha256.toLowerCase() !== source.sha256) {
+    return json({ error: "This PDF does not match the reviewed approved source file." }, 403);
+  }
   if (!Array.isArray(body.chunks) || body.chunks.length < 1 || body.chunks.length > MAX_INGEST_CHUNKS) {
     return json({ error: "Send between 1 and 24 text chunks per request." }, 400);
   }
