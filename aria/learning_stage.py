@@ -89,8 +89,8 @@ def evaluate_stage(stage_id: str, gates: list[dict[str, Any]]) -> StageReport:
         else:
             for item in PROFESSIONAL_REVIEW_ITEMS:
                 value = review.get(item)
-                if type(value) is not int or not PASS_PERCENT <= value <= 100:
-                    blockers.append(prefix + f"professional review '{item}' must score at least 80%")
+                if type(value) is not int or value != 100:
+                    blockers.append(prefix + f"professional review '{item}' must score exactly 100%")
 
         if gate.get("automated_tests_passed") is not True:
             blockers.append(prefix + "automated tests have not passed")
