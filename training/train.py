@@ -9,6 +9,7 @@ from aria.config import ARIAConfig
 from aria.model import ARIAModel
 from aria.tokenizer import ByteTokenizer
 from training.evaluate import evaluate_tokens
+from training.verified_dataset import verify_prepared_dataset
 
 
 def get_batch(tokens: torch.Tensor, batch_size: int, seq_len: int, device: torch.device):
@@ -22,8 +23,10 @@ def get_batch(tokens: torch.Tensor, batch_size: int, seq_len: int, device: torch
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, default=Path("data/train.txt"))
-    parser.add_argument("--validation-data", type=Path, default=Path("data/validation.txt"))
+    parser.add_argument("--data", type=Path, help="Optional path override; must match the manifest train split.")
+    parser.add_argument("--validation-data", type=Path, help="Optional path override; must match the manifest validation split.")
+    parser.add_argument("--manifest", type=Path, default=Path("data/prepared/manifest.json"))
+    parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--steps", type=int, default=500)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--seq-len", type=int, default=128)
@@ -31,6 +34,20 @@ def main() -> None:
     parser.add_argument("--eval-interval", type=int, default=50)
     parser.add_argument("--output", type=Path, default=Path("checkpoints/aria-small.pt"))
     args = parser.parse_args()
+
+    try:
+        provenance = verify_prepared_dataset(args.manifest)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"Training requires a valid prepared dataset manifest: {exc}") from exc
+
+    expected_data = provenance["files"]["train"]
+    expected_validation = provenance["files"]["validation"]
+    if args.data is not None and args.data.resolve() != expected_data:
+        raise SystemExit("--data must be the train.txt recorded beside the manifest")
+    if args.validation_data is not None and args.validation_data.resolve() != expected_validation:
+        raise SystemExit("--validation-data must match the manifest validation.txt")
+    args.data = expected_data
+    args.validation_data = expected_validation
 
     if not args.data.is_file():
         raise SystemExit(
@@ -56,6 +73,9 @@ def main() -> None:
     else:
         print(f"Validation file not found ({args.validation_data}); validation is disabled.")
 
+    torch.manual_seed(args.seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     config = ARIAConfig(max_seq_len=args.seq_len)
     model = ARIAModel(config).to(device)
@@ -86,6 +106,10 @@ def main() -> None:
                         {
                             "config": config.__dict__,
                             "model_state_dict": model.state_dict(),
+                            "tokenizer": "ByteTokenizer",
+                            "seed": args.seed,
+                            "dataset_manifest_sha256": provenance["manifest_sha256"],
+                            "dataset_split_sha256": provenance["file_hashes"],
                             "step": step,
                             "validation_loss": validation_loss,
                         },
@@ -98,6 +122,10 @@ def main() -> None:
             {
                 "config": config.__dict__,
                 "model_state_dict": model.state_dict(),
+                "tokenizer": "ByteTokenizer",
+                "seed": args.seed,
+                "dataset_manifest_sha256": provenance["manifest_sha256"],
+                "dataset_split_sha256": provenance["file_hashes"],
                 "step": args.steps,
             },
             args.output,
