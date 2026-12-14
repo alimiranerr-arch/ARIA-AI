@@ -1,0 +1,44 @@
+name: Build ARIA Desktop Installer (Windows)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "desktop/**"
+      - ".github/workflows/aria-desktop-windows.yml"
+  pull_request:
+    paths:
+      - "desktop/**"
+      - ".github/workflows/aria-desktop-windows.yml"
+permissions:
+  contents: read
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: desktop/requirements.txt
+      - name: Install desktop dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r desktop/requirements.txt
+      - name: Build application
+        run: pyinstaller --noconfirm --clean --windowed --name ARIA --paths desktop desktop/aria_desktop/main.py
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build setup wizard
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          & $iscc desktop\installer\aria-setup.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARIA-Windows-Setup-x64
+          path: dist/installer/ARIA-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 14

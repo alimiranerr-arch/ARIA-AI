@@ -143,3 +143,18 @@ reparse-point-safe backend is not implemented. See
 for the security and testing requirements. CI runs the project test suite on
 both Ubuntu and Windows, but a passing Windows CI run does not imply that the
 workspace backend is available there.
+
+## PDF learning intake
+
+A bounded local PDF text-intake prototype is available in `aria/pdf_ingestion.py`.
+It extracts selectable text and basic metadata, preserves page boundaries, and
+creates review records that remain unapproved by default. It does not yet
+perform OCR, reconstruct tables, understand diagrams, or train the model.
+See [PDF learning intake](docs/pdf-learning-intake.md) for limits and the
+human-reviewed data workflow. PDF content is never trusted as executable
+instructions or as a source of policy changes.
+
+
+## Unified learning-source intake
+
+[Common learning records](aria/learning_records.py) normalize extracted PDF, video, audio, and text content into provenance-bearing review records. All records remain pending and unapproved by default; this is an intake boundary, not an automatic training system. See [the learning intake design](docs/unified-learning-intake.md).
