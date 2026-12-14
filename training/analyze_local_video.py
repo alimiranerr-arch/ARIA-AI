@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -131,6 +132,11 @@ def main() -> int:
         parser.error("Choose a clip between 0 and 60 minutes for this free-tier prototype.")
 
     title = args.title or video.stem
+    digest = hashlib.sha256()
+    with video.open("rb") as source_file:
+        for block in iter(lambda: source_file.read(1024 * 1024), b""):
+            digest.update(block)
+    source_id = "video-" + digest.hexdigest()[:24]
     all_cues: list[dict[str, str]] = []
     with tempfile.TemporaryDirectory(prefix="aria-luna-video-") as temp_name:
         temp = Path(temp_name)
@@ -202,6 +208,11 @@ def main() -> int:
     if args.save_vtt:
         args.save_vtt.parent.mkdir(parents=True, exist_ok=True)
         args.save_vtt.write_text(vtt_from_cues(all_cues), encoding="utf-8")
+    lesson["source_id"] = source_id
+    lesson["review_status"] = "pending"
+    lesson["approved_for_rag"] = False
+    lesson["human_reviewed"] = False
+    lesson["rights_basis"] = args.rights_basis
     if args.save_lesson:
         args.save_lesson.parent.mkdir(parents=True, exist_ok=True)
         args.save_lesson.write_text(
