@@ -5,7 +5,7 @@ OCR, image/diagram understanding, and table reconstruction are separate stages.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
