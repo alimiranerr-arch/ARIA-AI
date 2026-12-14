@@ -275,15 +275,19 @@ async function ingestReviewedVideoNote(body, env) {
   if (typeof body.source_id !== "string" || !/^video-[a-f0-9]{8,64}$/u.test(body.source_id)) {
     return json({ error: "source_id must be video- followed by a SHA-256 hex prefix." }, 400);
   }
-  const required = ["title", "note", "license", "license_url", "attribution"];
+  const required = ["title", "note", "license", "attribution"];
   if (required.some(field => typeof body[field] !== "string" || !body[field].trim())) {
-    return json({ error: "title, note, license, license_url, and attribution are required." }, 400);
+    return json({ error: "title, note, license, and attribution are required." }, 400);
+  }
+  if (body.rights_basis === "license_permits_derived_notes" &&
+      (typeof body.license_url !== "string" || !body.license_url.trim())) {
+    return json({ error: "A license URL is required for license-based approval." }, 400);
   }
   if (body.title.length > 200 || body.note.length > MAX_TEXT_CHARS ||
       body.license.length > 200 || body.attribution.length > 500) {
     return json({ error: "Reviewed note metadata or text is too long." }, 400);
   }
-  if (!/^https:\/\//u.test(body.license_url) ||
+  if ((body.license_url && !/^https:\/\//u.test(body.license_url)) ||
       (body.source_url && !/^https:\/\//u.test(body.source_url))) {
     return json({ error: "License and source URLs, when present, must use HTTPS." }, 400);
   }
@@ -300,7 +304,7 @@ async function ingestReviewedVideoNote(body, env) {
     body.title.trim(),
     body.note.trim(),
     typeof body.timestamp_range === "string" ? body.timestamp_range.slice(0, 80) : "",
-    typeof body.source_url === "string" ? body.source_url.slice(0, 2_000) : body.license_url,
+    typeof body.source_url === "string" ? body.source_url.slice(0, 2_000) : "",
     body.license.trim(),
     body.attribution.trim()
   ).run();
