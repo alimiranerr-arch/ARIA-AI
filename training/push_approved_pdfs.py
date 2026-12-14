@@ -103,7 +103,11 @@ def main() -> int:
     except ImportError:
         parser.error("Install the local PDF reader first: python -m pip install pypdf")
 
-    digest = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
+    hasher = hashlib.sha256()
+    with pdf_path.open("rb") as pdf_file:
+        for block in iter(lambda: pdf_file.read(1024 * 1024), b""):
+            hasher.update(block)
+    digest = hasher.hexdigest()
     expected_digest = {
         "open-logic-project": "38f20e4c52d73caee24a0ab7e7d87cded3d26457ad45c64df3a4bc3a1c414805",
         "dixon-idiomatic-english-1891": "6f3474492ac87ae9a8a07a4591b792c37a3abcaf3ba43fa39dcf7769f3676da7",
