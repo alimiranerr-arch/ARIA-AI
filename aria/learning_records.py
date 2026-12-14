@@ -30,6 +30,8 @@ class LearningRecord:
     license_name: str
     license_url: str | None
     language: str | None
+    start_ms: int | None
+    end_ms: int | None
     decision: str
     approved_for_training: bool
     upstream_sources_reviewed: bool
@@ -61,6 +63,8 @@ def create_learning_record(
     source_url: str | None = None,
     license_url: str | None = None,
     language: str | None = None,
+    start_ms: int | None = None,
+    end_ms: int | None = None,
 ) -> LearningRecord:
     """Normalize extracted content and create an unapproved review record."""
     if not isinstance(source_type, str) or source_type not in _ALLOWED_TYPES:
@@ -77,6 +81,12 @@ def create_learning_record(
         raise ValueError("content exceeds the permitted character limit")
     if language is not None and (not isinstance(language, str) or len(language) > 64):
         raise ValueError("language must be a short string")
+    if start_ms is not None and (not isinstance(start_ms, int) or start_ms < 0):
+        raise ValueError("start_ms must be a non-negative integer")
+    if end_ms is not None and (not isinstance(end_ms, int) or end_ms < 0):
+        raise ValueError("end_ms must be a non-negative integer")
+    if start_ms is not None and end_ms is not None and end_ms < start_ms:
+        raise ValueError("end_ms cannot precede start_ms")
     clean_content = content.strip()
     return LearningRecord(
         record_version=1,
@@ -89,6 +99,8 @@ def create_learning_record(
         license_name=license_name.strip(),
         license_url=_optional_http_url(license_url, "license_url"),
         language=language,
+        start_ms=start_ms,
+        end_ms=end_ms,
         decision="pending",
         approved_for_training=False,
         upstream_sources_reviewed=False,
