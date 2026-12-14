@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass
-from typing import Iterable
 
 
 class CodeIntelligenceError(ValueError):
@@ -66,8 +65,6 @@ def _python_analysis(source: str) -> CodeAnalysis:
         return CodeAnalysis("Python", False, tuple(diagnostics), {"lines": len(source.splitlines())})
 
     for node in ast.walk(tree):
-        if isinstance(node, (ast.Exec,)) if hasattr(ast, "Exec") else False:
-            diagnostics.append(Diagnostic("PY_EXEC", "warning", "Dynamic execution requires security review.", getattr(node, "lineno", None)))
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             if node.func.id in {"eval", "exec", "compile"}:
                 diagnostics.append(Diagnostic(
@@ -123,7 +120,7 @@ def _javascript_analysis(source: str) -> CodeAnalysis:
     if "eval(" in source or "new Function(" in source:
         diagnostics.append(Diagnostic("JS_DYNAMIC_CODE", "warning", "Dynamic code execution requires security review."))
     valid = not any(d.severity == "error" for d in diagnostics)
-    return CodeAnalysis("JavaScript", valid, tuple(diagnostics), {"lines": len(source.splitlines())})
+    return CodeAnalysis("JavaScript", None, tuple(diagnostics), {"lines": len(source.splitlines()), "delimiter_balance_valid": int(valid)})
 
 
 def analyze_source(language: str, source: str) -> CodeAnalysis:
@@ -152,6 +149,8 @@ def build_review_report(analysis: CodeAnalysis, evidence: dict[str, bool]) -> di
     if not isinstance(evidence, dict) or any(type(evidence.get(k)) is not bool for k in categories):
         raise CodeIntelligenceError("Every review category needs an explicit boolean evidence flag")
     blockers = [d.message for d in analysis.diagnostics if d.severity == "error"]
+    if analysis.valid_syntax is None:
+        blockers.append("A full language parser is not registered; structural checks alone cannot certify syntax.")
     blockers.extend(f"Missing evidence: {name}" for name in categories if not evidence[name])
     return {
         "language": analysis.language,
