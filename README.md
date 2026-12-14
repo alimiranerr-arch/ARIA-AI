@@ -67,7 +67,10 @@ First prepare a reviewed JSONL corpus as described in `data/README.md`, then run
 python -m training.prepare_data --input data/approved.jsonl --output-dir data/prepared
 python -m training.train --manifest data/prepared/manifest.json
 python -m training.evaluate --manifest data/prepared/manifest.json --split test
+python -m training.generate --checkpoint checkpoints/aria-small.pt --prompt "Merhaba"
 ```
+
+`training.generate` loads ARIA's own locally trained checkpoint and produces a raw text continuation. The current byte-level model is not instruction-tuned or retrieval-grounded; its output may be incorrect and is not equivalent to a capable chat assistant.
 
 Training now requires a valid preparation manifest and verifies the exact train, validation, and test file hashes plus each document's recorded human approval and license-review metadata. Evaluation checks the same manifest and refuses a different dataset. These checks verify the files and recorded review fields; a person still has to confirm the source terms actually permit training.
 
