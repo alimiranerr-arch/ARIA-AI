@@ -51,7 +51,7 @@ def digest_file(path: Path) -> str:
 
 
 def chunks(text: str):
-    text = re.sub(r"\\s+", " ", text).strip()
+    text = re.sub(r"\s+", " ", text).strip()
     start = 0
     while start < len(text):
         end = min(start + CHUNK_SIZE, len(text))
@@ -162,7 +162,7 @@ def ingest(db: sqlite3.Connection, root: Path, source_id: str, confirm_dixon: bo
 
 
 def query_terms(question: str) -> str:
-    words = re.findall(r"[^\\W_]{2,}", question.casefold(), flags=re.UNICODE)
+    words = re.findall(r"[^\W_]{2,}", question.casefold(), flags=re.UNICODE)
     unique = list(dict.fromkeys(words))[:12]
     return " OR ".join('"' + word.replace('"', '""') + '"' for word in unique)
 
@@ -198,10 +198,10 @@ def ask_ollama(url: str, model: str, question: str, hits: list) -> str:
     for index, item in enumerate(hits, 1):
         title, content, page, source_url, license_name, license_url, attribution = item
         excerpts.append(
-            f"[{index}] {title}, page {page}\\n{content[:1800]}\\n"
-            f"Attribution: {attribution}\\nLicense: {license_name} ({license_url})\\nSource: {source_url}"
+            f"[{index}] {title}, page {page}\n{content[:1800]}\n"
+            f"Attribution: {attribution}\nLicense: {license_name} ({license_url})\nSource: {source_url}"
         )
-    evidence = "\\n\\n".join(excerpts) or "(No matching approved excerpts.)"
+    evidence = "\n\n".join(excerpts) or "(No matching approved excerpts.)"
     payload = json.dumps({
         "model": model,
         "stream": False,
@@ -217,7 +217,7 @@ def ask_ollama(url: str, model: str, question: str, hits: list) -> str:
             },
             {
                 "role": "user",
-                "content": f"Question:\\n{question}\\n\\nApproved library excerpts:\\n{evidence}",
+                "content": f"Question:\n{question}\n\nApproved library excerpts:\n{evidence}",
             },
         ],
         "options": {"temperature": 0.2},
@@ -267,7 +267,7 @@ def main() -> int:
             print("ARIA Luna 6.5 yerel sohbeti. Çıkmak için 'çık' yaz.")
             questions = None
         while True:
-            question = questions[0] if questions is not None else input("\\nSen: ").strip()
+            question = questions[0] if questions is not None else input("\nSen: ").strip()
             if not question:
                 if questions is not None:
                     raise ValueError("Question must not be empty.")
@@ -280,7 +280,7 @@ def main() -> int:
                     return 2
                 continue
             hits = retrieve(db, question)
-            print("\\nARIA Luna 6.5: " + ask_ollama(url, args.model, question, hits))
+            print("\nARIA Luna 6.5: " + ask_ollama(url, args.model, question, hits))
             for index, item in enumerate(hits, 1):
                 print(f"[{index}] {item[0]}, sayfa {item[2]} — {item[5]} — {item[6]}")
             if questions is not None:
