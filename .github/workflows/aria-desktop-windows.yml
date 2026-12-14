@@ -5,6 +5,10 @@ on:
     paths:
       - "desktop/**"
       - ".github/workflows/aria-desktop-windows.yml"
+  pull_request:
+    paths:
+      - "desktop/**"
+      - ".github/workflows/aria-desktop-windows.yml"
 permissions:
   contents: read
 jobs:
