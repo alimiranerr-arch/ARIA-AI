@@ -110,9 +110,6 @@ def test_skill_manager_does_not_run_or_register_executable_handlers():
     manager = SkillManager()
     spec = make_skill()
     manager.register(spec)
-    snapshot = manager.authorize_tool(
-        "code_review", "repo.read",
-        granted_capabilities={"repository.read"},
-    ) if False else manager.list_skills()[0]
+    snapshot = manager.list_skills()[0]
     assert not hasattr(snapshot, "handler")
     assert not hasattr(snapshot, "execute")
