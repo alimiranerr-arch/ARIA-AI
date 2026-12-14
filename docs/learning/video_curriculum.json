@@ -32,72 +32,87 @@
       "title": "Python Full Course for free",
       "creator": "Bro Code",
       "published": "2024-08-20",
-      "duration_seconds": 43200,
       "source_metadata_verified": true,
       "content_ingestion_status": "queued_not_ingested",
       "learning_status": "not_started",
-      "topics": [
-        {
-          "topic": "Python introduction",
-          "timestamp": "00:00:00"
-        },
-        {
-          "topic": "Variables",
-          "timestamp": "00:05:49"
-        },
-        {
-          "topic": "Type casting",
-          "timestamp": "00:16:05"
-        },
-        {
-          "topic": "User input",
-          "timestamp": "00:21:15"
-        },
-        {
-          "topic": "Conditionals",
-          "timestamp": "00:51:46"
-        },
-        {
-          "topic": "Loops",
-          "timestamp": "01:51:55"
-        },
-        {
-          "topic": "Collections",
-          "timestamp": "02:23:03"
-        },
-        {
-          "topic": "Functions",
-          "timestamp": "03:52:00"
-        },
-        {
-          "topic": "Object-oriented programming",
-          "timestamp": "06:32:00"
-        },
-        {
-          "topic": "Exceptions and files",
-          "timestamp": "08:14:00"
-        },
-        {
-          "topic": "Threads and API requests",
-          "timestamp": "09:05:00"
-        },
-        {
-          "topic": "GUI development",
-          "timestamp": "09:22:00"
-        }
-      ],
-      "first_lesson": {
-        "title": "Python basics: output, variables, and input",
-        "objectives": [
-          "Explain what a Python program is",
-          "Use print() to display text",
-          "Create and name variables",
-          "Read simple user input",
-          "Explain the difference between text and numbers"
-        ],
-        "exercise": "Write a small program that asks for a preferred project name and prints a welcome message. Do not request or store personal information.",
-        "mastery_check": "ARIA must answer fresh questions and solve a small unseen exercise before marking the lesson complete."
-      }
+      "verification_note": "Video title/channel metadata found in public search results; media content not watched or ingested by ARIA."
+    },
+    {
+      "language": "Python",
+      "source_url": "https://www.youtube.com/watch?v=EIx2FzdtPmg",
+      "title": "Python Full Course Tutorial",
+      "creator": "Learn Skills Daily",
+      "published": "2025-11-21",
+      "source_metadata_verified": true,
+      "content_ingestion_status": "queued_not_ingested",
+      "learning_status": "not_started",
+      "verification_note": "Video title/channel metadata found in public search results; media content not watched or ingested by ARIA."
+    },
+    {
+      "language": "Python",
+      "source_url": "https://www.youtube.com/watch?v=_uQrJ0TkZlc",
+      "title": "Python Tutorial - Python for Beginners [Full Course]",
+      "creator": "Programming with Mosh",
+      "published": "date not independently confirmed",
+      "source_metadata_verified": true,
+      "content_ingestion_status": "queued_not_ingested",
+      "learning_status": "not_started",
+      "verification_note": "Video title/channel metadata found in public search results; media content not watched or ingested by ARIA."
+    },
+    {
+      "language": "Python",
+      "source_url": "https://www.youtube.com/watch?v=rfscVS0vtbw",
+      "title": "Learn Python - Full Course for Beginners",
+      "creator": "freeCodeCamp.org",
+      "published": "date not independently confirmed",
+      "source_metadata_verified": true,
+      "content_ingestion_status": "queued_not_ingested",
+      "learning_status": "not_started",
+      "verification_note": "Video title/channel metadata found in public search results; media content not watched or ingested by ARIA."
+    },
+    {
+      "language": "JavaScript",
+      "source_url": "https://www.youtube.com/watch?v=EerdGm-ehJQ",
+      "title": "JavaScript Tutorial Full Course - Beginner to Pro",
+      "creator": "SuperSimpleDev",
+      "published": "2024-05-09",
+      "source_metadata_verified": true,
+      "content_ingestion_status": "queued_not_ingested",
+      "learning_status": "not_started",
+      "verification_note": "Video title/channel metadata found in public search results; media content not watched or ingested by ARIA."
+    },
+    {
+      "language": "JavaScript",
+      "source_url": "https://www.youtube.com/watch?v=Zi-Q0t4gMC8",
+      "title": "JavaScript Course for Beginners",
+      "creator": "freeCodeCamp.org",
+      "published": "2024-05-13",
+      "source_metadata_verified": true,
+      "content_ingestion_status": "queued_not_ingested",
+      "learning_status": "not_started",
+      "verification_note": "Video title/channel metadata found in public search results; media content not watched or ingested by ARIA."
+    },
+    {
+      "language": "JavaScript",
+      "source_url": "https://www.youtube.com/watch?v=876aSEUA_8c",
+      "title": "JavaScript Essentials Course",
+      "creator": "freeCodeCamp.org",
+      "published": "2025-03-12",
+      "source_metadata_verified": true,
+      "content_ingestion_status": "queued_not_ingested",
+      "learning_status": "not_started",
+      "verification_note": "Video title/channel metadata found in public search results; media content not watched or ingested by ARIA."
+    },
+    {
+      "language": "JavaScript",
+      "source_url": "https://www.youtube.com/watch?v=PkZNo7MFNFg",
+      "title": "Learn JavaScript - Full Course for Beginners",
+      "creator": "freeCodeCamp.org",
+      "published": "2018-12-10",
+      "source_metadata_verified": true,
+      "content_ingestion_status": "queued_not_ingested",
+      "learning_status": "not_started",
+      "verification_note": "Video title/channel metadata found in public search results; media content not watched or ingested by ARIA."
     }
   ],
   "other_user_supplied_sources": {
@@ -107,6 +122,31 @@
     "Swift": "https://youtu.be/CwA1VWP0Ldw",
     "additional_unclassified": "https://youtu.be/z-Xl9tGqH14"
   },
-  "note": "A turn is a batch of exactly two languages and four distinct tutorial videos per language (eight videos total). A batch is complete only after permitted media ingestion, notes, and practical mastery checks. Registered or metadata-verified URLs are not evidence that ARIA watched or learned the videos.",
-  "learning_batches": []
+  "note": "Turn 1 contains two languages and four distinct tutorial sources per language (eight videos). Metadata registration is not equivalent to ARIA watching or learning the videos. Mark the batch complete only after permitted media ingestion, audio/visual analysis, original notes, code exercises, and mastery checks.",
+  "learning_batches": [
+    {
+      "batch_id": "turn-001",
+      "status": "sources_registered_pending_media_ingestion",
+      "languages": [
+        {
+          "language": "Python",
+          "video_urls": [
+            "https://www.youtube.com/watch?v=ix9cRaBkVe0",
+            "https://www.youtube.com/watch?v=EIx2FzdtPmg",
+            "https://www.youtube.com/watch?v=_uQrJ0TkZlc",
+            "https://www.youtube.com/watch?v=rfscVS0vtbw"
+          ]
+        },
+        {
+          "language": "JavaScript",
+          "video_urls": [
+            "https://www.youtube.com/watch?v=EerdGm-ehJQ",
+            "https://www.youtube.com/watch?v=Zi-Q0t4gMC8",
+            "https://www.youtube.com/watch?v=876aSEUA_8c",
+            "https://www.youtube.com/watch?v=PkZNo7MFNFg"
+          ]
+        }
+      ]
+    }
+  ]
 }
