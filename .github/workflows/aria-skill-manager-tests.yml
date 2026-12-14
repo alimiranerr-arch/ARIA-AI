@@ -17,6 +17,7 @@ on:
     paths:
       - "aria/agent_*.py"
       - "aria/skill_manager.py"
+      - "aria/verification.py"
       - "tests/test_agent_*.py"
       - "tests/test_skill_manager.py"
       - ".github/workflows/aria-skill-manager-tests.yml"
