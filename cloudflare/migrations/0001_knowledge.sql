@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS knowledge_chunks (
   page TEXT NOT NULL DEFAULT '',
   source_url TEXT NOT NULL,
   license TEXT NOT NULL,
+  license_url TEXT NOT NULL DEFAULT '',
   attribution TEXT NOT NULL
 );
 
