@@ -18,7 +18,7 @@ const APPROVED_SOURCES = {
   },
   "dixon-idiomatic-english-1891": {
     title: "Dictionary of Idiomatic English Phrases (1891), James Main Dixon",
-    sha256: "6f3474492ac87ae9a8a07a4591b792c37a3abcaf3a43fa39dcf7769f3676da7",
+    sha256: "6f3474492ac87ae9a8a07a4591b792c37a3abcaf3ba43fa39dcf7769f3676da7",
     sourceUrl: "https://commons.wikimedia.org/wiki/File:Dictionary_of_idiomatic_English_phrases_(IA_dictionaryofidio00dixo).pdf",
     license: "Public domain — original 1891 text only",
     licenseUrl: "https://commons.wikimedia.org/wiki/File:Dictionary_of_idiomatic_English_phrases_(IA_dictionaryofidio00dixo).pdf",
