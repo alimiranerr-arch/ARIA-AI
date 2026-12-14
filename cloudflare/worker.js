@@ -1,5 +1,8 @@
 const CHAT_MODEL = "@cf/zai-org/glm-4.7-flash";
+const VIDEO_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+const TRANSCRIPTION_MODEL = "@cf/openai/whisper-large-v3-turbo";
 const MAX_JSON_BYTES = 200_000;
+const MAX_VIDEO_JSON_BYTES = 1_500_000;
 const MAX_TEXT_CHARS = 7_000;
 const MAX_INGEST_CHUNKS = 24;
 const MAX_VIDEO_CHARS = 45_000;
@@ -40,11 +43,11 @@ function corsHeaders(request, env) {
   };
 }
 
-async function readJson(request) {
+async function readJson(request, maxBytes = MAX_JSON_BYTES) {
   const declaredLength = Number(request.headers.get("content-length") || "0");
-  if (declaredLength > MAX_JSON_BYTES) throw new Error("Request body is too large.");
+  if (declaredLength > maxBytes) throw new Error("Request body is too large.");
   const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > MAX_JSON_BYTES) {
+  if (new TextEncoder().encode(raw).byteLength > maxBytes) {
     throw new Error("Request body is too large.");
   }
   try {
@@ -54,7 +57,7 @@ async function readJson(request) {
   }
 }
 
-function sourceTerms(sourceId, terms) {
+function sourceTerms(terms) {
   if (!Array.isArray(terms)) return "";
   const unique = [...new Set(terms.flatMap(term =>
     String(term).toLocaleLowerCase("tr-TR").match(/[\p{L}\p{N}]{2,}/gu) || []
@@ -63,7 +66,7 @@ function sourceTerms(sourceId, terms) {
 }
 
 async function retrieve(env, question) {
-  const match = sourceTerms("", question.split(/\s+/));
+  const match = sourceTerms(question.split(/\s+/));
   if (!match) return [];
   const result = await env.DB.prepare(
     "SELECT k.chunk_id, k.source_id, k.title, k.content, k.page, k.source_url, k.license " +
@@ -167,23 +170,56 @@ async function videoLesson(body, env) {
   if (!["owned", "licensed", "authorized"].includes(body.rights_basis)) {
     return json({ error: "Use only media or captions you own, licensed, or are authorized to process." }, 400);
   }
-  if (typeof body.vtt !== "string" || !body.vtt.trim() || body.vtt.length > MAX_VIDEO_CHARS) {
-    return json({ error: "vtt must contain no more than 45,000 characters." }, 400);
+  let transcript = "";
+  if (typeof body.vtt === "string" && body.vtt.trim()) {
+    if (body.vtt.length > MAX_VIDEO_CHARS) {
+      return json({ error: "vtt must contain no more than 45,000 characters." }, 400);
+    }
+    const cues = parseVtt(body.vtt);
+    if (!cues.length) return json({ error: "No timestamped WebVTT captions were found." }, 400);
+    transcript = cues.map(cue => "[" + cue.start + "] " + cue.text).join("\n").slice(0, MAX_VIDEO_CHARS);
   }
-  const cues = parseVtt(body.vtt);
-  if (!cues.length) return json({ error: "No timestamped WebVTT captions were found." }, 400);
-  const transcript = cues.map(cue => "[" + cue.start + "] " + cue.text).join("\n").slice(0, MAX_VIDEO_CHARS);
+
+  const frames = Array.isArray(body.frames) ? body.frames : [];
+  if (frames.length > 4) return json({ error: "Send no more than four sampled frames per request." }, 400);
+  let totalFrameBytes = 0;
+  const content = [];
   const title = typeof body.title === "string" ? body.title.slice(0, 200) : "User-provided video";
-  const lesson = await env.AI.run(CHAT_MODEL, {
+  content.push({
+    type: "text",
+    text: "Video title: " + title + "\nTimestamped captions (if present):\n" +
+      (transcript || "(No captions supplied.)") +
+      "\nAnalyze the following sampled frames in order. Each frame is only a sample at its shown timestamp."
+  });
+
+  for (const frame of frames) {
+    if (!frame || typeof frame.timestamp !== "string" ||
+        !/^\d{1,2}:\d{2}:\d{2}(?:\.\d{1,3})?$/u.test(frame.timestamp)) {
+      return json({ error: "Each frame needs a timestamp in HH:MM:SS.mmm format." }, 400);
+    }
+    if (typeof frame.data_uri !== "string" ||
+        !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/u.test(frame.data_uri) ||
+        frame.data_uri.length > 350_000) {
+      return json({ error: "Frames must be small JPEG, PNG, or WebP data URIs." }, 400);
+    }
+    totalFrameBytes += frame.data_uri.length;
+    content.push({ type: "text", text: "Sampled frame at " + frame.timestamp + ":" });
+    content.push({ type: "image_url", image_url: { url: frame.data_uri } });
+  }
+  if (!transcript && !frames.length) {
+    return json({ error: "Provide a WebVTT transcript, sampled frames, or both." }, 400);
+  }
+  if (totalFrameBytes > 1_350_000) {
+    return json({ error: "Combined frame data is too large." }, 400);
+  }
+
+  const lesson = await env.AI.run(VIDEO_MODEL, {
     messages: [
       {
         role: "system",
-        content: "You are ARIA Luna 6.5, a Turkish-first study assistant. Analyze only the supplied timestamped captions. Make a concise lesson with key ideas, a plain-language explanation, examples if supported, five review questions, and timestamp citations. Clearly say the captions may omit visual information. Do not claim to have watched the video or learned by changing model weights."
+        content: "You are ARIA Luna 6.5, a Turkish-first study assistant. Analyze only the supplied timestamped captions and sampled frames. Make a concise lesson with key ideas, a plain-language explanation, examples if supported, five review questions, and timestamp citations. Clearly say that sampled frames may miss events between samples and captions may omit visual information. Never claim to have watched every moment of the video or learned by changing model weights."
       },
-      {
-        role: "user",
-        content: "Video title: " + title + "\nTimestamped captions:\n" + transcript
-      }
+      { role: "user", content }
     ],
     max_tokens: 1_000,
     temperature: 0.2
@@ -191,9 +227,38 @@ async function videoLesson(body, env) {
   return json({
     assistant: "ARIA Luna 6.5",
     response: lesson.response || lesson,
+    model_backend: VIDEO_MODEL,
     source_title: title,
     source_url: typeof body.source_url === "string" ? body.source_url.slice(0, 2_000) : null,
-    analysis_mode: "caption_only",
+    analysis_mode: frames.length && transcript ? "sampled_frames_and_captions" :
+      frames.length ? "sampled_frames_only" : "caption_only",
+    sampled_frame_count: frames.length,
+    stored: false,
+    model_weights_changed: false
+  });
+}
+
+async function transcribeAudio(body, env) {
+  if (!["owned", "licensed", "authorized"].includes(body.rights_basis)) {
+    return json({ error: "Use only audio you own, licensed, or are authorized to process." }, 400);
+  }
+  if (typeof body.audio_base64 !== "string" ||
+      !/^[A-Za-z0-9+/]+={0,2}$/u.test(body.audio_base64) ||
+      body.audio_base64.length > 1_200_000) {
+    return json({ error: "audio_base64 must be valid base64 under 1.2 MB." }, 400);
+  }
+  const result = await env.AI.run(TRANSCRIPTION_MODEL, {
+    audio: body.audio_base64,
+    task: "transcribe",
+    ...(typeof body.language === "string" && /^[a-z]{2,3}$/u.test(body.language)
+      ? { language: body.language }
+      : {})
+  });
+  return json({
+    transcript: result.text || "",
+    vtt: result.vtt || "",
+    segments: result.segments || [],
+    model_backend: TRANSCRIPTION_MODEL,
     stored: false,
     model_weights_changed: false
   });
@@ -213,12 +278,16 @@ export default {
     }
 
     try {
-      const body = await readJson(request);
       const path = new URL(request.url).pathname;
+      const maxBytes = path === "/api/video/transcribe" || path === "/api/video/lesson"
+        ? MAX_VIDEO_JSON_BYTES
+        : MAX_JSON_BYTES;
+      const body = await readJson(request, maxBytes);
       let response;
       if (path === "/api/chat") response = await answer(body, env);
       else if (path === "/api/learn/approved") response = await ingest(body, env);
       else if (path === "/api/video/lesson") response = await videoLesson(body, env);
+      else if (path === "/api/video/transcribe") response = await transcribeAudio(body, env);
       else response = json({ error: "Unknown endpoint." }, 404);
       const headers = new Headers(response.headers);
       for (const [key, value] of Object.entries(cors || {})) headers.set(key, value);
