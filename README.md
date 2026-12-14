@@ -33,6 +33,42 @@ This repository is an early research scaffold, not a finished assistant. No capa
 
 The local library contains 173 PDFs. The rights audit permits two for retrieval/search and holds 171 pending clearer rights or permission; none of those audit decisions grants model-weight training rights. Detailed audit tables stay with the local library and are not committed here.
 
+## Ask ARIA about the two approved local PDFs
+
+This is local retrieval (RAG), not model training. It indexes only the two hash-pinned PDFs approved for local search, and sends the retrieved excerpts and your question to the Ollama model running on this computer. The other 171 library PDFs remain out of the index. The app keeps the SQLite index in its local `data/` folder and does not upload the PDFs or save chat history.
+
+1. Install [Ollama for Windows](https://ollama.com/download/windows), then download the default local answer model in PowerShell:
+
+   ```powershell
+   ollama pull gemma3
+   ```
+
+2. From the ARIA-AI repository folder, install the project requirements:
+
+   ```powershell
+   python -m pip install -r requirements.txt
+   ```
+
+3. Add the approved Open Logic Project PDF to the local search index:
+
+   ```powershell
+   python -m training.local_rag_chat --library-root "C:\Users\alimi\OneDrive\Desktop\ARIA MEGA EĞİTİM PAKETİ" --ingest open-logic-project
+   ```
+
+4. The 1891 Dixon dictionary can be added separately after confirming the file contains only the original 1891 text (no later editorial additions):
+
+   ```powershell
+   python -m training.local_rag_chat --library-root "C:\Users\alimi\OneDrive\Desktop\ARIA MEGA EĞİTİM PAKETİ" --ingest dixon-idiomatic-english-1891 --confirm-original-1891-only
+   ```
+
+5. Ask a question and inspect the printed page/source citations:
+
+   ```powershell
+   python -m training.local_rag_chat --question "What is a truth table?"
+   ```
+
+The local RAG helper accepts only loopback Ollama URLs. Its default answer backend is the separately pretrained `gemma3` model; it is not ARIA Luna 6.5's own weights. Ollama downloads the model separately. These two sources are cleared for retrieval/search only, not model-weight training. See [the project name and learning distinction](docs/aria-luna-6.5.md) and the local rights audit in the library folder.
+
 ## Architecture direction
 
 The intended high-level system is:
