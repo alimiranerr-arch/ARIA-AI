@@ -20,6 +20,7 @@ This repository is an early research scaffold, not a finished assistant. No capa
 | Text model | Small decoder-only Transformer prototype in PyTorch |
 | Tokenizer | UTF-8 byte-level baseline; not yet an efficient Turkish-English subword tokenizer |
 | Text generation | Basic autoregressive sampler |
+| Private local PDF chat | SQLite FTS5 retrieval over the two hash-pinned rights-reviewed PDFs with an already-installed local Ollama model; no chat history or model-weight updates |
 | Text evaluation | Held-out next-byte loss; this is not a measure of assistant quality |
 | Data preparation | Reviewed text JSONL pipeline with deduplication, document-level splits, and manifest |
 | Vision | Randomly initialized image patch encoder prototype |
