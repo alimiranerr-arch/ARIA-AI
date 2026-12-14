@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 SPLITS = ("train", "validation", "test")
 REQUIRED_METADATA = (
     "language", "source", "source_url", "dataset_version", "license",
-    "license_url", "training_permission_basis", "reviewed_by", "review_date",
+    "license_url", "attribution", "training_permission_basis", "reviewed_by", "review_date",
 )
 
 
