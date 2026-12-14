@@ -61,13 +61,15 @@ python -m pytest
 
 ## Text training baseline
 
-Prepare a UTF-8 plain-text file at `data/train.txt`, then run:
+First prepare a reviewed JSONL corpus as described in `data/README.md`, then run:
 
 ```bash
-python -m training.train --data data/train.txt
+python -m training.prepare_data --input data/approved.jsonl --output-dir data/prepared
+python -m training.train --manifest data/prepared/manifest.json
+python -m training.evaluate --manifest data/prepared/manifest.json --split test
 ```
 
-For curated text metadata, see `data/README.md` and `training/prepare_data.py`. The preparation script checks that records are marked as reviewed; it cannot determine whether a source's license legally permits model training. A person must verify the source terms before marking data approved.
+Training now requires a valid preparation manifest and verifies the exact train, validation, and test file hashes plus each document's recorded human approval and license-review metadata. Evaluation checks the same manifest and refuses a different dataset. These checks verify the files and recorded review fields; a person still has to confirm the source terms actually permit training.
 
 ## Universal source analysis and original 3D production
 
