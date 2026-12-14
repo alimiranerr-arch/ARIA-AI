@@ -50,7 +50,9 @@ def show(result: dict) -> None:
             if source.get("attribution"):
                 print(f"  Atıf: {source['attribution']}")
             if source.get("source_url"):
-                print(f"  {source['source_url']}")
+                print(f"  Kaynak: {source['source_url']}")
+            if source.get("license_url"):
+                print(f"  Lisans: {source['license_url']}")
     elif result.get("knowledge_mode") == "retrieval_augmented_generation":
         print("\nOnaylı arşivde bu soruyla eşleşen kaynak bulunmadı.")
     print()
