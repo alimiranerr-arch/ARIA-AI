@@ -170,7 +170,9 @@ def main() -> None:
     parser.add_argument("--metadata", type=Path, required=True, help="Human-reviewed local image-caption JSONL.")
     parser.add_argument("--dataset-root", type=Path, required=True, help="Folder containing the referenced images.")
     parser.add_argument("--output", type=Path, default=Path("checkpoints/aria-vision-small.pt"))
-    parser.add_argument("--steps", type=int, default=500)
+    parser.add_argument("--last-checkpoint", type=Path, default=Path("checkpoints/aria-vision-last.pt"))
+    parser.add_argument("--resume", action="store_true", help="Resume from --last-checkpoint.")
+    parser.add_argument("--steps", type=int, default=500, help="Total target optimizer steps.")
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--eval-interval", type=int, default=50)
     parser.add_argument("--seed", type=int, default=42)
@@ -183,6 +185,8 @@ def main() -> None:
 
     if args.steps < 1 or args.batch_size < 1 or args.eval_interval < 1:
         parser.error("steps, batch-size, and eval-interval must be positive.")
+    if args.output.resolve() == args.last_checkpoint.resolve():
+        parser.error("--output and --last-checkpoint must be different files.")
     if args.patch_size < 1 or args.image_size < args.patch_size or args.image_size % args.patch_size:
         parser.error("image-size and patch-size must be positive, and image-size divisible by patch-size.")
     if args.image_size > 512:
@@ -254,8 +258,76 @@ def main() -> None:
         provenance, ensure_ascii=False, sort_keys=True, separators=(",", ":")
     ).encode("utf-8")
     manifest_sha256 = hashlib.sha256(manifest_raw).hexdigest()
+    training_config = {
+        "seed": args.seed,
+        "batch_size": args.batch_size,
+        "eval_interval": args.eval_interval,
+        "image_size": args.image_size,
+        "patch_size": args.patch_size,
+        "max_seq_len": args.max_seq_len,
+        "max_caption_bytes": args.max_caption_bytes,
+        "learning_rate": args.learning_rate,
+        "device": device.type,
+        "cuda_device_count": torch.cuda.device_count() if device.type == "cuda" else 0,
+    }
 
-    for step in range(1, args.steps + 1):
+    start_step = 0
+    if args.resume:
+        if not args.last_checkpoint.is_file():
+            parser.error(f"Resume checkpoint not found: {args.last_checkpoint}")
+        try:
+            resumed = torch.load(args.last_checkpoint, map_location=device, weights_only=True)
+        except (OSError, RuntimeError, ValueError) as exc:
+            parser.error(f"Cannot load resume checkpoint: {exc}")
+        if resumed.get("model_type") != "aria_multimodal_image_caption":
+            parser.error("Resume checkpoint is not an ARIA image-caption checkpoint.")
+        if resumed.get("training_manifest_sha256") != manifest_sha256:
+            parser.error("Resume requires the exact same approved image dataset manifest.")
+        if resumed.get("training_config") != training_config:
+            parser.error("Resume requires the same seed, model, and training settings.")
+        try:
+            model.load_state_dict(resumed["model_state_dict"])
+            optimizer.load_state_dict(resumed["optimizer_state_dict"])
+            start_step = int(resumed["step"])
+            sampler.setstate(resumed["sampler_rng_state"])
+            torch.set_rng_state(resumed["torch_rng_state"].cpu())
+            if device.type == "cuda":
+                cuda_states = resumed["cuda_rng_states"]
+                if len(cuda_states) != torch.cuda.device_count():
+                    parser.error("Resume requires the same number of CUDA devices.")
+                torch.cuda.set_rng_state_all(cuda_states)
+            previous_best = resumed.get("best_validation_loss")
+            best_validation = float(previous_best) if previous_best is not None else float("inf")
+        except (KeyError, TypeError, ValueError, RuntimeError) as exc:
+            parser.error(f"Resume checkpoint is incomplete or incompatible: {exc}")
+        if start_step >= args.steps:
+            parser.error("--steps is a total target; choose a value greater than the saved step.")
+        print(f"Resuming at optimizer step {start_step}")
+
+    def checkpoint_payload(step: int, validation_loss: float | None) -> dict:
+        return {
+            "model_type": "aria_multimodal_image_caption",
+            "config": config.__dict__,
+            "image_size": args.image_size,
+            "patch_size": args.patch_size,
+            "vision_width": 128,
+            "special_tokens": {"bos": BOS, "eos": EOS, "pad": PAD},
+            "model_state_dict": model.state_dict(),
+            "optimizer_state_dict": optimizer.state_dict(),
+            "torch_rng_state": torch.get_rng_state(),
+            "cuda_rng_states": torch.cuda.get_rng_state_all() if device.type == "cuda" else [],
+            "sampler_rng_state": sampler.getstate(),
+            "best_validation_loss": validation_loss,
+            "training_manifest_sha256": manifest_sha256,
+            "training_manifest": provenance,
+            "training_config": training_config,
+            "step": step,
+        }
+
+    if not args.resume:
+        _save_checkpoint(args.last_checkpoint, checkpoint_payload(0, None))
+
+    for step in range(start_step + 1, args.steps + 1):
         model.train()
         batch_records = [
             splits["train"][sampler.randrange(len(splits["train"]))]
@@ -281,19 +353,8 @@ def main() -> None:
             print(f"step {step}/{args.steps} train_loss={loss.item():.4f} validation_loss={validation_loss:.4f}")
             if validation_loss < best_validation:
                 best_validation = validation_loss
-                _save_checkpoint(args.output, {
-                    "model_type": "aria_multimodal_image_caption",
-                    "config": config.__dict__,
-                    "image_size": args.image_size,
-                    "patch_size": args.patch_size,
-                    "vision_width": 128,
-                    "special_tokens": {"bos": BOS, "eos": EOS, "pad": PAD},
-                    "model_state_dict": model.state_dict(),
-                    "best_validation_loss": best_validation,
-                    "training_manifest_sha256": manifest_sha256,
-                    "training_manifest": provenance,
-                    "step": step,
-                })
+                _save_checkpoint(args.output, checkpoint_payload(step, best_validation))
+            _save_checkpoint(args.last_checkpoint, checkpoint_payload(step, best_validation))
 
     checkpoint = torch.load(args.output, map_location=device, weights_only=True)
     model.load_state_dict(checkpoint["model_state_dict"])
