@@ -61,7 +61,11 @@ def load_approved_image_records(
         if not image_path.is_file():
             raise ValueError(f"Line {line_number}: image file not found: {image}")
 
-        image_sha256 = hashlib.sha256(image_path.read_bytes()).hexdigest()
+        image_digest = hashlib.sha256()
+        with image_path.open("rb") as image_file:
+            for block in iter(lambda: image_file.read(1024 * 1024), b""):
+                image_digest.update(block)
+        image_sha256 = image_digest.hexdigest()
         digest = hashlib.sha256(
             (image_sha256 + "\0" + caption.strip()).encode("utf-8")
         ).hexdigest()
@@ -86,20 +90,32 @@ def load_approved_image_records(
 def split_image_records(
     records: list[dict[str, str]], seed: int = 42
 ) -> dict[str, list[dict[str, str]]]:
-    if len(records) < 3:
-        raise ValueError("At least three unique image-caption records are required")
-    shuffled = list(records)
-    random.Random(seed).shuffle(shuffled)
-    count = len(shuffled)
+    # Keep every caption for the same underlying image in one split. When
+    # hashes are present they identify duplicate copies under different paths.
+    groups: dict[str, list[dict[str, str]]] = {}
+    for record in records:
+        identity = record.get("image_sha256") or record["image"]
+        groups.setdefault(identity, []).append(record)
+    if len(groups) < 3:
+        raise ValueError("At least three unique images are required for 3 splits")
+
+    group_ids = list(groups)
+    random.Random(seed).shuffle(group_ids)
+    count = len(group_ids)
     train_count = max(1, int(count * 0.8))
     validation_count = max(1, int(count * 0.1))
     if train_count + validation_count >= count:
         train_count = count - 2
         validation_count = 1
+
+    group_splits = {
+        "train": group_ids[:train_count],
+        "validation": group_ids[train_count : train_count + validation_count],
+        "test": group_ids[train_count + validation_count :],
+    }
     return {
-        "train": shuffled[:train_count],
-        "validation": shuffled[train_count : train_count + validation_count],
-        "test": shuffled[train_count + validation_count :],
+        name: [record for identity in identities for record in groups[identity]]
+        for name, identities in group_splits.items()
     }
 
 
