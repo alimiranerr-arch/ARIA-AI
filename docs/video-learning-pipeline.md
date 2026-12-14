@@ -14,6 +14,9 @@ videos have been watched, reviewed, or learned.
 - A bridge adapter, `training/video_learning_adapter.py`, converts authorized
   caption text into the shared learning-record schema and keeps each chunk's
   start/end timestamps attached to its pending review record.
+- A bounded local frame sampler, `training/video_frame_extract.py`, uses an
+  installed FFmpeg binary to extract a small number of timestamped JPEG frames.
+  It applies input-size, duration, frame-count, frame-size, and timeout limits.
 - JSONL output retains source ID, source URL, caption language, cue timestamps,
   and text.
 - Every generated record is explicitly marked `review_status=pending` and
@@ -30,7 +33,8 @@ python -m training.video_transcript_ingest --input captions.vtt --output data/re
 ## What does not exist yet
 
 This first milestone does not fetch YouTube videos or subtitles, decode video
-frames, transcribe audio, call a capable ARIA reasoning model, generate
+perform visual understanding of extracted frames, transcribe audio, call a
+capable ARIA reasoning model, generate
 independent lessons, execute generated code, or train model weights. The
 current ARIA Transformer is randomly initialized and cannot autonomously
 understand these lessons.
@@ -38,8 +42,8 @@ understand these lessons.
 ## Next engineering milestones
 
 1. Add a permission-aware media intake contract and local video metadata checks.
-2. Add optional frame extraction with timestamps using a locally installed,
-   supported media decoder; test it on short user-owned clips.
+2. Connect extracted frames to a trained vision encoder and preserve visual
+   evidence and timestamps in review records.
 3. Add an audio/transcription adapter that emits timestamped text and records
    model/version provenance.
 4. Implement a pluggable lesson-analyzer interface. It must return concepts,
