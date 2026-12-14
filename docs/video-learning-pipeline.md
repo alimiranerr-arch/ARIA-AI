@@ -14,6 +14,9 @@ videos have been watched, reviewed, or learned.
 - A bridge adapter, `training/video_learning_adapter.py`, converts authorized
   caption text into the shared learning-record schema and keeps each chunk's
   start/end timestamps attached to its pending review record.
+- An audio transcript adapter, `training/audio_transcript_adapter.py`,
+  normalizes timestamped output from an external speech-to-text engine and
+  records engine/version provenance. It does not itself recognize speech.
 - A bounded local frame sampler, `training/video_frame_extract.py`, uses an
   installed FFmpeg binary to extract a small number of timestamped JPEG frames.
   It applies input-size, duration, frame-count, frame-size, and timeout limits.
