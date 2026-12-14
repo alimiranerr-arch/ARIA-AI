@@ -19,13 +19,15 @@ videos have been watched, reviewed, or learned.
   records engine/version provenance. It does not itself recognize speech.
 - A bounded local frame sampler, `training/video_frame_extract.py`, uses an
   installed FFmpeg binary to extract a small number of timestamped JPEG frames.
-  It applies input-size, duration, frame-count, frame-size, and timeout limits.
+  It applies input-size, duration, frame-count, frame-size, and timeout limits;
+  rejects non-finite/Boolean timing values; refuses to overwrite existing
+  frame files; and records a SHA-256 digest for each extracted frame.
 - JSONL output retains source ID, source URL, caption language, cue timestamps,
   and text.
 - Every generated record is explicitly marked `review_status=pending` and
   `approved_for_training=false`.
-- Unit tests cover parsing, timestamps, malformed time order, and the review
-  gate.
+- Unit tests cover parsing, timestamps, malformed time order, the review
+  gate, frame digests, invalid timing values, and overwrite protection.
 
 Run it only with a caption file you are permitted to use:
 
