@@ -17,7 +17,16 @@
     "copyright_policy": "Store source metadata and ARIA-generated notes only; do not copy or redistribute full video or transcript.",
     "languages_per_turn": 2,
     "videos_per_language_per_turn": 4,
-    "turn_completion_rule": "Complete exactly two programming languages per turn, with four distinct verified tutorial videos for each language; do not mark a turn complete until all eight videos have been ingested and assessed."
+    "turn_completion_rule": "Complete exactly two programming languages per turn, with four distinct verified tutorial videos for each language; do not mark a turn complete until all eight videos have been ingested and assessed.",
+    "per_language_gates": [
+      "four distinct verified tutorial sources",
+      "all four sources permitted-media ingested and assessed",
+      "language-specific specification and idiom validation",
+      "independent practical coding assessment with at least 80 percent",
+      "professional review: specification coverage, idiomatic quality, edge cases, tests/debugging, documentation/maintainability",
+      "automated test suite passes"
+    ],
+    "stage_completion_rule": "Every stage must complete exactly two distinct languages. Each language must independently pass every per_language_gates item. A stage is not complete if either language fails any gate. Repeat the same process for every subsequent stage; no skipping or silently lowering thresholds."
   },
   "curriculum_targets": {
     "programming_languages": 150,
