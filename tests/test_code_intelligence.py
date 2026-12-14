@@ -22,11 +22,14 @@ class CodeIntelligenceTests(unittest.TestCase):
         self.assertIn("PY_DYNAMIC_CODE", [item.code for item in result.diagnostics])
 
     def test_javascript_balanced_delimiters(self):
-        self.assertTrue(analyze_source("JavaScript", "function add(a, b) { return a + b; }").valid_syntax)
+        result = analyze_source("JavaScript", "function add(a, b) { return a + b; }")
+        self.assertIsNone(result.valid_syntax)
+        self.assertEqual(result.metrics["delimiter_balance_valid"], 1)
 
     def test_javascript_unbalanced_delimiter(self):
         result = analyze_source("JavaScript", "function add(a, b) { return a + b;")
-        self.assertFalse(result.valid_syntax)
+        self.assertIsNone(result.valid_syntax)
+        self.assertEqual(result.metrics["delimiter_balance_valid"], 0)
 
     def test_unsupported_language_is_explicit(self):
         with self.assertRaises(CodeIntelligenceError):
