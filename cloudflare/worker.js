@@ -329,12 +329,18 @@ export default {
       return json({ error: "Unauthorized." }, 401, cors || {});
     }
 
+    const path = new URL(request.url).pathname;
+    const maxBytes = path === "/api/video/transcribe" || path === "/api/video/lesson"
+      ? MAX_VIDEO_JSON_BYTES
+      : MAX_JSON_BYTES;
+    let body;
     try {
-      const path = new URL(request.url).pathname;
-      const maxBytes = path === "/api/video/transcribe" || path === "/api/video/lesson"
-        ? MAX_VIDEO_JSON_BYTES
-        : MAX_JSON_BYTES;
-      const body = await readJson(request, maxBytes);
+      body = await readJson(request, maxBytes);
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : "Invalid request body." }, 400, cors || {});
+    }
+
+    try {
       let response;
       if (path === "/api/chat") response = await answer(body, env);
       else if (path === "/api/learn/approved") response = await ingest(body, env);
@@ -345,8 +351,10 @@ export default {
       const headers = new Headers(response.headers);
       for (const [key, value] of Object.entries(cors || {})) headers.set(key, value);
       return new Response(response.body, { status: response.status, headers });
-    } catch (error) {
-      return json({ error: error instanceof Error ? error.message : "Request failed." }, 400, cors || {});
+    } catch {
+      return json({
+        error: "The hosted model or database request failed. Check the free quota and retry later."
+      }, 502, cors || {});
     }
   }
 };
