@@ -10,7 +10,7 @@ def gate(language, offset=0):
         "media_ingested": True,
         "language_validation_passed": True,
         "assessment_percent": 90,
-        "professional_review": {item: 90 for item in PROFESSIONAL_REVIEW_ITEMS},
+        "professional_review": {item: 100 for item in PROFESSIONAL_REVIEW_ITEMS},
         "automated_tests_passed": True,
     }
 
@@ -22,12 +22,20 @@ class LearningStageTests(unittest.TestCase):
         self.assertEqual(len(report.languages_passed), 2)
         self.assertEqual(report.blockers, ())
 
-    def test_professional_review_below_threshold_blocks_stage(self):
+    def test_professional_review_below_perfection_blocks_stage(self):
         python = gate("Python")
-        python["professional_review"]["idiomatic_code_quality"] = 79
+        python["professional_review"]["idiomatic_code_quality"] = 99
         report = evaluate_stage("stage-001", [python, gate("JavaScript", 10)])
         self.assertFalse(report.passed)
         self.assertTrue(any("idiomatic_code_quality" in item for item in report.blockers))
+
+
+    def test_professional_review_requires_exactly_100_in_every_category(self):
+        python = gate("Python")
+        python["professional_review"]["testing_and_debugging"] = 99
+        report = evaluate_stage("stage-001", [python, gate("JavaScript", 10)])
+        self.assertFalse(report.passed)
+        self.assertTrue(any("exactly 100%" in item for item in report.blockers))
 
     def test_each_language_requires_four_videos(self):
         python = gate("Python")
