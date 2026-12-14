@@ -6,6 +6,7 @@ and answers stay on this computer; this does not modify any model weights.
 from __future__ import annotations
 
 import argparse
+from io import BytesIO
 import hashlib
 import ipaddress
 import json
@@ -40,14 +41,6 @@ APPROVED = {
 }
 CHUNK_SIZE = 1600
 CHUNK_OVERLAP = 200
-
-
-def digest_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def chunks(text: str):
@@ -122,7 +115,10 @@ def ingest(db: sqlite3.Connection, root: Path, source_id: str, confirm_dixon: bo
         raise ValueError("PDF path must remain inside the library root.") from exc
     if not pdf.is_file() or pdf.suffix.lower() != ".pdf":
         raise ValueError("The approved PDF is missing or is not a PDF.")
-    if digest_file(pdf) != source["sha256"]:
+    # Hash and parse the same byte snapshot; never index a file that changed
+    # after its rights-reviewed fingerprint was checked.
+    pdf_bytes = pdf.read_bytes()
+    if hashlib.sha256(pdf_bytes).hexdigest() != source["sha256"]:
         raise ValueError("PDF hash differs from the rights-reviewed copy; refusing to index it.")
 
     try:
@@ -130,7 +126,7 @@ def ingest(db: sqlite3.Connection, root: Path, source_id: str, confirm_dixon: bo
     except ImportError as exc:
         raise ValueError("Install the local PDF reader with: python -m pip install pypdf") from exc
 
-    reader = PdfReader(str(pdf), strict=False)
+    reader = PdfReader(BytesIO(pdf_bytes), strict=False)
     records = []
     skipped = 0
     for page_no, page in enumerate(reader.pages, 1):
