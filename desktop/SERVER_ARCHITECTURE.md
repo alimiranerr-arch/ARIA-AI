@@ -23,3 +23,6 @@ server-side authorization, rate limits, audit logs, and a health/version endpoin
 
 GitHub Actions builds the app with PyInstaller and compiles the Inno Setup script
 into dist/installer/ARIA-Setup-x64.exe.
+
+
+The provider-neutral API contract and security gates are defined in [`../docs/backend-api-contract.md`](../docs/backend-api-contract.md). This document is a draft contract only; implementation remains blocked on selecting the real server host and identity provider.
