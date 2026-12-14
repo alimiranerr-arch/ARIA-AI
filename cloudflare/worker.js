@@ -264,6 +264,54 @@ async function transcribeAudio(body, env) {
   });
 }
 
+async function ingestReviewedVideoNote(body, env) {
+  if (body.review_status !== "approved" || body.approved_for_rag !== true ||
+      body.human_reviewed !== true) {
+    return json({ error: "A person must review the lesson and explicitly approve it for private RAG." }, 400);
+  }
+  if (!["owned", "public_domain", "license_permits_derived_notes"].includes(body.rights_basis)) {
+    return json({ error: "Confirm ownership, public-domain status, or a license permitting derived notes." }, 400);
+  }
+  if (typeof body.source_id !== "string" || !/^video-[a-f0-9]{8,64}$/u.test(body.source_id)) {
+    return json({ error: "source_id must be video- followed by a SHA-256 hex prefix." }, 400);
+  }
+  const required = ["title", "note", "license", "license_url", "attribution"];
+  if (required.some(field => typeof body[field] !== "string" || !body[field].trim())) {
+    return json({ error: "title, note, license, license_url, and attribution are required." }, 400);
+  }
+  if (body.title.length > 200 || body.note.length > MAX_TEXT_CHARS ||
+      body.license.length > 200 || body.attribution.length > 500) {
+    return json({ error: "Reviewed note metadata or text is too long." }, 400);
+  }
+  if (!/^https:\/\//u.test(body.license_url) ||
+      (body.source_url && !/^https:\/\//u.test(body.source_url))) {
+    return json({ error: "License and source URLs, when present, must use HTTPS." }, 400);
+  }
+
+  const result = await env.DB.prepare(
+    "INSERT INTO knowledge_chunks " +
+    "(chunk_id, source_id, title, content, page, source_url, license, attribution) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT(chunk_id) DO UPDATE SET title=excluded.title, content=excluded.content, " +
+    "page=excluded.page, source_url=excluded.source_url, license=excluded.license, attribution=excluded.attribution"
+  ).bind(
+    body.source_id + ":reviewed-note",
+    body.source_id,
+    body.title.trim(),
+    body.note.trim(),
+    typeof body.timestamp_range === "string" ? body.timestamp_range.slice(0, 80) : "",
+    typeof body.source_url === "string" ? body.source_url.slice(0, 2_000) : body.license_url,
+    body.license.trim(),
+    body.attribution.trim()
+  ).run();
+  return json({
+    success: true,
+    source_id: body.source_id,
+    stored_chunks: Number(result.meta?.changes || 1),
+    mode: "human_reviewed_private_rag_not_model_training"
+  });
+}
+
 export default {
   async fetch(request, env) {
     const cors = corsHeaders(request, env);
@@ -288,6 +336,7 @@ export default {
       else if (path === "/api/learn/approved") response = await ingest(body, env);
       else if (path === "/api/video/lesson") response = await videoLesson(body, env);
       else if (path === "/api/video/transcribe") response = await transcribeAudio(body, env);
+      else if (path === "/api/learn/reviewed-video-note") response = await ingestReviewedVideoNote(body, env);
       else response = json({ error: "Unknown endpoint." }, 404);
       const headers = new Headers(response.headers);
       for (const [key, value] of Object.entries(cors || {})) headers.set(key, value);
