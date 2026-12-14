@@ -26,6 +26,27 @@ Cloudflare's published Workers Free limits include 100,000 requests per day, 10 
 
 This is a small prototype, not a dedicated GPU server, guaranteed production SLA, or from-scratch training system. It may stop answering when free quotas run out.
 
+## Run a private local retrieval chat
+
+The local option keeps PDF text, questions, and answers on your computer. It uses SQLite FTS5 for search and an Ollama model you already installed for answers; Ollama must be running locally. This is retrieval over approved reference text, not training ARIA's weights. The helper accepts only the same two hash-pinned PDFs as the hosted uploader. It contacts only loopback Ollama addresses and does not save chat history. Its SQLite file is under `data/`, which Git ignores.
+
+Install the PDF reader, then index one source:
+
+```powershell
+python -m pip install pypdf
+python -m training.local_rag_chat --library-root "C:\path\to\ARIA MEGA EĞİTİM PAKETİ" --ingest open-logic-project
+python -m training.local_rag_chat --library-root "C:\path\to\ARIA MEGA EĞİTİM PAKETİ" --ingest dixon-idiomatic-english-1891 --confirm-original-1891-only
+```
+
+For Dixon, inspect the file and use the confirmation option only if it contains the original 1891 text without later editorial additions. Select an Ollama model that is already installed:
+
+```powershell
+ollama list
+python -m training.local_rag_chat --model YOUR-LOCAL-MODEL
+```
+
+Ask one question with `--question "Soru metni"`, or start an interactive session. Retrieved passages are shown with page and license attribution. If Ollama or a model is unavailable, the chat cannot answer; the PDF index remains local.
+
 ## Deploy
 
 Requires Node.js, a free Cloudflare account, and Wrangler. Keep secrets in Wrangler's secret store.
