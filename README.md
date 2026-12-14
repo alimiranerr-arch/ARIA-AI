@@ -21,8 +21,6 @@ This repository is an early research scaffold, not a finished assistant. No capa
 | Tokenizer | UTF-8 byte-level baseline; not yet an efficient Turkish-English subword tokenizer |
 | Text generation | Basic autoregressive sampler |
 | Private local PDF chat | SQLite FTS5 retrieval over the two hash-pinned rights-reviewed PDFs with an already-installed local Ollama model; no chat history or model-weight updates |
-
-The local library contains 173 PDFs. The rights audit permits two for retrieval/search and holds 171 pending clearer rights or permission; none of those audit decisions grants model-weight training rights. Detailed audit tables stay with the local library and are not committed here.
 | Text evaluation | Held-out next-byte loss; this is not a measure of assistant quality |
 | Data preparation | Reviewed text JSONL pipeline with deduplication, document-level splits, and manifest |
 | Vision | Randomly initialized image patch encoder prototype |
@@ -32,6 +30,8 @@ The local library contains 173 PDFs. The rights audit permits two for retrieval/
 | Voice | Planned; not implemented |
 | Android / Windows apps | Planned; not implemented |
 | Cloud API and accounts | Prototype under `cloudflare/`; not deployed. Hosted GLM/Gemma/Whisper are separate pretrained backends, not ARIA's trained weights |
+
+The local library contains 173 PDFs. The rights audit permits two for retrieval/search and holds 171 pending clearer rights or permission; none of those audit decisions grants model-weight training rights. Detailed audit tables stay with the local library and are not committed here.
 
 ## Architecture direction
 
