@@ -83,11 +83,16 @@ async function readJson(request, maxBytes = MAX_JSON_BYTES) {
   } catch {
     throw new Error("Body must be valid UTF-8 JSON.");
   }
+  let parsed;
   try {
-    return JSON.parse(raw);
+    parsed = JSON.parse(raw);
   } catch {
     throw new Error("Body must be valid JSON.");
   }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Body must be a JSON object.");
+  }
+  return parsed;
 }
 
 function sourceTerms(terms) {
