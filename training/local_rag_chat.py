@@ -41,6 +41,7 @@ APPROVED = {
 }
 CHUNK_SIZE = 1600
 CHUNK_OVERLAP = 200
+MAX_APPROVED_PDF_BYTES = 25_000_000
 
 
 def chunks(text: str):
@@ -117,7 +118,10 @@ def ingest(db: sqlite3.Connection, root: Path, source_id: str, confirm_dixon: bo
         raise ValueError("The approved PDF is missing or is not a PDF.")
     # Hash and parse the same byte snapshot; never index a file that changed
     # after its rights-reviewed fingerprint was checked.
-    pdf_bytes = pdf.read_bytes()
+    with pdf.open("rb") as pdf_file:
+        pdf_bytes = pdf_file.read(MAX_APPROVED_PDF_BYTES + 1)
+    if len(pdf_bytes) > MAX_APPROVED_PDF_BYTES:
+        raise ValueError("PDF exceeds the 25 MB safety limit.")
     if hashlib.sha256(pdf_bytes).hexdigest() != source["sha256"]:
         raise ValueError("PDF hash differs from the rights-reviewed copy; refusing to index it.")
 
