@@ -113,3 +113,15 @@ def test_skill_manager_does_not_run_or_register_executable_handlers():
     snapshot = manager.list_skills()[0]
     assert not hasattr(snapshot, "handler")
     assert not hasattr(snapshot, "execute")
+
+
+
+@pytest.mark.parametrize("granted", ["repository.read", ["Invalid Capability"], None])
+def test_invalid_granted_capabilities_fail_closed(granted):
+    manager = SkillManager()
+    manager.register(make_skill())
+    manager.enable("code_review")
+    with pytest.raises(SkillError, match="capabilities"):
+        manager.authorize_tool(
+            "code_review", "repo.read", granted_capabilities=granted
+        )
