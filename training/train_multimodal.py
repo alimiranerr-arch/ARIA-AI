@@ -220,9 +220,12 @@ def main() -> None:
     metadata = args.metadata.resolve(strict=True)
 
     try:
+        metadata_sha256 = _sha256_file(metadata)
         records = load_approved_image_records(metadata, root)
         for index, record in enumerate(records, 1):
             _validate_review(record, index)
+        if _sha256_file(metadata) != metadata_sha256:
+            raise ValueError("Image metadata changed while it was being read.")
     except (OSError, ValueError) as exc:
         parser.error(f"Refusing unreviewed or invalid image data: {exc}")
 
@@ -254,7 +257,7 @@ def main() -> None:
     best_validation = float("inf")
 
     provenance = {
-        "metadata_sha256": _sha256_file(metadata),
+        "metadata_sha256": metadata_sha256,
         "dataset_root_name": root.name,
         "seed": args.seed,
         "splits": {
