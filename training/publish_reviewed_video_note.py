@@ -15,7 +15,7 @@ from pathlib import Path
 
 RIGHTS = {"owned", "public_domain", "license_permits_derived_notes"}
 REQUIRED = (
-    "source_id", "title", "note", "license", "license_url", "attribution",
+    "source_id", "title", "note", "license", "attribution",
     "rights_basis", "review_status", "approved_for_rag", "human_reviewed",
 )
 
@@ -51,13 +51,15 @@ def main() -> int:
         parser.error("Keep the reviewed note under 7,000 characters; split long lessons manually.")
     if not isinstance(document["source_id"], str) or not document["source_id"].startswith("video-"):
         parser.error("source_id must come from the analysis output.")
+    if document["rights_basis"] == "license_permits_derived_notes" and not document.get("license_url"):
+        parser.error("A license_url is required for license-based approval.")
     for field in ("license_url", "source_url"):
         value = document.get(field)
         if value and (not isinstance(value, str) or not value.startswith("https://")):
             parser.error(f"{field} must use HTTPS.")
 
     payload = {key: document[key] for key in (
-        "source_id", "title", "note", "license", "license_url", "attribution",
+        "source_id", "title", "note", "license", "attribution",
         "rights_basis", "review_status", "approved_for_rag", "human_reviewed",
     )}
     if document.get("source_url"):
