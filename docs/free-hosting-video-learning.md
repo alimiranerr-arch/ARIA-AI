@@ -20,6 +20,10 @@ The fixed PDF sources are Open Logic Project (CC BY 4.0) and James Main Dixon's 
 
 All API calls require a secret named `ARIA_API_TOKEN`. Never put it in a public browser app, GitHub, or chat. CORS is not authentication. The PDF uploader sends extracted text chunks to D1; it never uploads the original PDF file to GitHub.
 
+## API rate limit
+
+The Worker applies a weighted limit of 60 units per minute after bearer-token authentication. Text chat and each learning write use 5 units; audio transcription and video analysis use 10. Requests that exceed the limit receive HTTP 429 with a `Retry-After` header. The Cloudflare binding is configured in `cloudflare/wrangler.toml`; deployments without it fail closed with HTTP 503. These limits are approximate and tracked separately in each Cloudflare location, so they reduce bursts but are not a strict global spending cap. All clients using the same server token share one allowance. Cloudflare documents that local rate-limit counters are eventually consistent and may allow some requests above the configured threshold ([Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)).
+
 ## Free-plan constraints
 
 Cloudflare's published Workers Free limits include 100,000 requests per day, 10 ms CPU time per invocation, and 128 MB memory. Workers AI currently includes 10,000 Neurons per day; model calls fail after that allocation is exhausted. D1's current free quota is 5 million rows read per day, 100,000 rows written per day, and 5 GB total storage across the account. Daily quota limits reset at 00:00 UTC; exceeding the D1 daily quota causes queries to fail until reset. Some AI models require paid billing, so check the model page and account dashboard before switching models.

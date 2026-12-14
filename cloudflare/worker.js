@@ -340,6 +340,27 @@ export default {
     }
 
     const path = new URL(request.url).pathname;
+    if (!env.RATE_LIMITER) {
+      return json({ error: "Rate limiting is not configured." }, 503, cors || {});
+    }
+    const requestCost = {
+      "/api/chat": 5,
+      "/api/learn/approved": 5,
+      "/api/learn/reviewed-video-note": 5,
+      "/api/video/transcribe": 10,
+      "/api/video/lesson": 10
+    }[path] || 1;
+    const rate = await env.RATE_LIMITER.limit({
+      key: "aria-shared-api-token",
+      delta: requestCost
+    });
+    if (!rate.success) {
+      return json(
+        { error: "Rate limit exceeded. Please retry in about one minute." },
+        429,
+        { ...(cors || {}), "retry-after": "60" }
+      );
+    }
     const maxBytes = path === "/api/video/transcribe" || path === "/api/video/lesson"
       ? MAX_VIDEO_JSON_BYTES
       : MAX_JSON_BYTES;
