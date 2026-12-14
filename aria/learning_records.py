@@ -83,9 +83,9 @@ def create_learning_record(
         raise ValueError("content exceeds the permitted character limit")
     if language is not None and (not isinstance(language, str) or len(language) > 64):
         raise ValueError("language must be a short string")
-    if start_ms is not None and (not isinstance(start_ms, int) or start_ms < 0):
+    if start_ms is not None and (type(start_ms) is not int or start_ms < 0):
         raise ValueError("start_ms must be a non-negative integer")
-    if end_ms is not None and (not isinstance(end_ms, int) or end_ms < 0):
+    if end_ms is not None and (type(end_ms) is not int or end_ms < 0):
         raise ValueError("end_ms must be a non-negative integer")
     if start_ms is not None and end_ms is not None and end_ms < start_ms:
         raise ValueError("end_ms cannot precede start_ms")
