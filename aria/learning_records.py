@@ -32,6 +32,7 @@ class LearningRecord:
     language: str | None
     start_ms: int | None
     end_ms: int | None
+    processing_provenance: tuple[str, ...]
     decision: str
     approved_for_training: bool
     upstream_sources_reviewed: bool
@@ -65,6 +66,7 @@ def create_learning_record(
     language: str | None = None,
     start_ms: int | None = None,
     end_ms: int | None = None,
+    processing_provenance: tuple[str, ...] | list[str] = (),
 ) -> LearningRecord:
     """Normalize extracted content and create an unapproved review record."""
     if not isinstance(source_type, str) or source_type not in _ALLOWED_TYPES:
@@ -87,6 +89,11 @@ def create_learning_record(
         raise ValueError("end_ms must be a non-negative integer")
     if start_ms is not None and end_ms is not None and end_ms < start_ms:
         raise ValueError("end_ms cannot precede start_ms")
+    if not isinstance(processing_provenance, (tuple, list)) or any(
+        not isinstance(item, str) or not item.strip() or len(item) > _MAX_FIELD_CHARS
+        for item in processing_provenance
+    ):
+        raise ValueError("processing_provenance must contain short non-empty strings")
     clean_content = content.strip()
     return LearningRecord(
         record_version=1,
@@ -101,6 +108,7 @@ def create_learning_record(
         language=language,
         start_ms=start_ms,
         end_ms=end_ms,
+        processing_provenance=tuple(processing_provenance),
         decision="pending",
         approved_for_training=False,
         upstream_sources_reviewed=False,
