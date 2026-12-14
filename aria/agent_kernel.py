@@ -15,6 +15,8 @@ from typing import Any, Callable, Mapping
 from types import MappingProxyType
 from uuid import uuid4
 
+from aria.security_center import SecurityCenter
+
 
 class PermissionTier(str, Enum):
     READ_ONLY = "read_only"
@@ -299,8 +301,14 @@ class ToolRegistry:
 class AgentKernel:
     """Coordinates one bounded task; planning remains an injected component."""
 
-    def __init__(self, tools: ToolRegistry | None = None) -> None:
+    def __init__(
+        self, tools: ToolRegistry | None = None,
+        security_center: SecurityCenter | None = None,
+    ) -> None:
+        if security_center is not None and not isinstance(security_center, SecurityCenter):
+            raise TypeError("security_center must be a SecurityCenter")
         self.tools = tools or ToolRegistry()
+        self.security_center = security_center
 
     def run_step(
         self,
@@ -315,6 +323,16 @@ class AgentKernel:
             raise RuntimeError("Cannot execute a step for a finished task")
         context.status = TaskStatus.RUNNING
         try:
+            if self.security_center is not None:
+                with self.tools._lock:
+                    spec = self.tools._tools.get(tool_name)
+                if spec is None:
+                    raise PermissionError("Tool is not registered")
+                self.security_center.authorize(spec)
+                context.record("security_policy_allowed", {
+                    "tool": tool_name,
+                    "policy_revision": self.security_center.snapshot.revision,
+                })
             result = self.tools.invoke(
                 tool_name, arguments, context, external_approval=external_approval
             )
