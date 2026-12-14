@@ -140,9 +140,18 @@ class SkillManager:
                 raise SkillError("Skill is disabled")
             if tool_name not in spec.tool_names:
                 raise SkillError("Tool is not declared by this skill")
-            granted = set(granted_capabilities)
-            if any(not isinstance(item, str) for item in granted):
-                raise SkillError("Granted capabilities must be strings")
+            if isinstance(granted_capabilities, (str, bytes)):
+                raise SkillError("Granted capabilities must be an iterable of identifiers")
+            try:
+                granted_items = tuple(granted_capabilities)
+            except TypeError as exc:
+                raise SkillError("Granted capabilities must be iterable") from exc
+            if any(
+                not isinstance(item, str) or not _CAPABILITY.fullmatch(item)
+                for item in granted_items
+            ):
+                raise SkillError("Granted capabilities must be valid lowercase identifiers")
+            granted = set(granted_items)
             missing = set(spec.required_capabilities) - granted
             if missing:
                 raise SkillError("Required skill capabilities have not been granted")
