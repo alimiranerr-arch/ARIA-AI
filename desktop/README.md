@@ -1,13 +1,30 @@
-# ARIA Desktop 0.1.0
+# ARIA Desktop 0.2.0
 
-The first Windows desktop shell for ARIA. It currently provides a dark Turkish UI,
-navigation, local file selection, and explicit feature-status messaging.
+ARIA Desktop is a Windows x64 desktop client shell with a Turkish-first interface.
 
-**Important:** This is a UI foundation, not a functioning AI assistant yet. The
-chat core, image understanding, PDF parsing UI, speech recognition, and video
-understanding are not connected. The app does not upload selected files.
+## Windows installer
 
-## Run locally
+The GitHub Actions workflow builds the desktop application and packages it with
+Inno Setup into `ARIA-Setup-x64.exe`. The setup wizard is Turkish/English and
+supports choosing the install folder, creating a Start Menu shortcut, optionally
+creating a desktop shortcut, and uninstalling ARIA through Windows Settings.
+
+The installer is generated from `desktop/installer/aria-setup.iss`. The CI
+artifact is named `ARIA-Windows-Setup-x64`.
+
+## Important server status
+
+The desktop client is not yet connected to a production ARIA backend. It reads
+`ARIA_API_BASE_URL` when launched, but the chat API client and server-side
+services are not implemented. Do not enter credentials or sensitive data into
+this prototype. No messages or selected files are uploaded.
+
+The production design is server-centred: the Windows app will be a client, while
+the model runtime, learning pipeline, file/video processing, and account services
+will run on the chosen ARIA server. The server address and API contract must be
+confirmed before enabling network traffic.
+
+## Development
 
 ```powershell
 py -3.11 -m venv .venv
@@ -16,15 +33,13 @@ python -m pip install -r desktop/requirements.txt
 python -m desktop.aria_desktop.main
 ```
 
-## Build a Windows executable
-
-From the repository root:
+## Local executable build
 
 ```powershell
 python -m pip install -r desktop/requirements.txt
 pyinstaller --noconfirm --clean --windowed --name ARIA --paths desktop desktop/aria_desktop/main.py
 ```
 
-Output: `dist/ARIA/ARIA.exe` (one-folder build; avoids a slow and fragile first
-one-file startup). The Windows GitHub Actions workflow publishes this folder as
-a ZIP artifact. No signing certificate is included in this prototype.
+The Windows Actions workflow additionally runs Inno Setup to produce the
+installable setup wizard. The prototype is unsigned; Windows SmartScreen may
+show a publisher warning until a code-signing certificate is available.
