@@ -38,13 +38,15 @@
     {
       "language": "Python",
       "source_url": "https://www.youtube.com/watch?v=ix9cRaBkVe0",
-      "title": "Python Full Course for free",
+      "title": "Python Full Course for free 🐍",
       "creator": "Bro Code",
       "published": "2024-08-20",
       "source_metadata_verified": true,
       "content_ingestion_status": "queued_not_ingested",
       "learning_status": "not_started",
-      "verification_note": "Video title/channel metadata found in public search results; media content not watched or ingested by ARIA."
+      "verification_note": "Video ID, title, channel, publication date and topic coverage cross-checked against public YouTube metadata/search results. This verifies source metadata only; ARIA has not watched or ingested the media.",
+      "duration": "about 12 hours",
+      "coverage": "beginner fundamentals through OOP, exceptions, files, APIs, and GUI"
     },
     {
       "language": "Python",
@@ -55,29 +57,35 @@
       "source_metadata_verified": true,
       "content_ingestion_status": "queued_not_ingested",
       "learning_status": "not_started",
-      "verification_note": "Video title/channel metadata found in public search results; media content not watched or ingested by ARIA."
+      "verification_note": "Video ID, title, channel, publication date and topic coverage cross-checked against public YouTube metadata/search results. This verifies source metadata only; ARIA has not watched or ingested the media.",
+      "duration": "4:20:59",
+      "coverage": "beginner through expert; debugging, functions, collections, file I/O, CSV, datetime"
     },
     {
       "language": "Python",
       "source_url": "https://www.youtube.com/watch?v=_uQrJ0TkZlc",
-      "title": "Python Tutorial - Python for Beginners [Full Course]",
+      "title": "Python Full Course for Beginners",
       "creator": "Programming with Mosh",
-      "published": "date not independently confirmed",
+      "published": "2019-02-18",
       "source_metadata_verified": true,
       "content_ingestion_status": "queued_not_ingested",
       "learning_status": "not_started",
-      "verification_note": "Video title/channel metadata found in public search results; media content not watched or ingested by ARIA."
+      "verification_note": "Video ID, title, channel, publication date and topic coverage cross-checked against public YouTube metadata/search results. This verifies source metadata only; ARIA has not watched or ingested the media.",
+      "duration": "about 6:14",
+      "coverage": "syntax, variables, control flow, collections, functions, exceptions, OOP, packages and projects"
     },
     {
       "language": "Python",
       "source_url": "https://www.youtube.com/watch?v=rfscVS0vtbw",
-      "title": "Learn Python - Full Course for Beginners",
+      "title": "Learn Python - Full Course for Beginners [Tutorial]",
       "creator": "freeCodeCamp.org",
-      "published": "date not independently confirmed",
+      "published": "2018-07-11",
       "source_metadata_verified": true,
       "content_ingestion_status": "queued_not_ingested",
       "learning_status": "not_started",
-      "verification_note": "Video title/channel metadata found in public search results; media content not watched or ingested by ARIA."
+      "verification_note": "Video ID, title, channel, publication date and topic coverage cross-checked against public YouTube metadata/search results. This verifies source metadata only; ARIA has not watched or ingested the media.",
+      "duration": "4:26:52",
+      "coverage": "beginner fundamentals, data structures, loops, functions, files, modules, classes and inheritance"
     },
     {
       "language": "JavaScript",
@@ -88,7 +96,9 @@
       "source_metadata_verified": true,
       "content_ingestion_status": "queued_not_ingested",
       "learning_status": "not_started",
-      "verification_note": "Video title/channel metadata found in public search results; media content not watched or ingested by ARIA."
+      "verification_note": "Video ID, title, channel, publication date and topic coverage cross-checked against public YouTube metadata/search results. This verifies source metadata only; ARIA has not watched or ingested the media.",
+      "duration": "22:15:57",
+      "coverage": "basics, DOM, arrays, testing, modules, OOP, backend, promises and async/await"
     },
     {
       "language": "JavaScript",
@@ -99,18 +109,22 @@
       "source_metadata_verified": true,
       "content_ingestion_status": "queued_not_ingested",
       "learning_status": "not_started",
-      "verification_note": "Video title/channel metadata found in public search results; media content not watched or ingested by ARIA."
+      "verification_note": "Video ID, title, channel, publication date and topic coverage cross-checked against public YouTube metadata/search results. This verifies source metadata only; ARIA has not watched or ingested the media.",
+      "duration": "not confirmed in metadata result",
+      "coverage": "beginner fundamentals, variables, primitive types, objects, arrays and functions"
     },
     {
       "language": "JavaScript",
       "source_url": "https://www.youtube.com/watch?v=876aSEUA_8c",
-      "title": "JavaScript Essentials Course",
+      "title": "JavaScript Essentials Course - Foundational JS Skills for New Developers Tutorial",
       "creator": "freeCodeCamp.org",
       "published": "2025-03-12",
       "source_metadata_verified": true,
       "content_ingestion_status": "queued_not_ingested",
       "learning_status": "not_started",
-      "verification_note": "Video title/channel metadata found in public search results; media content not watched or ingested by ARIA."
+      "verification_note": "Video ID, title, channel, publication date and topic coverage cross-checked against public YouTube metadata/search results. This verifies source metadata only; ARIA has not watched or ingested the media.",
+      "duration": "about 9 hours",
+      "coverage": "OOP, prototypes, ES6 classes, modules, Node.js, npm and asynchronous JavaScript"
     },
     {
       "language": "JavaScript",
@@ -121,7 +135,9 @@
       "source_metadata_verified": true,
       "content_ingestion_status": "queued_not_ingested",
       "learning_status": "not_started",
-      "verification_note": "Video title/channel metadata found in public search results; media content not watched or ingested by ARIA."
+      "verification_note": "Video ID, title, channel, publication date and topic coverage cross-checked against public YouTube metadata/search results. This verifies source metadata only; ARIA has not watched or ingested the media.",
+      "duration": "3:26:43",
+      "coverage": "beginner JavaScript fundamentals and practical programming"
     }
   ],
   "other_user_supplied_sources": {
@@ -131,11 +147,11 @@
     "Swift": "https://youtu.be/CwA1VWP0Ldw",
     "additional_unclassified": "https://youtu.be/z-Xl9tGqH14"
   },
-  "note": "Turn 1 contains two languages and four distinct tutorial sources per language (eight videos). Metadata registration is not equivalent to ARIA watching or learning the videos. Mark the batch complete only after permitted media ingestion, audio/visual analysis, original notes, code exercises, and mastery checks.",
+  "note": "All eight first-stage source records have had their public metadata cross-checked. This is not media ingestion or proof of ARIA learning. Stage 1 remains incomplete until all media are lawfully ingested and each language independently passes coding, validation, professional review and automated tests.",
   "learning_batches": [
     {
       "batch_id": "turn-001",
-      "status": "sources_registered_pending_media_ingestion",
+      "status": "source_metadata_verified_pending_media_ingestion",
       "languages": [
         {
           "language": "Python",
@@ -155,7 +171,15 @@
             "https://www.youtube.com/watch?v=PkZNo7MFNFg"
           ]
         }
-      ]
+      ],
+      "source_metadata_verification": {
+        "status": "verified",
+        "verified_video_count": 8,
+        "distinct_languages": 2,
+        "videos_per_language": 4,
+        "verification_scope": "Video identity, title, channel, publication date and topic coverage",
+        "not_verified": "Full media ingestion, audio/video analysis, ARIA-generated notes, code exercises, mastery and professional assessments"
+      }
     }
   ]
 }
