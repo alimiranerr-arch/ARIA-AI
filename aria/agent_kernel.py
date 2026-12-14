@@ -15,7 +15,7 @@ from typing import Any, Callable, Mapping
 from types import MappingProxyType
 from uuid import uuid4
 
-from aria.security_center import SecurityCenter
+from aria.security_center import SecurityCenter, SecurityPolicyDenied
 
 
 class PermissionTier(str, Enum):
@@ -338,6 +338,14 @@ class AgentKernel:
             )
         except ApprovalRequired:
             context.status = TaskStatus.WAITING_APPROVAL
+            raise
+        except SecurityPolicyDenied as exc:
+            context.record("security_policy_denied", {
+                "tool": tool_name,
+                "error_type": type(exc).__name__,
+            })
+            if context.status is not TaskStatus.CANCELLED:
+                context.status = TaskStatus.FAILED
             raise
         except Exception:
             if context.status is not TaskStatus.CANCELLED:
