@@ -1,6 +1,6 @@
 # ARIA
 
-ARIA is an experimental Turkish-English AI assistant research project. The long-term product goal is an Android and Windows assistant with conversational reasoning, coding support, voice interaction, image understanding, and language-aware personality.
+**ARIA Luna 6.5** is the working name for this experimental Turkish-English AI assistant research project. It is a project/version label, not a claim that a capable model has already been trained. The long-term product goal is an Android and Windows assistant with conversational reasoning, coding support, voice interaction, image understanding, and language-aware personality.
 
 ## Principles
 
