@@ -141,13 +141,18 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="aria-luna-video-") as temp_name:
         temp = Path(temp_name)
         audio_pattern = str(temp / "audio_%04d.mp3")
-        subprocess.run([
-            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-            "-i", str(video), "-vn", "-ac", "1", "-ar", "16000",
-            "-c:a", "libmp3lame", "-b:a", "48k", "-f", "segment",
-            "-segment_time", str(AUDIO_SEGMENT_SECONDS), "-reset_timestamps", "1",
-            audio_pattern,
-        ], check=True, capture_output=True)
+        audio_stream = run_capture([
+            "ffprobe", "-v", "error", "-select_streams", "a:0",
+            "-show_entries", "stream=index", "-of", "csv=p=0", str(video),
+        ])
+        if audio_stream:
+            subprocess.run([
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-i", str(video), "-vn", "-ac", "1", "-ar", "16000",
+                "-c:a", "libmp3lame", "-b:a", "48k", "-f", "segment",
+                "-segment_time", str(AUDIO_SEGMENT_SECONDS), "-reset_timestamps", "1",
+                audio_pattern,
+            ], check=True, capture_output=True)
 
         audio_parts = sorted(temp.glob("audio_*.mp3"))
         if not audio_parts:
@@ -209,6 +214,8 @@ def main() -> int:
         args.save_vtt.parent.mkdir(parents=True, exist_ok=True)
         args.save_vtt.write_text(vtt_from_cues(all_cues), encoding="utf-8")
     lesson["source_id"] = source_id
+    lesson["title"] = title
+    lesson["note"] = ""  # Add a short, edited summary here after human review.
     lesson["review_status"] = "pending"
     lesson["approved_for_rag"] = False
     lesson["human_reviewed"] = False
