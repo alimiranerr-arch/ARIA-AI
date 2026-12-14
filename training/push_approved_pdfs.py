@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import hashlib
 import os
 import re
 import sys
@@ -45,9 +46,9 @@ def chunks_for_page(text: str) -> Iterator[str]:
         start = max(end - OVERLAP_CHARS, start + 1)
 
 
-def post_batch(api_url: str, token: str, source_id: str, chunks: list[dict]) -> dict:
+def post_batch(api_url: str, token: str, source_id: str, source_sha256: str, chunks: list[dict]) -> dict:
     payload = json.dumps(
-        {"source_id": source_id, "chunks": chunks},
+        {"source_id": source_id, "source_sha256": source_sha256, "chunks": chunks},
         ensure_ascii=False,
     ).encode("utf-8")
     request = urllib.request.Request(
@@ -102,6 +103,17 @@ def main() -> int:
     except ImportError:
         parser.error("Install the local PDF reader first: python -m pip install pypdf")
 
+    digest = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
+    expected_digest = {
+        "open-logic-project": "38f20e4c52d73caee24a0ab7e7d87cded3d26457ad45c64df3a4bc3a1c414805",
+        "dixon-idiomatic-english-1891": "6f3474492ac87ae9a8a07a4591b792c37a3abcaf3a43fa39dcf7769f3676da7",
+    }[args.source_id]
+    if digest != expected_digest:
+        parser.error(
+            "This PDF's SHA-256 does not match the locally rights-reviewed copy. "
+            "Do not upload it until the new file is reviewed for rights."
+        )
+
     reader = PdfReader(str(pdf_path), strict=False)
     prepared: list[dict] = []
     pages_with_text = 0
@@ -130,7 +142,7 @@ def main() -> int:
     sent = 0
     for offset in range(0, len(prepared), BATCH_SIZE):
         batch = prepared[offset:offset + BATCH_SIZE]
-        result = post_batch(api_url, token, args.source_id, batch)
+        result = post_batch(api_url, token, args.source_id, digest, batch)
         sent += int(result.get("stored_chunks", 0))
         print(f"Stored {sent}/{len(prepared)} chunks")
 
