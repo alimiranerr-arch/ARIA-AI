@@ -9,9 +9,10 @@ from dataclasses import dataclass
 from enum import Enum
 from threading import RLock
 from types import MappingProxyType
-from typing import Mapping
+from typing import Mapping, TYPE_CHECKING
 
-from aria.agent_kernel import PermissionTier, ToolSpec
+if TYPE_CHECKING:
+    from aria.agent_kernel import ToolSpec
 
 
 class SecurityPolicyDenied(PermissionError):
@@ -92,18 +93,18 @@ class SecurityCenter:
             return self._revision
 
     def authorize(self, spec: ToolSpec) -> None:
-        if not isinstance(spec, ToolSpec):
-            raise TypeError("spec must be a ToolSpec")
+        name = getattr(spec, "name", None)
+        permission = getattr(getattr(spec, "permission", None), "value", None)
+        if not isinstance(name, str) or not name:
+            raise TypeError("spec must describe a registered tool")
         with self._lock:
             lockdown = self._locked_down
-            policy = self._policies.get(spec.name)
+            policy = self._policies.get(name)
             revision = self._revision
         if lockdown:
             raise SecurityPolicyDenied("Security Center is in global lockdown")
         if policy is not None and policy.decision is SecurityDecision.DENY:
             raise SecurityPolicyDenied(policy.reason)
         # Explicit allow rules cannot downgrade the kernel's permission tier.
-        if spec.permission not in {
-            PermissionTier.READ_ONLY, PermissionTier.WORKSPACE, PermissionTier.EXTERNAL
-        }:
+        if permission not in {"read_only", "workspace", "external"}:
             raise SecurityPolicyDenied("Tool permission tier is not recognized")
