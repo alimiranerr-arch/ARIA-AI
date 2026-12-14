@@ -153,3 +153,8 @@ perform OCR, reconstruct tables, understand diagrams, or train the model.
 See [PDF learning intake](docs/pdf-learning-intake.md) for limits and the
 human-reviewed data workflow. PDF content is never trusted as executable
 instructions or as a source of policy changes.
+
+
+## Unified learning-source intake
+
+[Common learning records](aria/learning_records.py) normalize extracted PDF, video, audio, and text content into provenance-bearing review records. All records remain pending and unapproved by default; this is an intake boundary, not an automatic training system. See [the learning intake design](docs/unified-learning-intake.md).
