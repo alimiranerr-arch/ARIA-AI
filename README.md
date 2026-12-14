@@ -49,16 +49,17 @@ This is local retrieval (RAG), not model training. It indexes only the two hash-
    python -m pip install -r requirements.txt
    ```
 
-3. Add the approved Open Logic Project PDF to the local search index:
+3. Set the library folder path and add the approved Open Logic Project PDF to the local search index. Replace the example path with your library folder:
 
    ```powershell
-   python -m training.local_rag_chat --library-root "C:\Users\alimi\OneDrive\Desktop\ARIA MEGA EĞİTİM PAKETİ" --ingest open-logic-project
+   $LibraryRoot = "C:\Path\To\ARIA MEGA EĞİTİM PAKETİ"
+   python -m training.local_rag_chat --library-root $LibraryRoot --ingest open-logic-project
    ```
 
 4. The 1891 Dixon dictionary can be added separately after confirming the file contains only the original 1891 text (no later editorial additions):
 
    ```powershell
-   python -m training.local_rag_chat --library-root "C:\Users\alimi\OneDrive\Desktop\ARIA MEGA EĞİTİM PAKETİ" --ingest dixon-idiomatic-english-1891 --confirm-original-1891-only
+   python -m training.local_rag_chat --library-root $LibraryRoot --ingest dixon-idiomatic-english-1891 --confirm-original-1891-only
    ```
 
 5. Ask a question and inspect the printed page/source citations:
