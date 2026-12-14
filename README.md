@@ -24,11 +24,11 @@ This repository is an early research scaffold, not a finished assistant. No capa
 | Data preparation | Reviewed text JSONL pipeline with deduplication, document-level splits, and manifest |
 | Vision | Randomly initialized image patch encoder prototype |
 | Image-text fusion | Experimental architecture that lets text positions attend to image tokens |
-| Video understanding | Local-video client and Cloudflare inference prototype added on the learning API branch; extracts audio and up to four sampled frames. Not deployed, not continuous video understanding, and not ARIA-weight training |
+| Video understanding | Local-video client and Cloudflare inference prototype; transcribes audio and analyzes up to four sampled frames. Not deployed, not continuous video understanding, and not ARIA-weight training |
 | Image data preparation | Local image-caption metadata validation, content hashing, and splits |
 | Voice | Planned; not implemented |
 | Android / Windows apps | Planned; not implemented |
-| Cloud API and accounts | Prototype staged on the learning API branch; not deployed. Hosted GLM/Gemma/Whisper are separate pretrained backends, not ARIA's trained weights |
+| Cloud API and accounts | Prototype under `cloudflare/`; not deployed. Hosted GLM/Gemma/Whisper are separate pretrained backends, not ARIA's trained weights |
 
 ## Architecture direction
 
@@ -45,7 +45,8 @@ API keys and privileged credentials must stay on the server, never inside a dist
 ## Repository layout
 
 - `aria/`: model, tokenizer, generation, vision, and multimodal prototypes
-- `training/`: text training/evaluation and reviewed dataset preparation
+- `training/`: text training/evaluation, approved-source ingestion, local-video analysis, and CLI access to the prototype API
+- `cloudflare/`: optional free-tier Worker API and D1 full-text retrieval prototype
 - `tests/`: automated correctness and data-pipeline tests
 - `data/`: local datasets and generated splits; user data is not committed
 - `.github/workflows/`: automated test workflow
