@@ -46,11 +46,42 @@ function corsHeaders(request, env) {
 }
 
 async function readJson(request, maxBytes = MAX_JSON_BYTES) {
-  const declaredLength = Number(request.headers.get("content-length") || "0");
-  if (declaredLength > maxBytes) throw new Error("Request body is too large.");
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > maxBytes) {
+  const contentLength = request.headers.get("content-length");
+  const declaredLength = contentLength === null ? null : Number(contentLength);
+  if (declaredLength !== null && Number.isFinite(declaredLength) && declaredLength > maxBytes) {
     throw new Error("Request body is too large.");
+  }
+  if (!request.body) throw new Error("Body must be valid JSON.");
+
+  const reader = request.body.getReader();
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        throw new Error("Request body is too large.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let raw;
+  try {
+    raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("Body must be valid UTF-8 JSON.");
   }
   try {
     return JSON.parse(raw);
