@@ -11,11 +11,13 @@ on:
       - "aria/security_center.py"
       - "aria/task_scheduler.py"
       - "aria/resource_manager.py"
+      - "aria/power_guard.py"
       - "tests/test_agent_*.py"
       - "tests/test_skill_manager.py"
       - "tests/test_agent_verification.py"
       - "tests/test_security_center.py"
       - "tests/test_task_scheduler.py"
+      - "tests/test_power_guard.py"
       - ".github/workflows/aria-skill-manager-tests.yml"
   pull_request:
     branches: [main]
@@ -23,6 +25,10 @@ on:
       - "aria/agent_*.py"
       - "aria/skill_manager.py"
       - "aria/verification.py"
+      - "aria/security_center.py"
+      - "aria/task_scheduler.py"
+      - "aria/resource_manager.py"
+      - "aria/power_guard.py"
       - "tests/test_agent_*.py"
       - "tests/test_skill_manager.py"
       - ".github/workflows/aria-skill-manager-tests.yml"
@@ -55,3 +61,4 @@ jobs:
           tests/test_agent_verification.py
           tests/test_security_center.py
           tests/test_task_scheduler.py
+          tests/test_power_guard.py
