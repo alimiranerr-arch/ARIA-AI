@@ -9,6 +9,7 @@ import argparse
 from datetime import date
 import hashlib
 import json
+from io import BytesIO
 import math
 import random
 from pathlib import Path
@@ -28,6 +29,7 @@ BOS = 256
 EOS = 257
 PAD = 258
 VOCAB_SIZE = 259
+MAX_IMAGE_FILE_BYTES = 50_000_000
 PROVENANCE_FIELDS = (
     "language", "source", "source_url", "dataset_version", "license",
     "license_url", "attribution", "training_permission_basis",
@@ -70,7 +72,7 @@ def _validate_review(record: dict, index: int) -> None:
         raise ValueError(f"Image record {index}: upstream_sources_reviewed must be true.")
 
 
-def _image_tensor(image_path: Path, image_size: int) -> torch.Tensor:
+def _image_tensor(image_source: Path | bytes, image_size: int) -> torch.Tensor:
     try:
         from PIL import Image, ImageOps
     except ImportError as exc:
@@ -110,7 +112,15 @@ def _make_batch(records, root: Path, image_size: int, max_caption_bytes: int, de
         path = (root / record["image"]).resolve(strict=True)
         if root not in path.parents:
             raise ValueError("Image path escapes the reviewed dataset root.")
-        images.append(_image_tensor(path, image_size))
+        if path.stat().st_size > MAX_IMAGE_FILE_BYTES:
+            raise ValueError("Image exceeds the 50 MB training-file limit.")
+        image_bytes = path.read_bytes()
+        actual_hash = hashlib.sha256(image_bytes).hexdigest()
+        if actual_hash != record["image_sha256"]:
+            raise ValueError(
+                f"Image changed after approval/hash review: {record['image']}"
+            )
+        images.append(_image_tensor(image_bytes, image_size))
         caption = _caption_bytes(record["caption"], max_caption_bytes)
         inputs.append([BOS, *caption])
         targets.append([*caption, EOS])
@@ -129,12 +139,12 @@ def _make_batch(records, root: Path, image_size: int, max_caption_bytes: int, de
 
 
 @torch.no_grad()
-def _evaluate(model, records, root, image_size, max_caption_bytes, device, batch_size, limit=128):
+def _evaluate(model, records, root, image_size, max_caption_bytes, device, batch_size, limit: int | None):
     was_training = model.training
     model.eval()
     total_loss = 0.0
     total_tokens = 0
-    selected = records[:limit]
+    selected = records if limit is None else records[:limit]
     try:
         for start in range(0, len(selected), batch_size):
             batch = _make_batch(
@@ -175,6 +185,10 @@ def main() -> None:
     parser.add_argument("--steps", type=int, default=500, help="Total target optimizer steps.")
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--eval-interval", type=int, default=50)
+    parser.add_argument(
+        "--eval-limit", type=int, default=512,
+        help="Records evaluated in each validation/test split; use 0 to evaluate all.",
+    )
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--image-size", type=int, default=128)
     parser.add_argument("--patch-size", type=int, default=16)
@@ -185,6 +199,8 @@ def main() -> None:
 
     if args.steps < 1 or args.batch_size < 1 or args.eval_interval < 1:
         parser.error("steps, batch-size, and eval-interval must be positive.")
+    if args.eval_limit < 0:
+        parser.error("eval-limit must be zero (all records) or a positive number.")
     if args.output.resolve() == args.last_checkpoint.resolve():
         parser.error("--output and --last-checkpoint must be different files.")
     if args.patch_size < 1 or args.image_size < args.patch_size or args.image_size % args.patch_size:
@@ -262,6 +278,7 @@ def main() -> None:
         "seed": args.seed,
         "batch_size": args.batch_size,
         "eval_interval": args.eval_interval,
+        "eval_limit": args.eval_limit,
         "image_size": args.image_size,
         "patch_size": args.patch_size,
         "max_seq_len": args.max_seq_len,
@@ -318,6 +335,9 @@ def main() -> None:
             "cuda_rng_states": torch.cuda.get_rng_state_all() if device.type == "cuda" else [],
             "sampler_rng_state": sampler.getstate(),
             "best_validation_loss": validation_loss,
+            "validation_record_count": (
+                len(splits["validation"]) if args.eval_limit == 0 else min(len(splits["validation"]), args.eval_limit)
+            ),
             "training_manifest_sha256": manifest_sha256,
             "training_manifest": provenance,
             "training_config": training_config,
@@ -349,8 +369,9 @@ def main() -> None:
             validation_loss = _evaluate(
                 model, splits["validation"], root, args.image_size,
                 args.max_caption_bytes, device, args.batch_size,
+                None if args.eval_limit == 0 else args.eval_limit,
             )
-            print(f"step {step}/{args.steps} train_loss={loss.item():.4f} validation_loss={validation_loss:.4f}")
+            print(f"step {step}/{args.steps} train_loss={loss.item():.4f} validation_loss={validation_loss:.4f} validation_records={min(len(splits['validation']), args.eval_limit) if args.eval_limit else len(splits['validation'])}")
             if validation_loss < best_validation:
                 best_validation = validation_loss
                 _save_checkpoint(args.output, checkpoint_payload(step, best_validation))
@@ -361,11 +382,16 @@ def main() -> None:
     test_loss = _evaluate(
         model, splits["test"], root, args.image_size,
         args.max_caption_bytes, device, args.batch_size,
+        None if args.eval_limit == 0 else args.eval_limit,
     )
     checkpoint["held_out_test_loss"] = test_loss
+    checkpoint["held_out_test_record_count"] = (
+        len(splits["test"]) if args.eval_limit == 0 else min(len(splits["test"]), args.eval_limit)
+    )
     _save_checkpoint(args.output, checkpoint)
     print(f"Best validation loss: {best_validation:.4f}")
     print(f"Held-out test loss: {test_loss:.4f}")
+    print(f"Test records evaluated: {checkpoint['held_out_test_record_count']}/{len(splits['test'])}")
     print("These next-byte metrics do not establish image understanding or chatbot quality.")
 
 
