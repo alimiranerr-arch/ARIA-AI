@@ -14,7 +14,10 @@
       "knowledge_checks",
       "practical_exercises"
     ],
-    "copyright_policy": "Store source metadata and ARIA-generated notes only; do not copy or redistribute full video or transcript."
+    "copyright_policy": "Store source metadata and ARIA-generated notes only; do not copy or redistribute full video or transcript.",
+    "languages_per_turn": 2,
+    "videos_per_language_per_turn": 4,
+    "turn_completion_rule": "Complete exactly two programming languages per turn, with four distinct verified tutorial videos for each language; do not mark a turn complete until all eight videos have been ingested and assessed."
   },
   "curriculum_targets": {
     "programming_languages": 150,
@@ -104,5 +107,6 @@
     "Swift": "https://youtu.be/CwA1VWP0Ldw",
     "additional_unclassified": "https://youtu.be/z-Xl9tGqH14"
   },
-  "note": "The additional sources are user-provided and have not yet been independently verified. Four distinct tutorials per language remain to be selected and verified."
+  "note": "A turn is a batch of exactly two languages and four distinct tutorial videos per language (eight videos total). A batch is complete only after permitted media ingestion, notes, and practical mastery checks. Registered or metadata-verified URLs are not evidence that ARIA watched or learned the videos.",
+  "learning_batches": []
 }
