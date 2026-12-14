@@ -24,7 +24,8 @@ def test_html_and_script_payload_are_rendered_as_literal_text(qapp):
     append_plain_message(view, "Sen", '<img src=x onerror=alert(1)><script>alert("x")</script>')
 
     assert view.toPlainText() == 'Sen: <img src=x onerror=alert(1)><script>alert("x")</script>'
-    assert "onerror=alert" not in view.toHtml()
+    assert "<img" not in view.toHtml()
+    assert "<script>" not in view.toHtml()
     assert "&lt;script&gt;" in view.toHtml()
 
 
