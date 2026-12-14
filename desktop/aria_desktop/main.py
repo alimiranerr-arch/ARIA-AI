@@ -3,6 +3,7 @@ from __future__ import annotations
 import os, sys
 from pathlib import Path
 from PySide6.QtCore import Qt
+from aria_desktop.message_rendering import append_plain_message
 from PySide6.QtWidgets import QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMainWindow, QPushButton, QStackedWidget, QTextEdit, QVBoxLayout, QWidget
 APP_NAME, VERSION = "ARIA", "0.2.0"
 SUPPORTED_FILES = "Documents and images (*.pdf *.png *.jpg *.jpeg *.webp *.txt)"
@@ -59,7 +60,7 @@ class MainWindow(QMainWindow):
         hero=QFrame(); hero.setObjectName("Hero"); h=QVBoxLayout(hero); h.setContentsMargins(26,24,26,24); h.setSpacing(9)
         h.addWidget(QLabel("MERHABA, BEN ARIA",objectName="Eyebrow")); h.addWidget(QLabel("Birlikte büyük işler yapalım.",objectName="HeroTitle"))
         h.addWidget(QLabel("Masaüstü deneyimi yenilendi. Gerçek yapay zekâ hizmetleri, seçilecek ARIA sunucusuna bağlandıktan sonra etkinleşecek.",objectName="HeroText")); layout.addWidget(hero)
-        self.messages=QTextEdit(); self.messages.setReadOnly(True); self.messages.setPlaceholderText("Sohbet geçmişin burada görüntülenecek…"); layout.addWidget(self.messages,1)
+        self.messages=QTextEdit(); self.messages.setReadOnly(True); self.messages.setAcceptRichText(False); self.messages.setPlaceholderText("Sohbet geçmişin burada görüntülenecek…"); layout.addWidget(self.messages,1)
         row=QHBoxLayout(); attach=QPushButton("＋  Dosya"); attach.clicked.connect(self._choose_file); self.prompt=QLineEdit(); self.prompt.setPlaceholderText("ARIA'ya mesaj yaz…"); self.prompt.returnPressed.connect(self._send_message)
         send=QPushButton("Gönder  ➜"); send.setObjectName("Primary"); send.clicked.connect(self._send_message); row.addWidget(attach); row.addWidget(self.prompt,1); row.addWidget(send); layout.addLayout(row); return page
     def _files_page(self):
@@ -77,12 +78,12 @@ class MainWindow(QMainWindow):
         for raw in paths:
             path=Path(raw)
             if hasattr(self,"file_list"): self.file_list.addItem(str(path))
-            if hasattr(self,"messages"): self.messages.append(f"Dosya seçildi: {path.name}")
+            if hasattr(self,"messages"): append_plain_message(self.messages, "Sistem", f"Dosya seçildi: {path.name}")
     def _send_message(self):
         value=self.prompt.text().strip()
         if not value:return
-        self.messages.append(f"<b>Sen:</b> {value}")
-        self.messages.append("<b>ARIA:</b> Sunucu adresi henüz tanımlanmadı. Güvenli şekilde hiçbir mesaj dışarı gönderilmedi; sunucu seçilip API bağlandığında sohbet etkinleşecek." if not self.api_url else "<b>ARIA:</b> Sunucu adresi ayarlı, ancak sohbet API istemcisi henüz bağlanmadı. Şimdilik mesaj gönderilmedi.")
+        append_plain_message(self.messages, "Sen", value)
+        append_plain_message(self.messages, "ARIA", "Sunucu adresi henüz tanımlanmadı. Güvenli şekilde hiçbir mesaj dışarı gönderilmedi; sunucu seçilip API bağlandığında sohbet etkinleşecek." if not self.api_url else "Sunucu adresi ayarlı, ancak sohbet API istemcisi henüz bağlanmadı. Şimdilik mesaj gönderilmedi.")
         self.prompt.clear()
 def main():
     app=QApplication(sys.argv); app.setApplicationName(APP_NAME); window=MainWindow(); window.show(); return app.exec()
