@@ -35,3 +35,8 @@ The quality summary flags documents shorter than 20 characters for manual review
 
 
 For the Tatoeba English/Turkish text export, see [the source rights review and candidate importer instructions](../docs/tatoeba-training-candidates.md). The importer creates unapproved candidates only; it does not approve or train on any line.
+
+
+## Image-caption training
+
+Image-caption training requires each record to include language, pinned dataset version, HTTPS source and license URLs, attribution, training-permission basis, reviewer, review date, decision=`approved`, `approved_for_training=true`, and `upstream_sources_reviewed=true`. Same-content images and their captions stay in one split; duplicate image-caption rows with conflicting rights metadata are rejected. The opt-in trainer keeps images and captions local, learns ARIA's vision and language weights from random initialization, selects by validation loss, and reports held-out test loss only after training. A tiny sample can exercise the code but cannot create useful visual understanding. Install dependencies, then run `python -m training.train_multimodal --metadata data/image_approved.jsonl --dataset-root data/images`; generate a raw continuation with `python -m training.generate_multimodal --checkpoint checkpoints/aria-vision-small.pt --image data/images/example.jpg`.

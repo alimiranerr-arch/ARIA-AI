@@ -102,7 +102,7 @@ The coverage plan in [`docs/programming-language-coverage-plan.md`](docs/program
 
 ## Image data baseline
 
-See `training/prepare_image_data.py` for the image-caption metadata format and local-file checks. The vision encoder and image-text fusion module are architectural experiments only. They have not been trained to recognize images, and the repository does not yet contain a multimodal training loop.
+See `training/prepare_image_data.py` for local image validation and group-safe splits. `training.train_multimodal` provides an opt-in image-caption training loop that requires per-record rights review, trains a small model from random initialization, selects by validation loss, and evaluates the held-out test split once. `training.generate_multimodal` can sample a raw caption continuation from a trained checkpoint. No image dataset or trained vision checkpoint is included; these next-byte metrics do not prove image understanding.
 
 ## Important limitations
 

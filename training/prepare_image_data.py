@@ -21,7 +21,7 @@ def load_approved_image_records(
     metadata_path: Path, dataset_root: Path
 ) -> list[dict[str, str]]:
     records = []
-    seen = set()
+    seen: dict[str, tuple] = {}
     root = dataset_root.resolve()
 
     for line_number, line in enumerate(
@@ -70,17 +70,34 @@ def load_approved_image_records(
             (image_sha256 + "\0" + caption.strip()).encode("utf-8")
         ).hexdigest()
         if digest in seen:
+            rights = tuple(record.get(field) for field in (
+                "source", "source_url", "license", "license_url", "attribution",
+                "training_permission_basis",
+            ))
+            if seen[digest] != rights:
+                raise ValueError(
+                    f"Line {line_number}: duplicate image-caption has conflicting rights metadata"
+                )
             continue
-        seen.add(digest)
-        records.append(
-            {
-                "image": relative_path.as_posix(),
-                "caption": caption.strip(),
-                "source": source,
-                "license": license_name,
-                "image_sha256": image_sha256,
-            }
-        )
+        seen[digest] = tuple(record.get(field) for field in (
+            "source", "source_url", "license", "license_url", "attribution",
+            "training_permission_basis",
+        ))
+        prepared_record = {
+            "image": relative_path.as_posix(),
+            "caption": caption.strip(),
+            "source": source,
+            "license": license_name,
+            "image_sha256": image_sha256,
+        }
+        for field in (
+            "language", "source_url", "dataset_version", "license_url", "attribution",
+            "training_permission_basis", "reviewed_by", "review_date",
+            "decision", "approved_for_training", "upstream_sources_reviewed",
+        ):
+            if field in record:
+                prepared_record[field] = record[field]
+        records.append(prepared_record)
 
     if not records:
         raise ValueError("No approved image-caption records were found")
