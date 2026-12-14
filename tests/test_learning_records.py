@@ -81,3 +81,18 @@ def test_rejects_oversized_content():
             content="a" * 2_000_001,
             license_name="unknown",
         )
+
+@pytest.mark.parametrize("field", ["start_ms", "end_ms"])
+def test_rejects_boolean_timestamps(field):
+    kwargs = {
+        "source_type": "audio",
+        "source_id": "audio-1",
+        "title": "Audio",
+        "content": "spoken words",
+        "license_name": "User supplied",
+        "start_ms": 0,
+        "end_ms": 10,
+    }
+    kwargs[field] = True
+    with pytest.raises(ValueError, match="integer"):
+        create_learning_record(**kwargs)
