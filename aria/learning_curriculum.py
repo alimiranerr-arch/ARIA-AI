@@ -38,7 +38,6 @@ def validate_curriculum(data: Any) -> None:
     """Validate target arithmetic, unique sources, evidence, and learning batches."""
     if not isinstance(data, dict):
         raise CurriculumError("Curriculum root must be an object")
-
     targets = data.get("curriculum_targets")
     if not isinstance(targets, dict):
         raise CurriculumError("curriculum_targets must be an object")
@@ -60,7 +59,6 @@ def validate_curriculum(data: Any) -> None:
     courses = data.get("courses")
     if not isinstance(courses, list):
         raise CurriculumError("courses must be a list")
-
     seen_urls: set[str] = set()
     verified_urls: set[str] = set()
     verified_language_counts: dict[str, int] = {}
@@ -76,13 +74,11 @@ def validate_curriculum(data: Any) -> None:
         if url in seen_urls:
             raise CurriculumError("Duplicate tutorial URLs are not allowed")
         seen_urls.add(url)
-
         if course.get("source_metadata_verified") is True:
             verified_urls.add(url)
             verified_language_counts[language] = verified_language_counts.get(language, 0) + 1
         elif course.get("learning_status") == "completed":
             raise CurriculumError("A course cannot be completed before source metadata is verified")
-
         if course.get("content_ingestion_status") == "ingested" and course.get(
             "source_metadata_verified"
         ) is not True:
