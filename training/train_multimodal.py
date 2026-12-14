@@ -9,6 +9,7 @@ import argparse
 from datetime import date
 import hashlib
 import json
+import math
 import random
 from pathlib import Path
 from urllib.parse import urlparse
@@ -76,6 +77,8 @@ def _image_tensor(image_path: Path, image_size: int) -> torch.Tensor:
         raise RuntimeError("Install Pillow with: python -m pip install Pillow") from exc
 
     with Image.open(image_path) as source:
+        if source.width * source.height > 50_000_000:
+            raise ValueError("Image exceeds the 50-megapixel training limit.")
         image = ImageOps.exif_transpose(source).convert("RGB")
         image.thumbnail((image_size, image_size), Image.Resampling.LANCZOS)
         canvas = Image.new("RGB", (image_size, image_size), (127, 127, 127))
@@ -180,8 +183,12 @@ def main() -> None:
 
     if args.steps < 1 or args.batch_size < 1 or args.eval_interval < 1:
         parser.error("steps, batch-size, and eval-interval must be positive.")
-    if args.image_size < args.patch_size or args.image_size % args.patch_size:
-        parser.error("image-size must be at least patch-size and divisible by it.")
+    if args.patch_size < 1 or args.image_size < args.patch_size or args.image_size % args.patch_size:
+        parser.error("image-size and patch-size must be positive, and image-size divisible by patch-size.")
+    if args.image_size > 512:
+        parser.error("image-size is capped at 512 for this small research model.")
+    if not math.isfinite(args.learning_rate) or args.learning_rate <= 0:
+        parser.error("learning-rate must be a finite positive number.")
     image_tokens = (args.image_size // args.patch_size) ** 2
     if args.max_seq_len <= image_tokens + 1 or args.max_caption_bytes < 1:
         parser.error("max-seq-len leaves no room for caption tokens.")

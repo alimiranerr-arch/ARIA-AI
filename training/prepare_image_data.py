@@ -34,6 +34,8 @@ def load_approved_image_records(
         except json.JSONDecodeError as exc:
             raise ValueError(f"Invalid JSON on line {line_number}: {exc}") from exc
 
+        if not isinstance(record, dict):
+            raise ValueError(f"Line {line_number}: each record must be a JSON object")
         image = record.get("image")
         caption = record.get("caption")
         source = record.get("source")

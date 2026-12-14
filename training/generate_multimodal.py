@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 from pathlib import Path
 
 import torch
@@ -22,7 +23,7 @@ def main() -> None:
     parser.add_argument("--temperature", type=float, default=0.8)
     args = parser.parse_args()
 
-    if args.max_new_tokens < 1 or args.temperature <= 0:
+    if args.max_new_tokens < 1 or not math.isfinite(args.temperature) or args.temperature <= 0:
         parser.error("max-new-tokens and temperature must be positive.")
     if not args.checkpoint.is_file() or not args.image.is_file():
         parser.error("Checkpoint and image must be existing local files.")
