@@ -16,7 +16,7 @@ Cloudflare's Vectorize pricing page lists free monthly quotas, while its Workers
 - `POST /api/video/lesson` accepts WebVTT captions and up to four timestamped sampled images. It returns study notes and questions. It sees only those samples, not every frame.
 - `POST /api/learn/reviewed-video-note` stores a short lesson note only after a person checks it and confirms the rights permit private retrieval use.
 
-The fixed PDF sources are Open Logic Project (CC BY 4.0) and James Main Dixon's original 1891 text (public domain, excluding later editorial additions). No OpenStax, GoalKicker, or other uncleared PDF is included. The uploader and API both pin the exact locally reviewed PDF SHA-256, so a changed or substituted file is rejected until its rights and edition are reviewed.
+The fixed PDF sources are Open Logic Project (CC BY 4.0) and James Main Dixon's original 1891 text (public domain, excluding later editorial additions). No OpenStax, GoalKicker, or other uncleared PDF is included. The local uploader hashes the PDF and refuses files that differ from the reviewed copies. The API checks that the client-supplied SHA-256 string matches its allowlist and reports `client_assertion_matches_allowlist`; it does not receive the PDF or independently verify that submitted text chunks came from it. A holder of `ARIA_API_TOKEN` can submit other text, so protect the token and treat access to it as permission to write into the retrieval library.
 
 All API calls require a secret named `ARIA_API_TOKEN`. Never put it in a public browser app, GitHub, or chat. CORS is not authentication. The PDF uploader sends extracted text chunks to D1; it never uploads the original PDF file to GitHub.
 
