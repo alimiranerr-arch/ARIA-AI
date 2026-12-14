@@ -24,11 +24,11 @@ This repository is an early research scaffold, not a finished assistant. No capa
 | Data preparation | Reviewed text JSONL pipeline with deduplication, document-level splits, and manifest |
 | Vision | Randomly initialized image patch encoder prototype |
 | Image-text fusion | Experimental architecture that lets text positions attend to image tokens |
-| Video understanding | Roadmap documented; no video/audio pipeline or trained multimodal model yet |
+| Video understanding | Local-video client and Cloudflare inference prototype added on the learning API branch; extracts audio and up to four sampled frames. Not deployed, not continuous video understanding, and not ARIA-weight training |
 | Image data preparation | Local image-caption metadata validation, content hashing, and splits |
 | Voice | Planned; not implemented |
 | Android / Windows apps | Planned; not implemented |
-| Cloud API and accounts | Planned; not implemented |
+| Cloud API and accounts | Prototype staged on the learning API branch; not deployed. Hosted GLM/Gemma/Whisper are separate pretrained backends, not ARIA's trained weights |
 
 ## Architecture direction
 
@@ -73,11 +73,11 @@ The target architecture for broad URL/file analysis is documented in [`docs/univ
 
 ## Multimodal roadmap
 
-The target architecture for temporal video, audio, and visual-language understanding is documented in [`docs/video-understanding-roadmap.md`](docs/video-understanding-roadmap.md). This is a design roadmap, not an implemented feature.
+The target architecture for temporal video, audio, and visual-language understanding is documented in [`docs/video-understanding-roadmap.md`](docs/video-understanding-roadmap.md). A limited local-video analysis prototype is staged with the Cloudflare learning API; it transcribes speech and inspects up to four sampled frames per request. It does not continuously understand an entire video or train ARIA's model weights. See [`docs/free-hosting-video-learning.md`](docs/free-hosting-video-learning.md).
 
 ## Programming video sources and learning intake
 
-The user-provided programming video links are preserved in [`data/programming_video_sources.json`](data/programming_video_sources.json). The current first-stage caption intake tool and its limitations are documented in [`docs/video-learning-pipeline.md`](docs/video-learning-pipeline.md). Preserving a link or parsing authorized captions does not mean ARIA has watched, understood, or learned from a video.
+The user-provided programming video links are preserved in [`data/programming_video_sources.json`](data/programming_video_sources.json). The first-stage caption intake tool is documented in [`docs/video-learning-pipeline.md`](docs/video-learning-pipeline.md). A separate local-video helper sends authorized audio segments and timestamped sampled frames to a hosted model, then creates a reviewable lesson. It does not change ARIA's weights. Preserving a link or parsing captions does not mean ARIA has watched, understood, or learned from a video.
 
 ## Programming and software engineering
 
