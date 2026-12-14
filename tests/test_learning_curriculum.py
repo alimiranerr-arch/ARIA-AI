@@ -1,16 +1,14 @@
-import json
-
 import pytest
 
-from aria.learning_curriculum import (
-    CurriculumError,
-    load_curriculum,
-    validate_curriculum,
-)
+from aria.learning_curriculum import CurriculumError, load_curriculum, validate_curriculum
 
 
 def sample():
     return {
+        "learning_policy": {
+            "languages_per_turn": 2,
+            "videos_per_language_per_turn": 4,
+        },
         "curriculum_targets": {
             "programming_languages": 150,
             "tutorials_per_language": 4,
@@ -18,11 +16,12 @@ def sample():
         },
         "courses": [{
             "language": "Python",
-            "source_url": "https://www.youtube.com/watch?v=example123",
+            "source_url": "https://www.youtube.com/watch?v=python1",
             "source_metadata_verified": True,
             "content_ingestion_status": "queued_not_ingested",
             "learning_status": "not_started",
         }],
+        "learning_batches": [],
     }
 
 
@@ -43,7 +42,6 @@ def test_target_arithmetic_must_match():
 def test_duplicate_urls_are_rejected():
     data = sample()
     duplicate = dict(data["courses"][0])
-    duplicate["language"] = "Python"
     data["courses"].append(duplicate)
     with pytest.raises(CurriculumError, match="Duplicate"):
         validate_curriculum(data)
@@ -69,6 +67,28 @@ def test_ingestion_requires_verified_source_metadata():
     data["courses"][0]["source_metadata_verified"] = False
     data["courses"][0]["content_ingestion_status"] = "ingested"
     with pytest.raises(CurriculumError, match="verified"):
+        validate_curriculum(data)
+
+
+def test_each_batch_requires_two_languages_and_four_videos_each():
+    data = sample()
+    data["learning_batches"] = [{
+        "batch_id": "turn-001",
+        "languages": [
+            {"language": "Python", "video_urls": ["https://www.youtube.com/watch?v=python1"] * 4},
+            {"language": "JavaScript", "video_urls": ["https://www.youtube.com/watch?v=python1"] * 4},
+        ],
+    }]
+    with pytest.raises(CurriculumError, match="exactly 4"):
+        validate_curriculum(data)
+
+
+def test_batch_must_have_exactly_two_distinct_languages():
+    data = sample()
+    data["learning_batches"] = [{"batch_id": "turn-001", "languages": [
+        {"language": "Python", "video_urls": []},
+    ]}]
+    with pytest.raises(CurriculumError, match="exactly 2"):
         validate_curriculum(data)
 
 
