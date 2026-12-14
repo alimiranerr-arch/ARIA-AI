@@ -1,0 +1,108 @@
+{
+  "schema_version": "1.0",
+  "program": "ARIA Video Learning",
+  "learning_policy": {
+    "mode": "multimodal_video_audio",
+    "capture_audio_features": true,
+    "speech_to_text_for_verification": true,
+    "visual_frame_analysis": true,
+    "align_audio_and_visual_timestamps": true,
+    "automatic_model_weight_updates": false,
+    "lesson_output": [
+      "concept_notes",
+      "code_examples_written_independently",
+      "knowledge_checks",
+      "practical_exercises"
+    ],
+    "copyright_policy": "Store source metadata and ARIA-generated notes only; do not copy or redistribute full video or transcript."
+  },
+  "curriculum_targets": {
+    "programming_languages": 150,
+    "tutorials_per_language": 4,
+    "target_verified_tutorial_urls": 600,
+    "blender_track": "separate_specialist_track"
+  },
+  "courses": [
+    {
+      "language": "Python",
+      "source_url": "https://www.youtube.com/watch?v=ix9cRaBkVe0",
+      "title": "Python Full Course for free",
+      "creator": "Bro Code",
+      "published": "2024-08-20",
+      "duration_seconds": 43200,
+      "source_metadata_verified": true,
+      "content_ingestion_status": "queued_not_ingested",
+      "learning_status": "not_started",
+      "topics": [
+        {
+          "topic": "Python introduction",
+          "timestamp": "00:00:00"
+        },
+        {
+          "topic": "Variables",
+          "timestamp": "00:05:49"
+        },
+        {
+          "topic": "Type casting",
+          "timestamp": "00:16:05"
+        },
+        {
+          "topic": "User input",
+          "timestamp": "00:21:15"
+        },
+        {
+          "topic": "Conditionals",
+          "timestamp": "00:51:46"
+        },
+        {
+          "topic": "Loops",
+          "timestamp": "01:51:55"
+        },
+        {
+          "topic": "Collections",
+          "timestamp": "02:23:03"
+        },
+        {
+          "topic": "Functions",
+          "timestamp": "03:52:00"
+        },
+        {
+          "topic": "Object-oriented programming",
+          "timestamp": "06:32:00"
+        },
+        {
+          "topic": "Exceptions and files",
+          "timestamp": "08:14:00"
+        },
+        {
+          "topic": "Threads and API requests",
+          "timestamp": "09:05:00"
+        },
+        {
+          "topic": "GUI development",
+          "timestamp": "09:22:00"
+        }
+      ],
+      "first_lesson": {
+        "title": "Python basics: output, variables, and input",
+        "objectives": [
+          "Explain what a Python program is",
+          "Use print() to display text",
+          "Create and name variables",
+          "Read simple user input",
+          "Explain the difference between text and numbers"
+        ],
+        "exercise": "Write a small program that asks for a preferred project name and prints a welcome message. Do not request or store personal information.",
+        "mastery_check": "ARIA must answer fresh questions and solve a small unseen exercise before marking the lesson complete."
+      }
+    }
+  ],
+  "other_user_supplied_sources": {
+    "JavaScript": "https://youtu.be/EerdGm-ehJQ",
+    "TypeScript": "https://youtu.be/30LWjhZzg50",
+    "Java": "https://youtu.be/xTtL8E4LzTQ",
+    "Swift": "https://youtu.be/CwA1VWP0Ldw",
+    "additional_unclassified": "https://youtu.be/z-Xl9tGqH14"
+  },
+  "note": "The additional sources are user-provided and have not yet been independently verified. Four distinct tutorials per language remain to be selected and verified."
+}
