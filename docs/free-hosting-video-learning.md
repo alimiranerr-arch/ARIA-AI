@@ -1,35 +1,36 @@
-# Free hosting and media learning prototype
+# Free hosting and video learning prototype
 
-## Decision
+## Model and architecture
 
-This prototype uses Cloudflare Workers AI for hosted text inference and Cloudflare D1 for a small, persistent full-text knowledge library. It does not use Cloudflare Vectorize because the current Vectorize pricing page lists it as paid-plan only. D1 and Workers AI both have free allocations, with daily limits.
+The user-facing model label is **ARIA Luna 6.5**. This is the project identity, not a claim that ARIA's own weights are trained to version 6.5.
 
-Cloudflare Workers is serverless, not a dedicated GPU server. Workers AI runs a separately hosted pretrained model. The current ARIA PyTorch model remains a research prototype with random initialization; this deployment does not train ARIA's own weights.
+This prototype uses Cloudflare Workers AI for hosted inference and Cloudflare D1 for a small, persistent full-text knowledge library. The text chat uses `@cf/zai-org/glm-4.7-flash`; video analysis uses `@cf/google/gemma-4-26b-a4b-it`; speech transcription uses `@cf/openai/whisper-large-v3-turbo`. Those are hosted pretrained models, not ARIA's own model. The current ARIA PyTorch model remains a random-weight research prototype. This deployment does not train its own model weights.
+
+Cloudflare's Vectorize pricing page lists free monthly quotas, while its Workers pricing page says Vectorize is only available on the paid plan. Because the official pages conflict, this prototype uses D1 FTS5 full-text search instead of depending on Vectorize. Keyword search is less flexible than semantic vector search.
 
 ## What the prototype does
 
 - `POST /api/learn/approved` stores text chunks from two explicitly allowlisted sources in D1. It rejects other source IDs.
-- `POST /api/chat` searches approved text with D1 FTS5 and asks the hosted model to answer with numbered source citations.
-- `POST /api/video/lesson` accepts a permitted WebVTT caption file, then creates timestamped study notes and questions. It processes captions only; it does not receive or watch video frames, store the captions, or change model weights.
-- All API calls require a server secret named `ARIA_API_TOKEN`. Never put it in a public browser app, GitHub, or chat. CORS is not authentication.
+- `POST /api/chat` searches approved text and produces answers with numbered source citations.
+- `POST /api/video/transcribe` transcribes a short, user-authorized audio segment.
+- `POST /api/video/lesson` accepts WebVTT captions and up to four timestamped sampled images. It returns study notes and questions. It sees only those samples, not every frame.
+- `POST /api/learn/reviewed-video-note` stores a short lesson note only after a person checks it and confirms the rights permit private retrieval use.
 
-The fixed sources are:
-1. Open Logic Project, CC BY 4.0. Answers must retain attribution and identify changes where applicable.
-2. James Main Dixon, 1891. Only the original historical text is allowlisted; modern editorial additions are not.
+The fixed PDF sources are Open Logic Project (CC BY 4.0) and James Main Dixon's original 1891 text (public domain, excluding later editorial additions). No OpenStax, GoalKicker, or other uncleared PDF is included.
 
-No OpenStax, GoalKicker, or other uncleared PDF is included.
+All API calls require a secret named `ARIA_API_TOKEN`. Never put it in a public browser app, GitHub, or chat. CORS is not authentication. The PDF uploader sends extracted text chunks to D1; it never uploads the original PDF file to GitHub.
 
 ## Free-plan constraints
 
-Cloudflare's published Workers Free limits currently include 100,000 requests per day, 10 ms CPU time per invocation, and 128 MB memory. Workers AI currently includes 10,000 Neurons per day; calls fail after the free daily allocation is exhausted. Some models require paid billing, so check the model page and your dashboard before switching models. D1 is available on Free, but its read, write, and storage quotas also apply. This is suitable for a small prototype, not a guaranteed production SLA or large-scale model training.
+Cloudflare's published Workers Free limits include 100,000 requests per day, 10 ms CPU time per invocation, and 128 MB memory. Workers AI currently includes 10,000 Neurons per day; model calls fail after that allocation is exhausted. D1's current free quota is 5 million rows read per day, 100,000 rows written per day, and 5 GB total storage across the account. Daily quota limits reset at 00:00 UTC; exceeding the D1 daily quota causes queries to fail until reset. Some AI models require paid billing, so check the model page and account dashboard before switching models.
 
-The configured chat model is `@cf/zai-org/glm-4.7-flash`, which Cloudflare documents as multilingual and hosted. Model catalogs and quotas change; check the current official pages before deploying.
+This is a small prototype, not a dedicated GPU server, guaranteed production SLA, or from-scratch training system. It may stop answering when free quotas run out.
 
 ## Deploy
 
-Requires Node.js, a free Cloudflare account, and the Wrangler CLI. Keep secrets in Wrangler's secret store.
+Requires Node.js, a free Cloudflare account, and Wrangler. Keep secrets in Wrangler's secret store.
 
-1. In the repository root, create the D1 database:
+1. From the repository root, create the D1 database:
 
    ```powershell
    npx wrangler d1 create aria-luna-knowledge
@@ -39,7 +40,7 @@ Requires Node.js, a free Cloudflare account, and the Wrangler CLI. Keep secrets 
 3. Apply the schema:
 
    ```powershell
-   npx wrangler d1 execute aria-luna-knowledge --remote --file=cloudflare/migrations/0001_knowledge.sql
+   npx wrangler d1 migrations apply aria-luna-knowledge --remote
    ```
 
 4. Add a long random token when Wrangler prompts:
@@ -54,7 +55,7 @@ Requires Node.js, a free Cloudflare account, and the Wrangler CLI. Keep secrets 
    npx wrangler deploy
    ```
 
-Wrangler prints the API address ending in `.workers.dev`. Do not share the token. To use the API from a future browser app, add a real server-side sign-in/session layer; do not ship the bearer token to the browser.
+Wrangler prints the API address ending in `.workers.dev`. Do not share the token. A future browser app needs real server-side sign-in; never ship the bearer token to browser code.
 
 ## Add the two approved PDFs
 
@@ -64,7 +65,7 @@ Install the local PDF text reader:
 python -m pip install pypdf
 ```
 
-Set the API address and token in the local PowerShell session, then run one source at a time. The script reads the original PDFs from the library folder, sends text chunks to D1, and does not copy the PDF files to GitHub. The token is read from the environment.
+Set the API address and token in your PowerShell session, then run one source at a time:
 
 ```powershell
 $env:ARIA_API_URL = "https://YOUR-WORKER.workers.dev"
@@ -75,20 +76,40 @@ Remove-Item Env:ARIA_API_TOKEN
 Remove-Item Env:ARIA_API_URL
 ```
 
-Before sending the Dixon source, inspect that the PDF contains only the original historical text. The confirmation flag is a human check; the script cannot identify later editorial material. An image-only scan will need OCR first and is not silently sent.
+Review Dixon's PDF to confirm it contains only the original 1891 text before sending it. The confirmation flag is a human check; the script cannot identify later editorial material. An image-only scan needs OCR first.
 
-## Letting ARIA study videos
+## Let ARIA study a local video
 
-For this first deployed step, provide a WebVTT caption file from a video you own or have permission to process. The endpoint returns an explanation, key ideas, timestamp references, and quiz questions. It does not save this lesson into the PDF library. A future reviewed workflow can let the user approve notes, then add them as a separate authorized learning source.
+Install FFmpeg and ensure both `ffmpeg` and `ffprobe` work from PowerShell. The helper processes a local video file you already have permission to use; it does not download a URL. It splits audio into two-minute segments, sends them to Whisper, samples up to four frames across the clip, and sends the timestamped images and transcript to Gemma.
 
-To make ARIA actually analyze what appears on screen, the next step is a local video processor for user-owned/licensed files: extract the audio, produce timestamped speech with Whisper, sample frames at intervals, and send those frames with timestamps to a vision-capable model. Combine visual observations with the transcript before generating a lesson. The current endpoint does not yet implement this visual step. Do not download public videos or bypass platform controls; a public link alone is not permission.
+```powershell
+python -m training.analyze_local_video --video "C:\Videos\lesson.mp4" --rights-basis owned --save-vtt "data/review/lesson.vtt" --save-lesson "data/review/lesson.json"
+```
+
+Use `--rights-basis licensed` or `authorized` only when accurate. The helper accepts clips up to 60 minutes, but the shared AI free allowance may run out sooner. Media is sent to Cloudflare for inference. The worker does not save the video, audio, captions, or sampled frames to D1. ARIA sees only sampled moments and can miss what happens between them.
+
+Video analysis is separate from durable knowledge. To add a short note to ARIA's private search library:
+
+1. Read the generated JSON and check the claims against the video.
+2. Edit its `note` field to a concise lesson; fill in `license` and `attribution`. Add `license_url` for a licensed source. Keep the generated `source_id`.
+3. Set `review_status` to `"approved"`, `approved_for_rag` and `human_reviewed` to `true`. Set `rights_basis` to `"owned"`, `"public_domain"`, or `"license_permits_derived_notes"` only when supported.
+4. Send only that reviewed note:
+
+   ```powershell
+   python -m training.publish_reviewed_video_note --reviewed-note "data/review/lesson.json"
+   ```
+
+The captions, frames, and original video are not stored by this step. ARIA can retrieve the approved note later, but the model weights are not changed. A public video link alone is not permission for transcription, derivative notes, AI use, or training.
 
 ## Official references
 
 - [Workers AI pricing and free daily allocation](https://developers.cloudflare.com/workers-ai/platform/pricing/)
 - [Workers Free limits](https://developers.cloudflare.com/workers/platform/limits/)
 - [D1 Free and Paid availability](https://developers.cloudflare.com/d1/)
-- [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)
+- [D1 pricing and quotas](https://developers.cloudflare.com/d1/platform/pricing/)
 - [D1 FTS5 support](https://developers.cloudflare.com/d1/sql-api/sql-statements/)
-- [GLM-4.7-Flash model details](https://developers.cloudflare.com/workers-ai/models/glm-4.7-flash/)
+- [Vectorize pricing](https://developers.cloudflare.com/vectorize/platform/pricing/) and [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) (currently inconsistent about Free-plan access)
+- [GLM-4.7-Flash text model](https://developers.cloudflare.com/workers-ai/models/glm-4.7-flash/)
+- [Gemma 4 vision model](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/)
+- [Whisper Large v3 Turbo transcription](https://developers.cloudflare.com/workers-ai/models/whisper-large-v3-turbo/)
 - [Open Logic Project license](https://openlogicproject.org/olp-license/)
