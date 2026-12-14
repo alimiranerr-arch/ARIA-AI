@@ -86,6 +86,8 @@ def load_approved_documents(path: Path) -> list[dict[str, str]]:
             "text": clean_text,
             **{field: record[field].strip() for field in REQUIRED_METADATA},
             **{field: record[field] for field in REVIEW_FLAGS},
+            "decision": record["decision"],
+            "approved_for_training": record["approved_for_training"],
         })
     if not documents:
         raise ValueError("No approved documents were found")
@@ -191,21 +193,32 @@ def main() -> None:
     splits = split_documents(documents, args.seed)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     manifest = {
+        "schema_version": 1,
         "seed": args.seed,
         "dataset_quality": summarize_dataset(documents),
         "duplicate_analysis": summarize_duplicates(args.input),
         "document_counts": {name: len(items) for name, items in splits.items()},
+        "split_files": {},
         "documents": [],
     }
     for split_name, items in splits.items():
         output_path = args.output_dir / f"{split_name}.txt"
         output_text = "\n\n".join(item["text"] for item in items) + "\n"
-        output_path.write_text(output_text, encoding="utf-8")
+        output_bytes = output_text.encode("utf-8")
+        output_path.write_bytes(output_bytes)
+        manifest["split_files"][split_name] = {
+            "file": output_path.name,
+            "sha256": hashlib.sha256(output_bytes).hexdigest(),
+            "byte_count": len(output_bytes),
+            "document_count": len(items),
+        }
         for item in items:
             manifest["documents"].append({
                 "split": split_name,
                 **{field: item[field] for field in REQUIRED_METADATA},
                 **{field: item[field] for field in REVIEW_FLAGS},
+                "decision": item["decision"],
+                "approved_for_training": item["approved_for_training"],
                 "sha256": hashlib.sha256(item["text"].encode("utf-8")).hexdigest(),
             })
     manifest_path = args.output_dir / "manifest.json"
