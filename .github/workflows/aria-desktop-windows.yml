@@ -1,0 +1,46 @@
+name: Build ARIA Desktop (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "desktop/**"
+      - ".github/workflows/aria-desktop-windows.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: desktop/requirements.txt
+
+      - name: Install desktop dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r desktop/requirements.txt
+
+      - name: Build application
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name ARIA --paths desktop desktop/aria_desktop/main.py
+
+      - name: Package Windows build
+        run: |
+          Compress-Archive -Path dist/ARIA -DestinationPath ARIA-Windows-x64.zip -Force
+
+      - name: Upload executable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARIA-Windows-x64
+          path: ARIA-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
