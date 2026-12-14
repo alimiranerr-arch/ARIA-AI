@@ -57,7 +57,7 @@ def validate_curriculum(data: Any) -> None:
         raise CurriculumError("courses must be a list")
 
     seen_urls: set[str] = set()
-    seen_language_counts: dict[str, int] = {}
+    seen_language_counts: dict[str, int] = {}\n    verified_urls: set[str] = set()
     for index, course in enumerate(courses):
         if not isinstance(course, dict):
             raise CurriculumError(f"Course {index} must be an object")
