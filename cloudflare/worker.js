@@ -82,7 +82,7 @@ async function ingest(body, env) {
   const source = APPROVED_SOURCES[body.source_id];
   if (!source) return json({ error: "This source is not on ARIA's approved RAG list." }, 403);
   if (typeof body.source_sha256 !== "string" || body.source_sha256.toLowerCase() !== source.sha256) {
-    return json({ error: "This PDF does not match the reviewed approved source file." }, 403);
+    return json({ error: "source_sha256 must match the allowlisted reviewed PDF fingerprint." }, 403);
   }
   if (!Array.isArray(body.chunks) || body.chunks.length < 1 || body.chunks.length > MAX_INGEST_CHUNKS) {
     return json({ error: "Send between 1 and 24 text chunks per request." }, 400);
@@ -110,7 +110,12 @@ async function ingest(body, env) {
     ));
   }
   await env.DB.batch(statements);
-  return json({ stored_chunks: statements.length, source: source.title, mode: "retrieval_only_not_model_training" });
+  return json({
+    stored_chunks: statements.length,
+    source: source.title,
+    source_hash_check: "client_assertion_matches_allowlist",
+    mode: "retrieval_only_not_model_training"
+  });
 }
 
 async function answer(body, env) {
