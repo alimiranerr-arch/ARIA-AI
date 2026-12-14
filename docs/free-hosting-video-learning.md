@@ -57,6 +57,25 @@ Requires Node.js, a free Cloudflare account, and Wrangler. Keep secrets in Wrang
 
 Wrangler prints the API address ending in `.workers.dev`. Do not share the token. A future browser app needs real server-side sign-in; never ship the bearer token to browser code.
 
+## Chat with ARIA
+
+After deployment, use the terminal client. It sends one question at a time, prints answer citations, and does not save chat history:
+
+```powershell
+$env:ARIA_API_URL = "https://YOUR-WORKER.workers.dev"
+$env:ARIA_API_TOKEN = Read-Host "Paste the token you saved in Wrangler"
+python -m training.chat_cloud_api
+```
+
+Type `exit` to close, then clear the local variables:
+
+```powershell
+Remove-Item Env:ARIA_API_TOKEN
+Remove-Item Env:ARIA_API_URL
+```
+
+For one question only, append `--question "Soru metni"`. Do not pass the token as a command-line argument or share it.
+
 ## Add the two approved PDFs
 
 Install the local PDF text reader:
