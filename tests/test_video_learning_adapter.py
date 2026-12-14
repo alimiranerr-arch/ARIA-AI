@@ -29,8 +29,12 @@ def test_caption_adapter_emits_common_pending_video_records():
 
 
 def test_caption_adapter_splits_long_content_without_losing_time_ranges():
+    long_captions = (
+        "1\n00:00:01,000 --> 00:00:02,000\n" + ("A" * 70) + "\n\n"
+        "2\n00:00:03,000 --> 00:00:04,000\n" + ("B" * 70) + "\n"
+    )
     records = ingest_video_captions(
-        CAPTIONS,
+        long_captions,
         source_id="blender-basics",
         title="Blender basics",
         source_url="https://example.org/video",
@@ -38,9 +42,9 @@ def test_caption_adapter_splits_long_content_without_losing_time_ranges():
         language="en",
         max_chars=100,
     )
-    assert len(records) == 1
-    assert records[0].start_ms == 1000
-    assert records[0].end_ms == 4000
+    assert len(records) == 2
+    assert (records[0].start_ms, records[0].end_ms) == (1000, 2000)
+    assert (records[1].start_ms, records[1].end_ms) == (3000, 4000)
 
 
 def test_caption_adapter_rejects_invalid_source_url():
