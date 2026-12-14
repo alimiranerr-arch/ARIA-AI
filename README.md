@@ -70,6 +70,14 @@ python -m training.evaluate --manifest data/prepared/manifest.json --split test
 python -m training.generate --checkpoint checkpoints/aria-small.pt --prompt "Merhaba"
 ```
 
+If training is interrupted, continue from the latest checkpoint by setting a higher total step target; keep the manifest, seed, batch size, sequence length, and learning rate the same:
+
+```bash
+python -m training.train --manifest data/prepared/manifest.json --steps 1000 --resume
+```
+
+The best validation checkpoint stays at `checkpoints/aria-small.pt`; resumable optimizer and random-generator state is saved separately at `checkpoints/aria-last.pt`.
+
 `training.generate` loads ARIA's own locally trained checkpoint and produces a raw text continuation. The current byte-level model is not instruction-tuned or retrieval-grounded; its output may be incorrect and is not equivalent to a capable chat assistant.
 
 Training now requires a valid preparation manifest and verifies the exact train, validation, and test file hashes plus each document's recorded human approval and license-review metadata. Evaluation checks the same manifest and refuses a different dataset. These checks verify the files and recorded review fields; a person still has to confirm the source terms actually permit training. Each source record also keeps its attribution. For a Tatoeba English/Turkish text candidate workflow, see [the source rights review and importer guide](docs/tatoeba-training-candidates.md); the importer never approves records automatically.
