@@ -32,10 +32,10 @@ python -m training.video_transcript_ingest --input captions.vtt --output data/re
 
 ## What does not exist yet
 
-This first milestone does not fetch YouTube videos or subtitles, decode video
-perform visual understanding of extracted frames, transcribe audio, call a
-capable ARIA reasoning model, generate
-independent lessons, execute generated code, or train model weights. The
+This first milestone does not fetch YouTube videos or subtitles, perform visual
+understanding of extracted frames, transcribe audio, call a capable ARIA
+reasoning model, generate independent lessons, execute generated code, or train
+model weights. The
 current ARIA Transformer is randomly initialized and cannot autonomously
 understand these lessons.
 
