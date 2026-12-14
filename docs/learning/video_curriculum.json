@@ -23,10 +23,22 @@
       "all four sources permitted-media ingested and assessed",
       "language-specific specification and idiom validation",
       "independent practical coding assessment with at least 80 percent",
-      "professional review: specification coverage, idiomatic quality, edge cases, tests/debugging, documentation/maintainability",
+      "professional review: all five rubric categories must each score exactly 100 percent; iterate improvements and re-review until perfect",
       "automated test suite passes"
     ],
-    "stage_completion_rule": "Every stage must complete exactly two distinct languages. Each language must independently pass every per_language_gates item. A stage is not complete if either language fails any gate. Repeat the same process for every subsequent stage; no skipping or silently lowering thresholds."
+    "stage_completion_rule": "Every stage must complete exactly two distinct languages. Each language must independently pass every per_language_gates item. A stage is not complete if either language fails any gate. Repeat the same process for every subsequent stage; no skipping or silently lowering thresholds.",
+    "professional_excellence_policy": {
+      "required_score_per_category": 100,
+      "categories": [
+        "language_specification_coverage",
+        "idiomatic_code_quality",
+        "error_handling_and_edge_cases",
+        "testing_and_debugging",
+        "documentation_and_maintainability"
+      ],
+      "improvement_loop": "If any category scores below 100, record concrete defects, revise the implementation, rerun relevant tests and professional review, and repeat until every category reaches 100.",
+      "no_false_pass": "Do not round scores, waive categories, substitute an average, or mark a language/stage complete while any category is below 100."
+    }
   },
   "curriculum_targets": {
     "programming_languages": 150,
