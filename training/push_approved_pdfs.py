@@ -7,6 +7,7 @@ check that the PDF contains only the original 1891 text, not later additions.
 from __future__ import annotations
 
 import argparse
+from io import BytesIO
 import json
 import hashlib
 import os
@@ -103,11 +104,10 @@ def main() -> int:
     except ImportError:
         parser.error("Install the local PDF reader first: python -m pip install pypdf")
 
-    hasher = hashlib.sha256()
-    with pdf_path.open("rb") as pdf_file:
-        for block in iter(lambda: pdf_file.read(1024 * 1024), b""):
-            hasher.update(block)
-    digest = hasher.hexdigest()
+    # Hash and parse the same in-memory bytes so a file replacement between
+    # approval checking and PDF extraction cannot change the uploaded text.
+    pdf_bytes = pdf_path.read_bytes()
+    digest = hashlib.sha256(pdf_bytes).hexdigest()
     expected_digest = {
         "open-logic-project": "38f20e4c52d73caee24a0ab7e7d87cded3d26457ad45c64df3a4bc3a1c414805",
         "dixon-idiomatic-english-1891": "6f3474492ac87ae9a8a07a4591b792c37a3abcaf3ba43fa39dcf7769f3676da7",
@@ -118,7 +118,7 @@ def main() -> int:
             "Do not upload it until the new file is reviewed for rights."
         )
 
-    reader = PdfReader(str(pdf_path), strict=False)
+    reader = PdfReader(BytesIO(pdf_bytes), strict=False)
     prepared: list[dict] = []
     pages_with_text = 0
     for page_number, page in enumerate(reader.pages, start=1):
