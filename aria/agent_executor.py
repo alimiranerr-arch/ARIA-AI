@@ -12,6 +12,7 @@ from aria.agent_approval import AgentApprovalManager
 from aria.agent_control import AgentControl, ControlState, ControlOwner
 from aria.agent_kernel import AgentKernel, TaskContext, TaskStatus
 from aria.agent_planner import TaskPlan, validate_plan
+from aria.verification import VerificationError, VerificationRule, verify_result
 
 
 @dataclass(frozen=True)
@@ -64,12 +65,25 @@ class AgentExecutor:
         approval_manager: AgentApprovalManager | None = None,
         approval_tokens: Mapping[str, str] | None = None,
         authenticated_user_id: str | None = None,
+        verification_rules: Mapping[str, tuple[VerificationRule, ...]] | None = None,
     ) -> PlanExecutionReport:
         ordered_steps = validate_plan(plan)
         tokens = {} if approval_tokens is None else dict(approval_tokens)
         if any(not isinstance(key, str) or not isinstance(value, str) or not value for key, value in tokens.items()):
             raise TypeError("approval_tokens must map step IDs to non-empty tokens")
         known_ids = {step.step_id for step in ordered_steps}
+        rules_by_step = {} if verification_rules is None else verification_rules
+        if not isinstance(rules_by_step, Mapping):
+            raise TypeError("verification_rules must map step IDs to rule tuples")
+        if any(not isinstance(key, str) for key in rules_by_step):
+            raise TypeError("verification rule keys must be step ID strings")
+        if not set(rules_by_step).issubset(known_ids):
+            raise ValueError("Verification references a step outside this plan")
+        # Preflight all rule sets before any tool can cause side effects.
+        for rule_set in rules_by_step.values():
+            if not isinstance(rule_set, tuple):
+                raise VerificationError("Each step's rules must be a tuple")
+            verify_result(None, rule_set)
         if not set(tokens).issubset(known_ids):
             raise ValueError("Approval references a step outside this plan")
         if tokens and (
@@ -131,6 +145,22 @@ class AgentExecutor:
                     step.arguments,
                     external_approval=external_approval,
                 )
+                step_rules = rules_by_step.get(step.step_id)
+                if step_rules is not None:
+                    verification = verify_result(result, step_rules)
+                    if not verification.passed:
+                        error_type = "ResultVerificationFailed"
+                        context.record("step_verification_failed", {
+                            "step_id": step.step_id,
+                            "failed_checks": verification.failed_count,
+                            "total_checks": len(verification.checks),
+                        })
+                        results.append(StepResult(
+                            step_id=step.step_id,
+                            status="failed",
+                            error_type=error_type,
+                        ))
+                        break
             except Exception as exc:
                 error_type = type(exc).__name__
                 context.record("step_failed", {
