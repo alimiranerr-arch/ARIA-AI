@@ -107,7 +107,7 @@ async function retrieve(env, question) {
   const match = sourceTerms(question.split(/\s+/));
   if (!match) return [];
   const result = await env.DB.prepare(
-    "SELECT k.chunk_id, k.source_id, k.title, k.content, k.page, k.source_url, k.license, k.attribution " +
+    "SELECT k.chunk_id, k.source_id, k.title, k.content, k.page, k.source_url, k.license, k.license_url, k.attribution " +
     "FROM knowledge_fts f JOIN knowledge_chunks k ON k.rowid = f.rowid " +
     "WHERE knowledge_fts MATCH ? ORDER BY bm25(knowledge_fts) LIMIT 4"
   ).bind(match).all();
@@ -135,14 +135,15 @@ async function ingest(body, env) {
     const id = body.source_id + ":" + chunk.id;
     statements.push(env.DB.prepare(
       "INSERT INTO knowledge_chunks " +
-      "(chunk_id, source_id, title, content, page, source_url, license, attribution) " +
-      "VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
+      "(chunk_id, source_id, title, content, page, source_url, license, license_url, attribution) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
       "ON CONFLICT(chunk_id) DO UPDATE SET title=excluded.title, content=excluded.content, " +
-      "page=excluded.page, source_url=excluded.source_url, license=excluded.license, attribution=excluded.attribution"
+      "page=excluded.page, source_url=excluded.source_url, license=excluded.license, " +
+      "license_url=excluded.license_url, attribution=excluded.attribution"
     ).bind(
       id, body.source_id, source.title, chunk.text.trim(),
       typeof chunk.page === "string" ? chunk.page.slice(0, 80) : "",
-      source.sourceUrl, source.license, source.attribution
+      source.sourceUrl, source.license, source.licenseUrl, source.attribution
     ));
   }
   await env.DB.batch(statements);
@@ -192,6 +193,7 @@ async function answer(body, env) {
       page: item.page || null,
       source_url: item.source_url,
       license: item.license,
+      license_url: item.license_url,
       attribution: item.attribution
     })),
     knowledge_mode: "retrieval_augmented_generation"
@@ -340,10 +342,11 @@ async function ingestReviewedVideoNote(body, env) {
 
   const result = await env.DB.prepare(
     "INSERT INTO knowledge_chunks " +
-    "(chunk_id, source_id, title, content, page, source_url, license, attribution) " +
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
+    "(chunk_id, source_id, title, content, page, source_url, license, license_url, attribution) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
     "ON CONFLICT(chunk_id) DO UPDATE SET title=excluded.title, content=excluded.content, " +
-    "page=excluded.page, source_url=excluded.source_url, license=excluded.license, attribution=excluded.attribution"
+    "page=excluded.page, source_url=excluded.source_url, license=excluded.license, " +
+    "license_url=excluded.license_url, attribution=excluded.attribution"
   ).bind(
     body.source_id + ":reviewed-note",
     body.source_id,
@@ -352,6 +355,7 @@ async function ingestReviewedVideoNote(body, env) {
     typeof body.timestamp_range === "string" ? body.timestamp_range.slice(0, 80) : "",
     typeof body.source_url === "string" ? body.source_url.slice(0, 2_000) : "",
     body.license.trim(),
+    typeof body.license_url === "string" ? body.license_url.slice(0, 2_000) : "",
     body.attribution.trim()
   ).run();
   return json({
