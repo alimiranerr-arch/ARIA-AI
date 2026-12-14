@@ -11,6 +11,9 @@ videos have been watched, reviewed, or learned.
 
 - A timestamp-preserving SRT/WebVTT caption parser:
   `training/video_transcript_ingest.py`.
+- A bridge adapter, `training/video_learning_adapter.py`, converts authorized
+  caption text into the shared learning-record schema and keeps each chunk's
+  start/end timestamps attached to its pending review record.
 - JSONL output retains source ID, source URL, caption language, cue timestamps,
   and text.
 - Every generated record is explicitly marked `review_status=pending` and
