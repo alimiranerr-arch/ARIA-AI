@@ -7,8 +7,10 @@ on:
     paths:
       - "aria/agent_*.py"
       - "aria/skill_manager.py"
+      - "aria/verification.py"
       - "tests/test_agent_*.py"
       - "tests/test_skill_manager.py"
+      - "tests/test_agent_verification.py"
       - ".github/workflows/aria-skill-manager-tests.yml"
   pull_request:
     branches: [main]
@@ -44,3 +46,4 @@ jobs:
           tests/test_agent_planner_interface.py
           tests/test_agent_runner.py
           tests/test_skill_manager.py
+          tests/test_agent_verification.py
