@@ -1,10 +1,6 @@
 import unittest
 
-from aria.learning_stage import (
-    PROFESSIONAL_REVIEW_ITEMS,
-    StageError,
-    evaluate_stage,
-)
+from aria.learning_stage import PROFESSIONAL_REVIEW_ITEMS, StageError, evaluate_stage
 
 
 def gate(language, offset=0):
@@ -14,7 +10,7 @@ def gate(language, offset=0):
         "media_ingested": True,
         "language_validation_passed": True,
         "assessment_percent": 90,
-        "professional_review": {item: True for item in PROFESSIONAL_REVIEW_ITEMS},
+        "professional_review": {item: 90 for item in PROFESSIONAL_REVIEW_ITEMS},
         "automated_tests_passed": True,
     }
 
@@ -26,16 +22,22 @@ class LearningStageTests(unittest.TestCase):
         self.assertEqual(len(report.languages_passed), 2)
         self.assertEqual(report.blockers, ())
 
-    def test_missing_professional_review_blocks_stage(self):
+    def test_professional_review_below_threshold_blocks_stage(self):
         python = gate("Python")
-        python["professional_review"]["idiomatic_code_quality"] = False
+        python["professional_review"]["idiomatic_code_quality"] = 79
         report = evaluate_stage("stage-001", [python, gate("JavaScript", 10)])
         self.assertFalse(report.passed)
-        self.assertTrue(any("professional review" in item for item in report.blockers))
+        self.assertTrue(any("idiomatic_code_quality" in item for item in report.blockers))
 
     def test_each_language_requires_four_videos(self):
         python = gate("Python")
         python["verified_video_urls"] = python["verified_video_urls"][:3]
+        report = evaluate_stage("stage-001", [python, gate("JavaScript", 10)])
+        self.assertFalse(report.passed)
+
+    def test_only_youtube_https_sources_are_accepted(self):
+        python = gate("Python")
+        python["verified_video_urls"][0] = "https://example.com/not-youtube"
         report = evaluate_stage("stage-001", [python, gate("JavaScript", 10)])
         self.assertFalse(report.passed)
 
@@ -48,9 +50,15 @@ class LearningStageTests(unittest.TestCase):
         self.assertTrue(any("ingested" in item for item in report.blockers))
         self.assertTrue(any("automated tests" in item for item in report.blockers))
 
+    def test_mastery_threshold_is_enforced(self):
+        python = gate("Python")
+        python["assessment_percent"] = 79
+        report = evaluate_stage("stage-001", [python, gate("JavaScript", 10)])
+        self.assertFalse(report.passed)
+
     def test_exactly_two_distinct_languages_required(self):
         with self.assertRaises(StageError):
-            evaluate_stage("stage-001", [gate("Python") , gate("Python", 10)])
+            evaluate_stage("stage-001", [gate("Python"), gate("Python", 10)])
 
     def test_shared_video_urls_are_rejected(self):
         python = gate("Python")
