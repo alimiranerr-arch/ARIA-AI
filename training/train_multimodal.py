@@ -78,7 +78,8 @@ def _image_tensor(image_source: Path | bytes, image_size: int) -> torch.Tensor:
     except ImportError as exc:
         raise RuntimeError("Install Pillow with: python -m pip install Pillow") from exc
 
-    with Image.open(image_path) as source:
+    image_bytes = image_source.read_bytes() if isinstance(image_source, Path) else image_source
+    with Image.open(BytesIO(image_bytes)) as source:
         if source.width * source.height > 50_000_000:
             raise ValueError("Image exceeds the 50-megapixel training limit.")
         image = ImageOps.exif_transpose(source).convert("RGB")
@@ -113,7 +114,7 @@ def _make_batch(records, root: Path, image_size: int, max_caption_bytes: int, de
         if root not in path.parents:
             raise ValueError("Image path escapes the reviewed dataset root.")
         if path.stat().st_size > MAX_IMAGE_FILE_BYTES:
-            raise ValueError("Image exceeds the 50 MB training-file limit.")
+            raise ValueError("Image exceeds the 50 MB file limit.")
         image_bytes = path.read_bytes()
         actual_hash = hashlib.sha256(image_bytes).hexdigest()
         if actual_hash != record["image_sha256"]:
