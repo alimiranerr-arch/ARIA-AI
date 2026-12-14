@@ -68,6 +68,14 @@ This is local retrieval (RAG), not model training. It indexes only the two hash-
    python -m training.local_rag_chat --question "What is a truth table?"
    ```
 
+If you already created the prebuilt index in the library's `ARIA_PDF_LISANS_DENETIMI/local_rag/` folder, skip the ingestion commands above and point the chat to that database:
+
+```powershell
+$LibraryRoot = "C:\Path\To\ARIA MEGA EĞİTİM PAKETİ"
+$RagDb = Join-Path $LibraryRoot "ARIA_PDF_LISANS_DENETIMI\local_rag\aria-local-knowledge.sqlite3"
+python -m training.local_rag_chat --db $RagDb --question "What is a truth table?"
+```
+
 The local RAG helper accepts only loopback Ollama URLs. Its default answer backend is the separately pretrained `gemma3` model; it is not ARIA Luna 6.5's own weights. Ollama downloads the model separately. These two sources are cleared for retrieval/search only, not model-weight training. See [the project name and learning distinction](docs/aria-luna-6.5.md) and the local rights audit in the library folder.
 
 ## Architecture direction
