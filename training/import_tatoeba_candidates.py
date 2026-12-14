@@ -14,7 +14,6 @@ import json
 from pathlib import Path
 
 LANGUAGES = {"tur": "tr", "eng": "en"}
-TATOEBA_URL = "https://tatoeba.org/en/downloads"
 TATOEBA_LICENSE = "CC BY 2.0 FR"
 TATOEBA_LICENSE_URL = "https://creativecommons.org/licenses/by/2.0/fr/"
 MAX_TEXT_CHARACTERS = 12_000
@@ -38,6 +37,10 @@ def convert(input_path: Path, output_path: Path, export_date: str, limit_per_lan
     if limit_per_language < 1:
         raise ValueError("--limit-per-language must be positive.")
 
+    input_path = input_path.resolve(strict=True)
+    output_path = output_path.resolve()
+    if input_path == output_path:
+        raise ValueError("Input export and candidate output must be different files.")
     source_hash = file_sha256(input_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     counts = {language: 0 for language in LANGUAGES.values()}
