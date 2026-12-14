@@ -28,6 +28,7 @@ APPROVED_PDFS = {
 CHUNK_CHARS = 5_500
 OVERLAP_CHARS = 400
 BATCH_SIZE = 10
+MAX_APPROVED_PDF_BYTES = 25_000_000
 
 
 def chunks_for_page(text: str) -> Iterator[str]:
@@ -106,7 +107,10 @@ def main() -> int:
 
     # Hash and parse the same in-memory bytes so a file replacement between
     # approval checking and PDF extraction cannot change the uploaded text.
-    pdf_bytes = pdf_path.read_bytes()
+    with pdf_path.open("rb") as pdf_file:
+        pdf_bytes = pdf_file.read(MAX_APPROVED_PDF_BYTES + 1)
+    if len(pdf_bytes) > MAX_APPROVED_PDF_BYTES:
+        parser.error("PDF exceeds the 25 MB safety limit.")
     digest = hashlib.sha256(pdf_bytes).hexdigest()
     expected_digest = {
         "open-logic-project": "38f20e4c52d73caee24a0ab7e7d87cded3d26457ad45c64df3a4bc3a1c414805",
