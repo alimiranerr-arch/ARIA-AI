@@ -1,24 +1,26 @@
-name: ARIA Skill Manager Tests
+name: ARIA Agent Core and Security Tests
 
 on:
   push:
     branches:
       - feature/desktop-safe-message-rendering
     paths:
+      - "aria/agent_*.py"
       - "aria/skill_manager.py"
-      - "aria/agent_kernel.py"
+      - "tests/test_agent_*.py"
       - "tests/test_skill_manager.py"
       - ".github/workflows/aria-skill-manager-tests.yml"
   pull_request:
     branches: [main]
     paths:
+      - "aria/agent_*.py"
       - "aria/skill_manager.py"
-      - "aria/agent_kernel.py"
+      - "tests/test_agent_*.py"
       - "tests/test_skill_manager.py"
       - ".github/workflows/aria-skill-manager-tests.yml"
 
 jobs:
-  test-skill-manager:
+  test-agent-core:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -29,5 +31,16 @@ jobs:
           python-version: "3.11"
       - name: Install test dependency
         run: python -m pip install "pytest>=7.0"
-      - name: Run skill manager tests
-        run: python -m pytest -q tests/test_skill_manager.py
+      - name: Run Agent core and security tests
+        run: >-
+          python -m pytest -q
+          tests/test_agent_action_journal.py
+          tests/test_agent_approval.py
+          tests/test_agent_approval_store.py
+          tests/test_agent_control.py
+          tests/test_agent_executor.py
+          tests/test_agent_kernel.py
+          tests/test_agent_planner.py
+          tests/test_agent_planner_interface.py
+          tests/test_agent_runner.py
+          tests/test_skill_manager.py
