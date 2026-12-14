@@ -8,9 +8,11 @@ on:
       - "aria/agent_*.py"
       - "aria/skill_manager.py"
       - "aria/verification.py"
+      - "aria/security_center.py"
       - "tests/test_agent_*.py"
       - "tests/test_skill_manager.py"
       - "tests/test_agent_verification.py"
+      - "tests/test_security_center.py"
       - ".github/workflows/aria-skill-manager-tests.yml"
   pull_request:
     branches: [main]
@@ -48,3 +50,4 @@ jobs:
           tests/test_agent_runner.py
           tests/test_skill_manager.py
           tests/test_agent_verification.py
+          tests/test_security_center.py
