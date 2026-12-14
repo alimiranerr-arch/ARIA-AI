@@ -19,6 +19,7 @@ def approved_record(text="Merhaba ARIA", language="tr"):
         "dataset_version": "v1.0",
         "license": "CC0",
         "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attribution": "Original text by the test author",
         "training_permission_basis": "Original text created by the author; CC0 dedication confirmed.",
         "upstream_sources_reviewed": True,
         "reviewed_by": "adult-reviewer",
