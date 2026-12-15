@@ -9,14 +9,27 @@ import hashlib
 from typing import Any
 
 
-def _validate_relative_path(path: str) -> None:
-    if not isinstance(path, str) or not path or path != path.strip() or "\x00" in path:
+def _canonical_path(path: str) -> str:
+    if not isinstance(path, str) or not path or path != path.strip() or "\\x00" in path:
         raise ValueError("Paths must be non-empty relative paths")
-    normalized = path.replace("\\", "/")
+    normalized = path.replace("\\\\", "/")
     if normalized.startswith("/") or (len(normalized) > 1 and normalized[1] == ":"):
         raise ValueError("Absolute paths are not allowed")
     if any(part in ("", ".", "..") for part in normalized.split("/")):
         raise ValueError("Unsafe path segment")
+    return normalized
+
+
+def _canonicalize_mapping(mapping: dict, *, contents: bool) -> dict:
+    canonical = {}
+    for path, value in mapping.items():
+        key = _canonical_path(path)
+        if key in canonical:
+            raise ValueError("Multiple path spellings refer to the same file")
+        if contents and not isinstance(value, str):
+            raise TypeError("All file contents must be strings")
+        canonical[key] = value
+    return canonical
 
 
 def content_sha256(content: str) -> str:
@@ -38,13 +51,10 @@ def build_file_change_preflight(
     if not proposed_changes:
         raise ValueError("proposed_changes must not be empty")
 
-    for mapping in (current_files, proposed_changes):
-        for path, content in mapping.items():
-            _validate_relative_path(path)
-            if not isinstance(content, str):
-                raise TypeError("All file contents must be strings")
-    for path, digest in expected_sha256.items():
-        _validate_relative_path(path)
+    current = _canonicalize_mapping(current_files, contents=True)
+    proposed = _canonicalize_mapping(proposed_changes, contents=True)
+    expected = _canonicalize_mapping(expected_sha256, contents=False)
+    for digest in expected.values():
         if digest is not None and (
             not isinstance(digest, str) or len(digest) != 64
             or any(ch not in "0123456789abcdef" for ch in digest)
@@ -53,13 +63,13 @@ def build_file_change_preflight(
 
     conflicts: list[dict[str, str]] = []
     plan: list[dict[str, Any]] = []
-    for path, new_content in sorted(proposed_changes.items()):
-        if path not in expected_sha256:
+    for path, new_content in sorted(proposed.items()):
+        if path not in expected:
             conflicts.append({"path": path, "reason": "missing_expected_digest"})
             continue
-        exists = path in current_files
-        expected = expected_sha256[path]
-        if expected is None:
+        exists = path in current
+        expected_digest = expected[path]
+        if expected_digest is None:
             if exists:
                 conflicts.append({"path": path, "reason": "file_already_exists"})
                 continue
@@ -68,8 +78,8 @@ def build_file_change_preflight(
             if not exists:
                 conflicts.append({"path": path, "reason": "file_missing"})
                 continue
-            old_content = current_files[path]
-            if content_sha256(old_content) != expected:
+            old_content = current[path]
+            if content_sha256(old_content) != expected_digest:
                 conflicts.append({"path": path, "reason": "content_changed"})
                 continue
         plan.append({
@@ -80,10 +90,10 @@ def build_file_change_preflight(
         })
 
     return {
-        "safe_to_apply": not conflicts and len(plan) == len(proposed_changes),
+        "safe_to_apply": not conflicts and len(plan) == len(proposed),
         "conflicts": conflicts,
         "plan": plan if not conflicts else [],
-        "files_checked": len(proposed_changes),
+        "files_checked": len(proposed),
         "files_planned": len(plan) if not conflicts else 0,
         "filesystem_modified": False,
     }
