@@ -15,6 +15,7 @@ from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from aria.learning_engine import Assessment, LearningEngine, LessonError
+from aria.learning_memory import LearningMemoryStore
 
 
 MAX_RESPONSE_BYTES = 32_768
@@ -133,11 +134,11 @@ class LessonSessionResult:
 class LessonSession:
     """Load authored lessons, teach a model, assess it, and record evidence."""
 
-    def __init__(self, learner: LessonLearner, *, pass_percent: int = 80) -> None:
+    def __init__(self, learner: LessonLearner, *, pass_percent: int = 80,\n                 memory_store: LearningMemoryStore | None = None) -> None:
         if not hasattr(learner, "answer_lesson"):
             raise TypeError("learner must implement answer_lesson")
         self.learner = learner
-        self.engine = LearningEngine(pass_percent=pass_percent)
+        self.engine = LearningEngine(pass_percent=pass_percent)\n        self.memory_store = memory_store
 
     def run_lesson(self, lesson_data: dict[str, Any], *, model_name: str) -> LessonSessionResult:
         lesson = self.engine.add_lesson(lesson_data)
