@@ -15,7 +15,6 @@ from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from aria.learning_engine import Assessment, LearningEngine, LessonError
-from aria.learning_curriculum import CurriculumError
 
 
 MAX_RESPONSE_BYTES = 32_768
