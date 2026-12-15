@@ -100,3 +100,12 @@ def test_report_rejects_symlink_and_invalid_training_state(tmp_path):
     }), encoding="utf-8")
     with pytest.raises(VideoReviewStoreError, match="schema or training"):
         load_video_review_report(target)
+
+
+def test_report_rejects_tampered_record_content(tmp_path):
+    path = tmp_path / "tampered.json"
+    report = write_report(path)
+    report["records"][0]["content"] = "Changed after extraction."
+    path.write_text(json.dumps(report), encoding="utf-8")
+    with pytest.raises(VideoReviewStoreError, match="hash does not match"):
+        load_video_review_report(path)
