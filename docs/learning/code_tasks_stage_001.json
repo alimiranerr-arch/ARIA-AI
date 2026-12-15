@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "stage_id": "stage-001",
+  "status": "practice_tasks_defined_not_executed",
+  "languages": [
+    {
+      "language": "Python",
+      "tasks": [
+        {
+          "task_id": "py-001",
+          "title": "Validated unit converter",
+          "prompt": "Build a command-line unit converter for length units.",
+          "requirements": [
+            "Support metres, centimetres, kilometres, and millimetres",
+            "Reject unknown units and non-finite numeric input",
+            "Keep conversion logic separate from input/output"
+          ],
+          "acceptance_criteria": [
+            "Correct conversion factors with boundary tests",
+            "Invalid input returns a clear error without a traceback",
+            "Tests cover zero, negative, large, and invalid values"
+          ]
+        },
+        {
+          "task_id": "py-002",
+          "title": "JSON configuration validator",
+          "prompt": "Build a validator for a small application configuration file.",
+          "requirements": [
+            "Validate required keys and types",
+            "Report all independent validation errors in one run",
+            "Never execute values from the configuration"
+          ],
+          "acceptance_criteria": [
+            "Valid fixture accepted",
+            "Missing and wrong-typed fields reported precisely",
+            "Malformed JSON handled safely",
+            "Tests include nested and unexpected fields"
+          ]
+        },
+        {
+          "task_id": "py-003",
+          "title": "Task tracker core",
+          "prompt": "Implement an in-memory task tracker with add, complete, list, and remove operations.",
+          "requirements": [
+            "Use clear domain types",
+            "Reject duplicate identifiers",
+            "Keep storage separate from business rules"
+          ],
+          "acceptance_criteria": [
+            "All operations have unit tests",
+            "Unknown identifiers handled consistently",
+            "State invariants remain valid after sequences of operations"
+          ]
+        },
+        {
+          "task_id": "py-004",
+          "title": "Log analysis report",
+          "prompt": "Create a tool that summarizes structured application log records.",
+          "requirements": [
+            "Parse structured records",
+            "Count severity levels and group by component",
+            "Handle missing optional fields without crashing"
+          ],
+          "acceptance_criteria": [
+            "Deterministic report for fixed input",
+            "Malformed records are counted and explained",
+            "Tests cover empty input and mixed severity"
+          ]
+        }
+      ]
+    },
+    {
+      "language": "JavaScript",
+      "tasks": [
+        {
+          "task_id": "js-001",
+          "title": "Validated unit converter",
+          "prompt": "Build a reusable unit conversion module for length units.",
+          "requirements": [
+            "Support metres, centimetres, kilometres, and millimetres",
+            "Reject unknown units and non-finite numeric input",
+            "Separate conversion logic from UI"
+          ],
+          "acceptance_criteria": [
+            "Correct conversion factors with boundary tests",
+            "Invalid input returns a clear error",
+            "Tests cover zero, negative, large, and invalid values"
+          ]
+        },
+        {
+          "task_id": "js-002",
+          "title": "JSON configuration validator",
+          "prompt": "Build a validator for a small application configuration object.",
+          "requirements": [
+            "Validate required keys and types",
+            "Return structured validation errors",
+            "Treat input as data and never evaluate it"
+          ],
+          "acceptance_criteria": [
+            "Valid fixture accepted",
+            "Missing and wrong-typed fields reported precisely",
+            "Nested and unexpected fields tested",
+            "No mutation of caller-owned input"
+          ]
+        },
+        {
+          "task_id": "js-003",
+          "title": "Task tracker core",
+          "prompt": "Implement a task tracker module with add, complete, list, and remove operations.",
+          "requirements": [
+            "Use stable identifiers",
+            "Reject duplicate identifiers",
+            "Keep state changes predictable"
+          ],
+          "acceptance_criteria": [
+            "All operations have unit tests",
+            "Unknown identifiers handled consistently",
+            "State invariants hold after operation sequences"
+          ]
+        },
+        {
+          "task_id": "js-004",
+          "title": "Log analysis report",
+          "prompt": "Create a tool that summarizes structured application log records.",
+          "requirements": [
+            "Parse structured records",
+            "Count severity levels and group by component",
+            "Handle missing optional fields"
+          ],
+          "acceptance_criteria": [
+            "Deterministic report for fixed input",
+            "Malformed records are counted and explained",
+            "Tests cover empty input and mixed severity"
+          ]
+        }
+      ]
+    }
+  ]
+}
