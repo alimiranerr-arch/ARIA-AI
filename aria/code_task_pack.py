@@ -30,6 +30,11 @@ def validate_task_pack(data: Any) -> dict[str, int]:
         if not isinstance(group, dict):
             raise TaskPackError("Each language group must be an object")
         language = group.get("language")
+        # Validate the type before set membership: malformed JSON values such as
+        # arrays/objects are unhashable and must produce TaskPackError, not leak
+        # an implementation-level TypeError to callers.
+        if not isinstance(language, str):
+            raise TaskPackError("Language name must be a string")
         if language not in SUPPORTED_STAGE_LANGUAGES or language in names:
             raise TaskPackError("Language groups must be distinct supported languages")
         names.add(language)
