@@ -106,3 +106,53 @@ def test_requires_trusted_adapter_and_valid_metadata():
             guard, journal, prepared["transaction_id"], prepared["payload_sha256"],
             task_id="", description="Update app.py", trusted_apply=lambda _: (lambda: None, lambda: None),
         )
+
+
+def test_journal_registration_failure_compensates_applied_change(monkeypatch):
+    state = {"content": "value = 1\\n"}
+    guard, prepared = _approved_transaction()
+    journal = ActionJournal()
+
+    def adapter(changes):
+        old = state["content"]
+        new = changes["app.py"]
+        state["content"] = new
+        return (
+            lambda: state.update(content=old),
+            lambda: state.update(content=new),
+        )
+
+    def reject_record(*_args, **_kwargs):
+        raise RuntimeError("journal unavailable")
+
+    monkeypatch.setattr(journal, "record_success", reject_record)
+    with pytest.raises(RuntimeError, match="journal unavailable"):
+        apply_approved_file_change(
+            guard, journal, prepared["transaction_id"], prepared["payload_sha256"],
+            task_id="task-1", description="Update app.py", trusted_apply=adapter,
+        )
+
+    assert state["content"] == "value = 1\\n"
+    assert guard.status(prepared["transaction_id"]) == "rolled_back"
+    assert journal.history == ()
+
+
+def test_failed_compensation_is_reported_and_audited(monkeypatch):
+    guard, prepared = _approved_transaction()
+    journal = ActionJournal()
+
+    def adapter(_changes):
+        def undo():
+            raise OSError("rollback failed")
+        return undo, lambda: None
+
+    monkeypatch.setattr(
+        journal, "record_success",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("journal unavailable")),
+    )
+    with pytest.raises(RuntimeError, match="rollback also failed"):
+        apply_approved_file_change(
+            guard, journal, prepared["transaction_id"], prepared["payload_sha256"],
+            task_id="task-1", description="Update app.py", trusted_apply=adapter,
+        )
+    assert guard.status(prepared["transaction_id"]) == "rollback_failed"
