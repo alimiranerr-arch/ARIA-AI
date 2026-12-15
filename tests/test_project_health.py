@@ -6,7 +6,10 @@ from aria.project_health import analyze_project_health
 class ProjectHealthTests(unittest.TestCase):
     def test_aggregates_review_syntax_and_dependency_findings(self):
         files = {
-            "main.py": "import missing_local\nvalue = eval('1 + 1')\ndef broken(:\n",
+            "main.py": "import pkg.missing\n",
+            "evaluator.py": "value = eval('1 + 1')\n",
+            "broken.py": "def broken(:\n",
+            "pkg/__init__.py": "",
             "alpha.py": "import beta\n",
             "beta.py": "import alpha\n",
         }
@@ -14,10 +17,11 @@ class ProjectHealthTests(unittest.TestCase):
         summary = result["summary"]
         kinds = {issue["kind"] for issue in result["issues"]}
 
-        self.assertEqual(summary["file_count"], 3)
-        self.assertGreaterEqual(summary["issue_count"], 3)
+        self.assertEqual(summary["file_count"], 6)
+        self.assertGreaterEqual(summary["issue_count"], 4)
         self.assertIn("code_review", kinds)
         self.assertIn("syntax_error", kinds)
+        self.assertIn("unresolved_local_import", kinds)
         self.assertIn("circular_dependency", kinds)
         self.assertFalse(result["execution_performed"])
 
