@@ -210,3 +210,27 @@ def test_failed_undo_keeps_action_applied_and_retryable():
     journal.undo(task_id="task-1")
     assert journal.history[0][3] == ActionState.UNDONE.value
     assert state["value"] == "before"
+
+
+
+def test_reentrant_undo_is_blocked_without_corrupting_outer_transition():
+    journal = ActionJournal()
+    nested_errors = []
+
+    def undo():
+        try:
+            journal.undo(task_id="task-1")
+        except RuntimeError as error:
+            nested_errors.append(str(error))
+
+    journal.record_success(
+        "task-1", "Guard reentrant transition", Reversibility.REVERSIBLE,
+        undo=undo,
+        redo=lambda: None,
+    )
+
+    action_id = journal.undo(task_id="task-1")
+
+    assert action_id == journal.history[0][0]
+    assert nested_errors == ["An undo/redo operation is already running"]
+    assert journal.history[0][3] == ActionState.UNDONE.value
