@@ -106,3 +106,27 @@ def test_export_persists_alignment_without_training(tmp_path):
     assert saved == result
     assert saved["training_performed"] is False
     assert saved["model_weights_modified"] is False
+
+
+def test_explicitly_rejected_records_are_excluded_after_review(tmp_path):
+    path = tmp_path / "review.json"
+    rejected = _record("audio", "Do not use this transcript.", 0, 1000)
+    rejected["decision"] = "rejected"
+    rejected["upstream_sources_reviewed"] = True
+    rejected_item = {
+        "record": rejected,
+        "review_audit": {
+            "reviewer": "human",
+            "reviewed_at": "2026-12-15T10:00:00+00:00",
+            "rationale": "Content is inaccurate.",
+            "rights_verified": False,
+            "content_verified": False,
+        },
+    }
+    _write(path, [
+        rejected_item,
+        _approved(_record("audio", "Approved transcript.", 1000, 2000)),
+    ])
+    result = build_approved_alignment(path)
+    assert len(result["segments"]) == 1
+    assert result["segments"][0]["transcript"] == "Approved transcript."
