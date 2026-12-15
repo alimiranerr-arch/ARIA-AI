@@ -37,7 +37,7 @@ python -m desktop.aria_desktop.main
 
 ```powershell
 python -m pip install -r desktop/requirements.txt
-pyinstaller --noconfirm --clean --windowed --name ARIA --paths desktop desktop/aria_desktop/main.py
+pyinstaller --noconfirm --clean --windowed --name ARIA --paths . --paths desktop desktop/aria_desktop/main.py
 ```
 
 The Windows Actions workflow additionally runs Inno Setup to produce the
