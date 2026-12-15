@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 from training.local_video_providers import FasterWhisperSpeechProvider, OllamaVisionProvider
 from training.video_ingestion_pipeline import process_authorized_local_video
 from training.video_review_store import load_video_review_report, review_video_report_record
+from training.approved_video_alignment import export_approved_alignment
 
 
 class VideoIngestionWorker(QThread):
@@ -305,6 +306,9 @@ class VideoReviewPanel(QFrame):
         actions.addWidget(self.approve_button)
         actions.addWidget(self.reject_button)
         layout.addLayout(actions)
+        self.align_button = QPushButton("Onaylı kayıtları zaman eşleştir")
+        self.align_button.clicked.connect(self.export_alignment)
+        layout.addWidget(self.align_button)
         self.review_status = QLabel("Henüz inceleme raporu açılmadı.")
         self.review_status.setWordWrap(True)
         self.review_status.setObjectName("Muted")
@@ -399,3 +403,22 @@ class VideoReviewPanel(QFrame):
             )
         except (OSError, ValueError) as exc:
             self.review_status.setText(f"Karar kaydedilemedi: {exc}")
+
+    def export_alignment(self) -> None:
+        if self.report_path is None:
+            self.review_status.setText("Önce insan inceleme raporunu aç.")
+            return
+        output, _ = QFileDialog.getSaveFileName(
+            self, "Zaman eşleştirme raporunu kaydet", "",
+            "ARIA alignment reports (*.json)"
+        )
+        if not output:
+            return
+        try:
+            artifact = export_approved_alignment(self.report_path, output)
+            self.review_status.setText(
+                f"{len(artifact['segments'])} zamanlı bölüm eşleştirildi. "
+                "Öğrenme doğrulaması bekleniyor; model eğitimi yapılmadı."
+            )
+        except (OSError, ValueError) as exc:
+            self.review_status.setText(f"Eşleştirme dışa aktarılamadı: {exc}")
