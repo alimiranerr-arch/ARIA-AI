@@ -30,6 +30,15 @@ class FasterWhisperSpeechProvider:
                  compute_type: str = "int8", beam_size: int = 5) -> None:
         if not isinstance(model_name_or_path, str) or not model_name_or_path.strip():
             raise ValueError("model_name_or_path is required")
+        # faster-whisper accepts model aliases such as "small" and may fetch
+        # missing weights automatically. Require an explicit local CTranslate2
+        # directory to keep this provider offline and prevent surprise downloads.
+        model_path = Path(model_name_or_path).expanduser()
+        if model_path.is_symlink() or not model_path.is_dir():
+            raise ValueError("model_name_or_path must be an existing local model directory")
+        model_file = model_path / "model.bin"
+        if model_file.is_symlink() or not model_file.is_file():
+            raise ValueError("local Whisper model directory must contain model.bin")
         if device not in {"cpu", "cuda"}:
             raise ValueError("device must be cpu or cuda")
         if compute_type not in {"int8", "int8_float16", "float16", "float32"}:
@@ -38,7 +47,7 @@ class FasterWhisperSpeechProvider:
             raise ValueError("beam_size must be between 1 and 10")
         self.name = "faster-whisper"
         self.version = "configured-local"
-        self._model_name_or_path = model_name_or_path
+        self._model_name_or_path = str(model_path.resolve())
         self._device = device
         self._compute_type = compute_type
         self._beam_size = beam_size
