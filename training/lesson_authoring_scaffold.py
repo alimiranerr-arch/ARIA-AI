@@ -104,7 +104,7 @@ def export_lesson_authoring_scaffold(evidence_path: str | Path, output_path: str
     fd, temporary = tempfile.mkstemp(prefix=".aria-authoring-", dir=output.parent)
     try:
         with os.fdopen(fd, "wb") as stream:
-            stream.write(payload + b"\\n")
+            stream.write(payload + b"\n")
             stream.flush()
             os.fsync(stream.fileno())
         if output.exists() or output.is_symlink():
