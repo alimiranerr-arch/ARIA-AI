@@ -61,7 +61,7 @@ def test_digest_is_stable_and_requires_text():
 def test_rejects_duplicate_paths_with_different_separator_spellings():
     with pytest.raises(ValueError, match="same file"):
         build_file_change_preflight(
-            {"folder\\\\app.py": "old"},
+            {"folder\\app.py": "old"},
             {"folder/app.py": "new"},
             {"folder/app.py": content_sha256("old")},
         )
