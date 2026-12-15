@@ -55,15 +55,15 @@ def generate_function(
 
     if normalized == "Python":
         args = ", ".join(checked)
-        return f"def {function_name}({args}):\\n    pass\\n"
+        return f"def {function_name}({args}):\n    pass\n"
     if normalized == "JavaScript":
         args = ", ".join(checked)
-        return f"function {function_name}({args}) {{\\n  // TODO: implement\\n}}\\n"
+        return f"function {function_name}({args}) {{\n  // TODO: implement\n}}\n"
     if normalized == "TypeScript":
         args = ", ".join(f"{item}: unknown" for item in checked)
-        return f"function {function_name}({args}): unknown {{\\n  // TODO: implement\\n}}\\n"
+        return f"function {function_name}({args}): unknown {{\n  // TODO: implement\n}}\n"
     if normalized == "Java":
         args = ", ".join(f"Object {item}" for item in checked)
-        return f"public static void {function_name}({args}) {{\\n    // TODO: implement\\n}}\\n"
+        return f"public static void {function_name}({args}) {{\n    // TODO: implement\n}}\n"
     args = ", ".join(f"{item}: Any" for item in checked)
-    return f"func {function_name}({args}) {{\\n    // TODO: implement\\n}}\\n"
+    return f"func {function_name}({args}) {{\n    // TODO: implement\n}}\n"
