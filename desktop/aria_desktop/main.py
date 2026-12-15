@@ -4,6 +4,7 @@ import os, sys
 from pathlib import Path
 from PySide6.QtCore import Qt
 from aria_desktop.message_rendering import append_plain_message
+from aria_desktop.learning_worker import LearningWorker
 from PySide6.QtWidgets import QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMainWindow, QPushButton, QStackedWidget, QTextEdit, QVBoxLayout, QWidget
 APP_NAME, VERSION = "ARIA", "0.2.0"
 SUPPORTED_FILES = "Documents and images (*.pdf *.png *.jpg *.jpeg *.webp *.txt)"
@@ -39,14 +40,15 @@ class MainWindow(QMainWindow):
         side=QVBoxLayout(sidebar); side.setContentsMargins(20,26,20,22); side.setSpacing(9)
         side.addWidget(QLabel("ARIA",objectName="Logo")); side.addWidget(QLabel("PERSONAL AI WORKSPACE",objectName="Eyebrow")); side.addSpacing(28)
         self.nav_buttons=[]
-        for label,index in (("◈   Sohbet",0),("▧   Dosyalar",1),("⚙   Ayarlar",2)):
+        for label,index in (("◈   Sohbet",0),("▧   Dosyalar",1),("▣   Öğrenme",2),("⚙   Ayarlar",3)):
             b=QPushButton(label); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(lambda checked=False,i=index:self.navigate(i)); side.addWidget(b); self.nav_buttons.append(b)
         side.addStretch()
         side.addWidget(QLabel("●  Sunucu yapılandırılmadı" if not self.api_url else "●  Sunucu adresi tanımlı",objectName="Muted"))
         side.addWidget(QLabel(f"ARIA DESKTOP  {VERSION}",objectName="Eyebrow"))
         content=QWidget(); cl=QVBoxLayout(content); cl.setContentsMargins(34,26,34,28); cl.setSpacing(18)
         top=QHBoxLayout(); top.addWidget(QLabel("ÇALIŞMA ALANI",objectName="Eyebrow")); top.addStretch(); top.addWidget(QLabel("Windows  ·  Türkçe",objectName="Muted")); cl.addLayout(top)
-        self.pages=QStackedWidget(); self.pages.addWidget(self._chat_page()); self.pages.addWidget(self._files_page()); self.pages.addWidget(self._settings_page()); cl.addWidget(self.pages,1)
+        self.pages=QStackedWidget(); self.pages.addWidget(self._chat_page()); self.pages.addWidget(self._files_page()); self.pages.addWidget(self._learning_page()); self.pages.addWidget(self._settings_page()); cl.addWidget(self.pages,1)
+        self.learning_worker=None
         outer.addWidget(sidebar); outer.addWidget(content,1); self.setCentralWidget(root); self.navigate(0)
     def navigate(self,index):
         self.pages.setCurrentIndex(index)
@@ -67,9 +69,42 @@ class MainWindow(QMainWindow):
         page=QWidget(); layout=QVBoxLayout(page); layout.setContentsMargins(0,4,0,0); layout.addLayout(self._heading("Dosya merkezi","Dosyalarını seç ve sunucu bağlantısı hazır olduğunda analiz akışına ekle."))
         card=QFrame(); card.setObjectName("Card"); inner=QVBoxLayout(card); inner.setContentsMargins(22,20,22,20); inner.addWidget(QLabel("Seçilen dosyalar")); self.file_list=QListWidget(); inner.addWidget(self.file_list)
         choose=QPushButton("＋  Dosya seç"); choose.setObjectName("Primary"); choose.clicked.connect(self._choose_file); inner.addWidget(choose); layout.addWidget(card,1); return page
+    def _learning_page(self):
+        page=QWidget(); layout=QVBoxLayout(page); layout.setContentsMargins(0,4,0,0); layout.setSpacing(16)
+        layout.addLayout(self._heading("Programlama öğrenimi","ARIA'nın yerel model üzerinden ders çalışmasını ve bilgisini sınamasını başlat."))
+        card=QFrame(); card.setObjectName("Card"); box=QVBoxLayout(card); box.setContentsMargins(22,20,22,20); box.setSpacing(12)
+        box.addWidget(QLabel("Yerel Ollama modeli"))
+        self.learning_model=QLineEdit("qwen2.5-coder:7b"); self.learning_model.setPlaceholderText("Örn. qwen2.5-coder:7b"); box.addWidget(self.learning_model)
+        box.addWidget(QLabel("Yalnızca bu bilgisayardaki Ollama servisi kullanılır: http://127.0.0.1:11434",objectName="Muted"))
+        self.learning_start=QPushButton("İlk öğrenme oturumunu başlat"); self.learning_start.setObjectName("Primary"); self.learning_start.clicked.connect(self._start_learning); box.addWidget(self.learning_start)
+        self.learning_status=QTextEdit(); self.learning_status.setReadOnly(True); self.learning_status.setAcceptRichText(False); self.learning_status.setPlaceholderText("Oturum sonucu ve değerlendirme raporu burada görünecek."); layout.addWidget(card); layout.addWidget(self.learning_status,1)
+        note=QLabel("Not: Bu işlem modelin mevcut bağlam içinde ders öğrenmesini ölçer. Model ağırlıklarını kalıcı olarak eğitmez.",objectName="Muted"); note.setWordWrap(True); layout.addWidget(note)
+        return page
+    def _start_learning(self):
+        model=self.learning_model.text().strip()
+        if not model:
+            self.learning_status.setPlainText("Önce kurulu bir Ollama model adı gir.")
+            return
+        root=Path(__file__).resolve().parents[2]
+        pack=root/"docs"/"learning"/"foundations_stage_001.json"
+        report=root/"data"/"learning-session-stage-001.json"
+        if not pack.is_file():
+            self.learning_status.setPlainText(f"Ders paketi bulunamadı: {pack}")
+            return
+        self.learning_start.setEnabled(False); self.learning_status.setPlainText("Ollama bağlantısı kuruluyor; Python ve JavaScript dersleri değerlendiriliyor…")
+        self.learning_worker=LearningWorker(model_name=model,endpoint="http://127.0.0.1:11434",pack_path=pack,report_path=report,parent=self)
+        self.learning_worker.completed.connect(self.learning_status.setPlainText)
+        self.learning_worker.failed.connect(self.learning_status.setPlainText)
+        self.learning_worker.finished.connect(self._learning_finished)
+        self.learning_worker.start()
+    def _learning_finished(self):
+        self.learning_start.setEnabled(True)
+        if self.learning_worker is not None:
+            self.learning_worker.deleteLater()
+            self.learning_worker=None
     def _settings_page(self):
         page=QWidget(); layout=QVBoxLayout(page); layout.setContentsMargins(0,4,0,0); layout.addLayout(self._heading("Ayarlar","ARIA masaüstü ve bağlantı tercihleri."))
-        rows=(("Sunucu bağlantısı",self.api_url or "Henüz sunucu adresi belirlenmedi. Bu nedenle ağ isteği gönderilmiyor."),("Gizlilik","Dosyalar ve mesajlar, gerçek servis bağlantısı kurulana kadar bu bilgisayarda kalır."),("Dil ve görünüm","Türkçe  ·  Koyu tema"),("Sürüm",f"ARIA Desktop {VERSION} · Windows x64"))
+        rows=(("Sunucu bağlantısı",self.api_url or "Henüz sunucu adresi belirlenmedi. Bu nedenle ağ isteği gönderilmiyor."),("Öğrenme servisi","Programlama dersleri için yalnızca yerel Ollama adresi kullanılır: 127.0.0.1:11434."),("Gizlilik","Dosyalar ve mesajlar, gerçek servis bağlantısı kurulana kadar bu bilgisayarda kalır."),("Dil ve görünüm","Türkçe  ·  Koyu tema"),("Sürüm",f"ARIA Desktop {VERSION} · Windows x64"))
         for title,detail in rows:
             card=QFrame(); card.setObjectName("Card"); box=QVBoxLayout(card); box.setContentsMargins(20,16,20,16); box.addWidget(QLabel(title)); box.addWidget(QLabel(detail,objectName="Muted")); layout.addWidget(card)
         layout.addStretch(); return page
