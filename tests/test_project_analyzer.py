@@ -29,10 +29,10 @@ class ProjectAnalyzerTests(unittest.TestCase):
 
     def test_detects_circular_imports(self):
         files = {
-            "alpha.py": "import beta\\n",
-            "beta.py": "from gamma import run\\n",
-            "gamma.py": "import alpha\\ndef run():\\n    pass\\n",
-            "independent.py": "value = 1\\n",
+            "alpha.py": "import beta\n",
+            "beta.py": "from gamma import run\n",
+            "gamma.py": "import alpha\ndef run():\n    pass\n",
+            "independent.py": "value = 1\n",
         }
         result = analyze_project_files(files)
         self.assertEqual(
@@ -42,8 +42,8 @@ class ProjectAnalyzerTests(unittest.TestCase):
 
     def test_reports_no_cycles_for_acyclic_project(self):
         files = {
-            "main.py": "import helpers\\n",
-            "helpers.py": "value = 1\\n",
+            "main.py": "import helpers\n",
+            "helpers.py": "value = 1\n",
         }
         result = analyze_project_files(files)
         self.assertEqual(result["circular_dependencies"], [])
