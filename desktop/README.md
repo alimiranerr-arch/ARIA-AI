@@ -43,3 +43,25 @@ pyinstaller --noconfirm --clean --windowed --name ARIA --paths desktop desktop/a
 The Windows Actions workflow additionally runs Inno Setup to produce the
 installable setup wizard. The prototype is unsigned; Windows SmartScreen may
 show a publisher warning until a code-signing certificate is available.
+
+## Local programming lesson sessions
+
+The desktop now includes a **Programlama öğrenimi** page. It uses an Ollama
+instance bound to loopback only (`http://127.0.0.1:11434`) and sends the
+authored Python and JavaScript foundation lessons to the selected local model.
+Install and start Ollama separately, then pull a coding-capable model, for
+example:
+
+```powershell
+ollama pull qwen2.5-coder:7b
+```
+
+Open ARIA Desktop, choose **Öğrenme**, confirm the model name, and start the
+session. A JSON assessment report is written to
+`data/learning-session-stage-001.json`.
+
+This is an in-context comprehension assessment, not fine-tuning: it does not
+change model weights or prove durable knowledge after the session. Video
+tutorial ingestion and the full eight-video stage gate remain separate and
+incomplete. The desktop worker runs the session off the UI thread so the
+window remains responsive.
