@@ -32,7 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output", required=True, help="New JSON report path; existing files are not overwritten")
     parser.add_argument("--frames-dir", required=True, help="Directory for extracted JPEG frames")
     parser.add_argument("--whisper-model", required=True,
-                        help="Already-installed local faster-whisper model name/path")
+                        help="Path to an existing local CTranslate2 model directory containing model.bin")
     parser.add_argument("--ollama-model", required=True,
                         help="Already-installed local vision model name in Ollama")
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
