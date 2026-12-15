@@ -106,3 +106,17 @@ def test_malformed_json_is_reported(tmp_path):
     path.write_text("{broken", encoding="utf-8")
     with pytest.raises(CurriculumError, match="valid UTF-8 JSON"):
         load_curriculum(path)
+
+
+def test_batch_rejects_unverified_registered_course():
+    data = sample()
+    data["courses"][0]["source_metadata_verified"] = False
+    with pytest.raises(CurriculumError, match="verified source metadata"):
+        validate_curriculum(data)
+
+
+def test_batch_rejects_language_mismatch():
+    data = sample()
+    data["courses"][0]["language"] = "JavaScript"
+    with pytest.raises(CurriculumError, match="language must match"):
+        validate_curriculum(data)
