@@ -90,7 +90,7 @@ class CodeGenerationService:
                 analysis = analyze_source(normalized, source)
             except CodeIntelligenceError as exc:
                 raise GenerationError(str(exc)) from exc
-            blockers = [d.message for d in analysis.diagnostics if d.severity == "error"]
+            blockers = [d.message for d in analysis.diagnostics if d.severity in {"error", "warning"}]
             if analysis.valid_syntax is None:
                 blockers.append("Full syntax parser unavailable; manual/parser validation required.")
             if not blockers or attempts >= self.max_repairs:
