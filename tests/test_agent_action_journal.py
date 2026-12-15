@@ -276,3 +276,16 @@ def test_audit_history_is_a_read_only_snapshot_and_is_bounded():
     assert snapshot[0].event == "recorded"
     assert len(journal.audit_history) == 2
     assert [event.sequence for event in journal.audit_history] == [1, 2]
+
+
+
+def test_audit_sequence_remains_monotonic_after_old_events_are_trimmed():
+    journal = ActionJournal(max_actions=1)
+    for number in range(10):
+        journal.record_success(
+            "task-audit", f"Action {number}", Reversibility.IRREVERSIBLE
+        )
+
+    events = journal.audit_history
+    assert len(events) == 8
+    assert [event.sequence for event in events] == list(range(3, 11))
