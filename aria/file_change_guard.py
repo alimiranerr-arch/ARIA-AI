@@ -157,6 +157,25 @@ class FileChangeGuard:
                 "payload_sha256": pending.digest,
             })
 
+    def record_compensation(self, transaction_id: str, *, success: bool) -> None:
+        """Record whether a trusted adapter successfully compensated an applied change."""
+        if not isinstance(success, bool):
+            raise TypeError("success must be a bool")
+        with self._lock:
+            pending = self._pending.get(transaction_id)
+            if pending is None or pending.status != "applied":
+                raise RuntimeError("Only an applied transaction can be compensated")
+            status = "rolled_back" if success else "rollback_failed"
+            self._pending[transaction_id] = _PendingChange(
+                pending.transaction_id, pending.digest, pending.changes, status
+            )
+            self._events.append({
+                "event": "adapter_compensation",
+                "transaction_id": transaction_id,
+                "status": status,
+                "payload_sha256": pending.digest,
+            })
+
     @property
     def audit_log(self) -> tuple[dict[str, Any], ...]:
         with self._lock:
