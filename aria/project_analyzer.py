@@ -40,6 +40,53 @@ def _python_imports(source: str) -> list[tuple[str, str | None]]:
     return found
 
 
+
+def _circular_dependency_groups(edges: list[dict[str, str]]) -> list[list[str]]:
+    """Return strongly connected file groups that contain an import cycle."""
+    graph: dict[str, set[str]] = {}
+    for edge in edges:
+        graph.setdefault(edge["source"], set()).add(edge["target"])
+        graph.setdefault(edge["target"], set())
+
+    index = 0
+    stack: list[str] = []
+    on_stack: set[str] = set()
+    indices: dict[str, int] = {}
+    lowlinks: dict[str, int] = {}
+    groups: list[list[str]] = []
+
+    def visit(node: str) -> None:
+        nonlocal index
+        indices[node] = lowlinks[node] = index
+        index += 1
+        stack.append(node)
+        on_stack.add(node)
+
+        for neighbor in sorted(graph[node]):
+            if neighbor not in indices:
+                visit(neighbor)
+                lowlinks[node] = min(lowlinks[node], lowlinks[neighbor])
+            elif neighbor in on_stack:
+                lowlinks[node] = min(lowlinks[node], indices[neighbor])
+
+        if lowlinks[node] == indices[node]:
+            component: list[str] = []
+            while True:
+                member = stack.pop()
+                on_stack.remove(member)
+                component.append(member)
+                if member == node:
+                    break
+            if len(component) > 1:
+                groups.append(sorted(component))
+
+    for node in sorted(graph):
+        if node not in indices:
+            visit(node)
+    return sorted(groups)
+
+
+
 def analyze_project_files(files: dict[str, str]) -> dict[str, Any]:
     """Analyze a mapping of relative file paths to source text without execution.
 
@@ -84,6 +131,7 @@ def analyze_project_files(files: dict[str, str]) -> dict[str, Any]:
         "file_count": len(files),
         "files": analyses,
         "local_dependencies": edges,
+        "circular_dependencies": _circular_dependency_groups(edges),
         "unresolved_local_imports": unresolved,
         "execution_performed": False,
         "dependency_scope": "absolute Python imports only; relative and dynamic imports are not resolved",
