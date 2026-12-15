@@ -75,7 +75,7 @@ def analyze_project_files(files: dict[str, str]) -> dict[str, Any]:
             target = next((module_to_path[name] for name in candidates if name in module_to_path and module_to_path[name] != path), None)
             if target:
                 edge = {"source": path, "target": target, "import": imported_module if not imported_name else f"{imported_module}.{imported_name}"}
-                if edge not in edges:
+                if not any(existing["source"] == path and existing["target"] == target for existing in edges):
                     edges.append(edge)
             elif imported_module.split(".")[0] in {name.split(".")[0] for name in module_to_path}:
                 unresolved.append({"source": path, "import": imported_module})
