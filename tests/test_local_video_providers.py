@@ -93,13 +93,20 @@ def test_vision_provider_rejects_invalid_timestamp(tmp_path):
         OllamaVisionProvider("vision").describe_frame(frame, timestamp_ms=True)
 
 
-def test_whisper_provider_validates_configuration():
+def test_whisper_provider_validates_configuration(tmp_path):
+    model_dir = tmp_path / "whisper"
+    model_dir.mkdir()
+    (model_dir / "model.bin").write_bytes(b"weights")
     with pytest.raises(ValueError):
         FasterWhisperSpeechProvider("")
+    with pytest.raises(ValueError, match="local model directory"):
+        FasterWhisperSpeechProvider("small")
     with pytest.raises(ValueError):
-        FasterWhisperSpeechProvider("small", device="tpu")
+        FasterWhisperSpeechProvider(str(model_dir), device="tpu")
     with pytest.raises(ValueError):
-        FasterWhisperSpeechProvider("small", beam_size=0)
+        FasterWhisperSpeechProvider(str(model_dir), beam_size=0)
+    with pytest.raises(ValueError, match="model.bin"):
+        FasterWhisperSpeechProvider(str(tmp_path))
 
 
 
@@ -123,7 +130,7 @@ def test_whisper_provider_transcribes_timestamped_segments(monkeypatch, tmp_path
 
     class FakeModel:
         def __init__(self, model, device, compute_type):
-            assert model == "small"
+            assert model == str(model_dir.resolve())
             assert device == "cpu"
             assert compute_type == "int8"
 
@@ -134,7 +141,10 @@ def test_whisper_provider_transcribes_timestamped_segments(monkeypatch, tmp_path
 
     fake_module = types.SimpleNamespace(WhisperModel=FakeModel)
     monkeypatch.setitem(sys.modules, "faster_whisper", fake_module)
-    provider = FasterWhisperSpeechProvider("small")
+    model_dir = tmp_path / "whisper"
+    model_dir.mkdir()
+    (model_dir / "model.bin").write_bytes(b"weights")
+    provider = FasterWhisperSpeechProvider(str(model_dir))
     video = tmp_path / "clip.mp4"
     video.write_bytes(b"video")
     result = provider.transcribe(video, language="en")
