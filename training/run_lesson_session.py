@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 from aria.lesson_runtime import LearnerProviderError, LessonSession, OllamaLessonLearner
+from aria.learning_memory import LearningMemoryStore
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -34,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         learner = OllamaLessonLearner(args.model, endpoint=args.endpoint)
-        session = LessonSession(learner, pass_percent=args.pass_percent)
+        memory = LearningMemoryStore(args.memory)\n        session = LessonSession(learner, pass_percent=args.pass_percent, memory_store=memory)
         results = session.run_pack(args.pack, model_name=args.model)
     except (ValueError, OSError, LearnerProviderError) as exc:
         print(f"Lesson session could not complete: {exc}", file=sys.stderr)
