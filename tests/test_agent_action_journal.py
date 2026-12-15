@@ -130,3 +130,26 @@ def test_new_successful_action_invalidates_stale_redo_but_keeps_audit_history():
     assert journal.history[1][0] == second_id
     with pytest.raises(RedoUnavailable):
         journal.redo(task_id="task-1")
+
+
+def test_redo_replays_multiple_undone_actions_in_original_order():
+    state = []
+    journal = ActionJournal()
+    first_id = journal.record_success(
+        "task-1", "First change", Reversibility.REVERSIBLE,
+        undo=lambda: state.append("undo-first"),
+        redo=lambda: state.append("redo-first"),
+    )
+    second_id = journal.record_success(
+        "task-1", "Second change", Reversibility.REVERSIBLE,
+        undo=lambda: state.append("undo-second"),
+        redo=lambda: state.append("redo-second"),
+    )
+
+    assert journal.undo(task_id="task-1") == second_id
+    assert journal.undo(task_id="task-1") == first_id
+    assert state == ["undo-second", "undo-first"]
+
+    assert journal.redo(task_id="task-1") == first_id
+    assert journal.redo(task_id="task-1") == second_id
+    assert state == ["undo-second", "undo-first", "redo-first", "redo-second"]
