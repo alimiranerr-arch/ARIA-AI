@@ -25,6 +25,7 @@ on:
       - "training/learning_review.py"
       - "training/video_review_store.py"
       - "training/approved_video_alignment.py"
+      - "training/lesson_evidence_cards.py"
       - "aria/learning_stage.py"
       - "docs/learning/foundations_stage_001.json"
       - "aria/code_intelligence.py"
@@ -48,6 +49,7 @@ on:
       - "tests/test_learning_review.py"
       - "tests/test_video_review_store.py"
       - "tests/test_approved_video_alignment.py"
+      - "tests/test_lesson_evidence_cards.py"
       - "tests/test_run_lesson_session.py"
       - "tests/test_foundation_lesson_pack.py"
       - "tests/test_learning_stage.py"
@@ -153,6 +155,7 @@ jobs:
           tests/test_learning_review.py
           tests/test_video_review_store.py
           tests/test_approved_video_alignment.py
+          tests/test_lesson_evidence_cards.py
           tests/test_run_lesson_session.py
           tests/test_foundation_lesson_pack.py
           tests/test_learning_stage.py
