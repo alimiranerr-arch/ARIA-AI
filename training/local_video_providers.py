@@ -16,6 +16,13 @@ from typing import Any
 from urllib.parse import urlsplit
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Prevent a loopback request from being redirected to a remote host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class FasterWhisperSpeechProvider:
     """Local speech-to-text adapter backed by faster-whisper."""
 
@@ -120,7 +127,9 @@ class OllamaVisionProvider:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), _NoRedirectHandler()
+        )
         try:
             with opener.open(request, timeout=self.timeout_seconds) as response:
                 raw = response.read(1_000_001)
