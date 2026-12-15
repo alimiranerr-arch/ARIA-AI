@@ -24,3 +24,19 @@ The first course is registered in `video_curriculum.json`. Its public YouTube me
 Python Full Course for free — Bro Code — `https://www.youtube.com/watch?v=ix9cRaBkVe0`
 
 Initial lesson: Python output, variables, and input. The lesson is queued, not yet ingested. The next implementation step is a permitted media adapter and a testable audio/video alignment interface.
+
+## Implemented alignment gate
+
+`training/video_audio_alignment.py` now joins timestamped audio transcript
+records with timestamped visual-description records from the same source. It
+requires both inputs to have reviewed provenance and an explicit approval
+decision, applies a bounded timestamp tolerance, and preserves audio-only
+segments when no matching visual description exists. It does not generate
+transcripts, inspect pixels, or claim visual understanding by itself.
+
+The speech-to-text adapter still normalizes externally generated transcripts;
+a real STT engine and a real image-understanding model have not yet been
+connected to this pipeline. The current frame extractor only samples authorized
+local media using ffmpeg. Metadata verification, caption ingestion, frame
+extraction, and timestamp alignment are separate states and must not be
+reported as end-to-end video learning.
