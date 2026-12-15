@@ -5,6 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QStandardPaths
 from aria_desktop.message_rendering import append_plain_message
 from aria_desktop.learning_worker import LearningWorker
+from aria_desktop.video_learning_page import VideoLearningPage
 from PySide6.QtWidgets import QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMainWindow, QPushButton, QStackedWidget, QTextEdit, QVBoxLayout, QWidget
 APP_NAME, VERSION = "ARIA", "0.2.0"
 SUPPORTED_FILES = "Documents and images (*.pdf *.png *.jpg *.jpeg *.webp *.txt)"
@@ -40,14 +41,14 @@ class MainWindow(QMainWindow):
         side=QVBoxLayout(sidebar); side.setContentsMargins(20,26,20,22); side.setSpacing(9)
         side.addWidget(QLabel("ARIA",objectName="Logo")); side.addWidget(QLabel("PERSONAL AI WORKSPACE",objectName="Eyebrow")); side.addSpacing(28)
         self.nav_buttons=[]
-        for label,index in (("◈   Sohbet",0),("▧   Dosyalar",1),("▣   Öğrenme",2),("⚙   Ayarlar",3)):
+        for label,index in (("◈   Sohbet",0),("▧   Dosyalar",1),("▣   Öğrenme",2),("▶   Video öğrenimi",3),("⚙   Ayarlar",4)):
             b=QPushButton(label); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(lambda checked=False,i=index:self.navigate(i)); side.addWidget(b); self.nav_buttons.append(b)
         side.addStretch()
         side.addWidget(QLabel("●  Sunucu yapılandırılmadı" if not self.api_url else "●  Sunucu adresi tanımlı",objectName="Muted"))
         side.addWidget(QLabel(f"ARIA DESKTOP  {VERSION}",objectName="Eyebrow"))
         content=QWidget(); cl=QVBoxLayout(content); cl.setContentsMargins(34,26,34,28); cl.setSpacing(18)
         top=QHBoxLayout(); top.addWidget(QLabel("ÇALIŞMA ALANI",objectName="Eyebrow")); top.addStretch(); top.addWidget(QLabel("Windows  ·  Türkçe",objectName="Muted")); cl.addLayout(top)
-        self.pages=QStackedWidget(); self.pages.addWidget(self._chat_page()); self.pages.addWidget(self._files_page()); self.pages.addWidget(self._learning_page()); self.pages.addWidget(self._settings_page()); cl.addWidget(self.pages,1)
+        self.pages=QStackedWidget(); self.pages.addWidget(self._chat_page()); self.pages.addWidget(self._files_page()); self.pages.addWidget(self._learning_page()); self.pages.addWidget(VideoLearningPage()); self.pages.addWidget(self._settings_page()); cl.addWidget(self.pages,1)
         self.learning_worker=None
         outer.addWidget(sidebar); outer.addWidget(content,1); self.setCentralWidget(root); self.navigate(0)
     def navigate(self,index):
