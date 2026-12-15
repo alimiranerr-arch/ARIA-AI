@@ -3,8 +3,8 @@
 Example:
   python -m training.run_lesson_session --model qwen2.5-coder:7b
 
-The command assesses in-context lesson comprehension; it does not fine-tune
-or update model weights.
+This assesses in-context comprehension and persists mastered concepts as local
+retrieval memory; it does not fine-tune or update model weights.
 """
 from __future__ import annotations
 
@@ -26,6 +26,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Lesson pack JSON path")
     parser.add_argument("--report", default="data/learning-session-stage-001.json",
                         help="Where to save the assessment report")
+    parser.add_argument("--memory", default="data/learning-memory.json",
+                        help="Local durable memory file for mastered lessons")
     parser.add_argument("--pass-percent", type=int, default=80,
                         help="Minimum lesson score (default: 80)")
     return parser
@@ -35,7 +37,12 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         learner = OllamaLessonLearner(args.model, endpoint=args.endpoint)
-        memory = LearningMemoryStore(args.memory)\n        session = LessonSession(learner, pass_percent=args.pass_percent, memory_store=memory)
+        memory = LearningMemoryStore(args.memory)
+        session = LessonSession(
+            learner,
+            pass_percent=args.pass_percent,
+            memory_store=memory,
+        )
         results = session.run_pack(args.pack, model_name=args.model)
     except (ValueError, OSError, LearnerProviderError) as exc:
         print(f"Lesson session could not complete: {exc}", file=sys.stderr)
@@ -50,8 +57,10 @@ def main(argv: list[str] | None = None) -> int:
     }
     report_path = Path(args.report)
     report_path.parent.mkdir(parents=True, exist_ok=True)
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
-                           encoding="utf-8")
+    report_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
     for result in results:
         state = "PASS" if result.passed else "NOT MASTERED"
         print(f"{result.language}: {result.score_percent}% — {state}")
