@@ -32,6 +32,16 @@ class RedoUnavailable(RuntimeError):
     """The most recently undone action cannot safely be redone."""
 
 
+@dataclass(frozen=True)
+class AuditEvent:
+    sequence: int
+    action_id: str
+    task_id: str
+    event: str
+    state: str
+    detail: str | None = None
+
+
 @dataclass
 class ActionRecord:
     action_id: str
@@ -51,6 +61,7 @@ class ActionJournal:
             raise ValueError("max_actions must be between 1 and 10000")
         self._max_actions = max_actions
         self._records: list[ActionRecord] = []
+        self._events: list[AuditEvent] = []
         self._lock = RLock()
         self._busy = False
 
@@ -81,6 +92,7 @@ class ActionJournal:
             for previous in self._records:
                 if previous.task_id == task_id and previous.state is ActionState.UNDONE:
                     previous.state = ActionState.REDO_INVALIDATED
+                    self._append_event(previous, "redo_invalidated")
             record = ActionRecord(
                 action_id=str(uuid4()), task_id=task_id, description=description,
                 reversibility=reversibility, undo=undo, redo=redo,
@@ -89,6 +101,7 @@ class ActionJournal:
             if len(self._records) > self._max_actions:
                 # Drop only the oldest record; callers must not treat this as durable history.
                 self._records.pop(0)
+            self._append_event(record, "recorded")
             return record.action_id
 
     def undo(self, *, task_id: str) -> str:
@@ -121,11 +134,49 @@ class ActionJournal:
             self._busy = True
             try:
                 # Keep the lock while trusted compensation runs to prevent races.
-                callback()
+                try:
+                    callback()
+                except Exception as error:
+                    event = "undo_failed" if target is ActionState.UNDONE else "redo_failed"
+                    self._append_event(record, event, detail=type(error).__name__)
+                    raise
                 record.state = target
+                event = "undo_succeeded" if target is ActionState.UNDONE else "redo_succeeded"
+                self._append_event(record, event)
                 return record.action_id
             finally:
                 self._busy = False
+
+    def _append_event(
+        self, record: ActionRecord, event: str, *, detail: str | None = None
+    ) -> None:
+        self._events.append(AuditEvent(
+            sequence=len(self._events) + 1,
+            action_id=record.action_id,
+            task_id=record.task_id,
+            event=event,
+            state=record.state.value,
+            detail=detail,
+        ))
+        # Keep audit storage bounded just like action storage. This is process-local
+        # diagnostic history, not a durable or tamper-proof security log.
+        limit = self._max_actions * 8
+        if len(self._events) > limit:
+            self._events.pop(0)
+            self._events = [
+                AuditEvent(
+                    sequence=index + 1, action_id=item.action_id,
+                    task_id=item.task_id, event=item.event,
+                    state=item.state, detail=item.detail,
+                )
+                for index, item in enumerate(self._events)
+            ]
+
+    @property
+    def audit_history(self) -> tuple[AuditEvent, ...]:
+        """Return a read-only snapshot of recent journal lifecycle events."""
+        with self._lock:
+            return tuple(self._events)
 
     @property
     def history(self) -> tuple[tuple[str, str, str, str], ...]:
