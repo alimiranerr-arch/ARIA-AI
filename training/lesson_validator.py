@@ -45,6 +45,9 @@ def validate_lesson_authoring_scaffold(scaffold: dict[str, Any]) -> dict[str, An
         raise LessonValidationError("scaffold is not pending human authoring")
     if scaffold.get("training_performed") is not False or scaffold.get("model_weights_modified") is not False:
         raise LessonValidationError("scaffold contains an invalid training state")
+    source_id = scaffold.get("source_id")
+    if not isinstance(source_id, str) or not source_id.strip():
+        raise LessonValidationError("source_id is required")
     sections = scaffold.get("sections")
     if not isinstance(sections, list) or not sections or len(sections) > MAX_SECTIONS:
         raise LessonValidationError("sections must be a non-empty bounded list")
@@ -58,9 +61,14 @@ def validate_lesson_authoring_scaffold(scaffold: dict[str, Any]) -> dict[str, An
         if section_id in seen_sections:
             raise LessonValidationError("duplicate section id")
         seen_sections.add(section_id)
-        allowed = set(_citations(section.get("source_card_ids"), set(section.get("source_card_ids", [])), f"{section_id} source cards"))
-        if not allowed:
-            raise LessonValidationError(f"{section_id} has no source cards")
+        raw_source_ids = section.get("source_card_ids")
+        if not isinstance(raw_source_ids, list) or not raw_source_ids or any(
+            not isinstance(item, str) or not item.strip() for item in raw_source_ids
+        ):
+            raise LessonValidationError(f"{section_id} has invalid source cards")
+        if len(set(raw_source_ids)) != len(raw_source_ids):
+            raise LessonValidationError(f"{section_id} has duplicate source cards")
+        allowed = set(raw_source_ids)
         interval = section.get("source_interval_ms")
         if not isinstance(interval, dict):
             raise LessonValidationError(f"{section_id} has no source interval")
@@ -134,7 +142,7 @@ def validate_lesson_authoring_scaffold(scaffold: dict[str, Any]) -> dict[str, An
     return {
         "schema_version": 1,
         "artifact_type": "lesson_validation_report",
-        "source_id": scaffold.get("source_id"),
+        "source_id": source_id,
         "status": "structural_checks_passed_pending_human_semantic_review",
         "sections": section_reports,
         "human_semantic_review_required": True,
