@@ -13,6 +13,7 @@ on:
       - "aria/resource_manager.py"
       - "aria/power_guard.py"
       - "aria/learning_curriculum.py"
+      - "aria/code_task_pack.py"
       - "aria/learning_engine.py"
       - "aria/learning_stage.py"
       - "aria/code_intelligence.py"
@@ -45,6 +46,7 @@ on:
       - "aria/learning_engine.py"
       - "aria/learning_stage.py"
       - "tests/test_learning_curriculum.py"
+      - "tests/test_code_task_pack.py"
       - "tests/test_learning_stage.py"
       - "tests/test_learning_engine.py"
       - "tests/test_agent_*.py"
@@ -81,6 +83,7 @@ jobs:
           tests/test_task_scheduler.py
           tests/test_power_guard.py
           tests/test_learning_curriculum.py
+          tests/test_code_task_pack.py
           tests/test_learning_engine.py
           tests/test_learning_stage.py
           tests/test_code_intelligence.py
