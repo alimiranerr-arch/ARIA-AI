@@ -10,6 +10,7 @@ No model provider, desktop runtime, or model weights are silently assumed.
 
 - `aria/code_intelligence.py`: bounded, non-executing static inspection.
 - `aria/code_generation.py`: adapter-based generation and bounded repair orchestration.
+- `aria/sandbox.py`: fail-closed contract for an external isolated execution backend; no host execution is performed.
 - `tests/test_code_intelligence.py` and `tests/test_code_generation.py`: unit tests.
 - `aria/learning_stage.py`: stage completion gates, including 100% in each
   professional-review category.
@@ -41,6 +42,10 @@ No model provider, desktop runtime, or model weights are silently assumed.
 5. Human approval before generated code can modify project files, access
    external accounts, or perform irreversible actions.
 6. Audit log and rollback for every accepted patch.
+
+## Sandbox integration status
+
+The policy and attestation contract is implemented and unit-tested, but no concrete container/VM backend is connected. It is not safe to execute code until a trusted backend enforces and attests the declared isolation controls. The fake backend in tests validates the contract only; it is not a security boundary.
 
 ## Current non-goals
 
