@@ -20,6 +20,9 @@ on:
       - "training/run_lesson_session.py"
       - "training/video_audio_alignment.py"
       - "training/video_ingestion_pipeline.py"
+      - "training/local_video_providers.py"
+      - "training/video_ingestion_pipeline.py"
+      - "training/local_video_providers.py"
       - "aria/learning_stage.py"
       - "docs/learning/foundations_stage_001.json"
       - "aria/code_intelligence.py"
@@ -38,6 +41,9 @@ on:
       - "tests/test_learning_memory.py"
       - "tests/test_video_audio_alignment.py"
       - "tests/test_video_ingestion_pipeline.py"
+      - "tests/test_local_video_providers.py"
+      - "tests/test_video_ingestion_pipeline.py"
+      - "tests/test_local_video_providers.py"
       - "tests/test_run_lesson_session.py"
       - "tests/test_foundation_lesson_pack.py"
       - "tests/test_learning_stage.py"
@@ -122,6 +128,7 @@ jobs:
           tests/test_learning_memory.py
           tests/test_video_audio_alignment.py
           tests/test_video_ingestion_pipeline.py
+          tests/test_local_video_providers.py
           tests/test_run_lesson_session.py
           tests/test_foundation_lesson_pack.py
           tests/test_learning_stage.py
