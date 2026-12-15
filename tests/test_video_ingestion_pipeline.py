@@ -72,7 +72,19 @@ def test_pipeline_creates_pending_timestamped_audio_and_visual_records(tmp_path)
 
 def test_pipeline_rejects_missing_local_video(tmp_path):
     with pytest.raises(ValueError, match="regular"):
-        _run(tmp_path / "missing")
+        process_authorized_local_video(
+            tmp_path / "missing.mp4",
+            source_id="stage-001-python",
+            title="Authorized lesson",
+            source_url="https://example.org/lesson",
+            license_name="Permission confirmed",
+            license_url=None,
+            language="en",
+            speech_provider=FakeSpeech(),
+            vision_provider=FakeVision(),
+            frame_output_dir=tmp_path / "frames",
+            duration_seconds=10,
+        )
 
 
 def test_pipeline_rejects_empty_vision_output(tmp_path):
