@@ -10,9 +10,9 @@ from typing import Any
 
 
 def _canonical_path(path: str) -> str:
-    if not isinstance(path, str) or not path or path != path.strip() or "\\x00" in path:
+    if not isinstance(path, str) or not path or path != path.strip() or "\x00" in path:
         raise ValueError("Paths must be non-empty relative paths")
-    normalized = path.replace("\\\\", "/")
+    normalized = path.replace("\\", "/")
     if normalized.startswith("/") or (len(normalized) > 1 and normalized[1] == ":"):
         raise ValueError("Absolute paths are not allowed")
     if any(part in ("", ".", "..") for part in normalized.split("/")):
@@ -30,6 +30,18 @@ def _canonicalize_mapping(mapping: dict, *, contents: bool) -> dict:
             raise TypeError("All file contents must be strings")
         canonical[key] = value
     return canonical
+
+
+def _reject_cross_mapping_aliases(*mappings: dict) -> None:
+    """Reject different raw spellings for one canonical path across inputs."""
+    spellings: dict[str, str] = {}
+    for mapping in mappings:
+        for raw_path in mapping:
+            canonical = _canonical_path(raw_path)
+            previous = spellings.get(canonical)
+            if previous is not None and previous != raw_path:
+                raise ValueError("Different path spellings refer to the same file")
+            spellings[canonical] = raw_path
 
 
 def content_sha256(content: str) -> str:
@@ -51,6 +63,7 @@ def build_file_change_preflight(
     if not proposed_changes:
         raise ValueError("proposed_changes must not be empty")
 
+    _reject_cross_mapping_aliases(current_files, proposed_changes, expected_sha256)
     current = _canonicalize_mapping(current_files, contents=True)
     proposed = _canonicalize_mapping(proposed_changes, contents=True)
     expected = _canonicalize_mapping(expected_sha256, contents=False)
