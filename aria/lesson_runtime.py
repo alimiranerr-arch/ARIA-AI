@@ -77,6 +77,7 @@ class OllamaLessonLearner:
             "concept": lesson.get("concept"),
             "explanation": lesson.get("explanation"),
             "examples": lesson.get("examples", []),
+            "previously_mastered_knowledge": lesson.get("previously_mastered_knowledge", []),
             "questions": [{"question_id": q["question_id"], "prompt": q["prompt"]}
                           for q in questions],
         }
