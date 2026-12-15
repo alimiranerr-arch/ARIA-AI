@@ -32,8 +32,11 @@ def _python_imports(source: str) -> list[tuple[str, str | None]]:
         if isinstance(node, ast.Import):
             found.extend((alias.name, None) for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            found.extend((node.module, alias.name) for alias in node.names if alias.name != "*")
-            found.append((node.module, None))
+            imported_names = [alias.name for alias in node.names if alias.name != "*"]
+            if imported_names:
+                found.extend((node.module, name) for name in imported_names)
+            else:
+                found.append((node.module, None))
     return found
 
 
