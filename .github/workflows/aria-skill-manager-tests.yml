@@ -18,6 +18,7 @@ on:
       - "aria/learning_stage.py"
       - "aria/code_intelligence.py"
       - "aria/code_generation.py"
+      - "aria/code_evaluation.py"
       - "aria/sandbox.py"
       - "tests/test_agent_*.py"
       - "tests/test_skill_manager.py"
@@ -30,6 +31,7 @@ on:
       - "tests/test_learning_stage.py"
       - "tests/test_code_intelligence.py"
       - "tests/test_code_generation.py"
+      - "tests/test_code_evaluation.py"
       - "tests/test_sandbox.py"
       - ".github/workflows/aria-skill-manager-tests.yml"
   pull_request:
@@ -48,6 +50,7 @@ on:
       - "aria/learning_stage.py"
       - "aria/code_intelligence.py"
       - "aria/code_generation.py"
+      - "aria/code_evaluation.py"
       - "aria/sandbox.py"
       - "tests/test_learning_curriculum.py"
       - "tests/test_code_task_pack.py"
@@ -55,6 +58,7 @@ on:
       - "tests/test_learning_engine.py"
       - "tests/test_code_intelligence.py"
       - "tests/test_code_generation.py"
+      - "tests/test_code_evaluation.py"
       - "tests/test_sandbox.py"
       - "tests/test_agent_*.py"
       - "tests/test_skill_manager.py"
@@ -95,4 +99,5 @@ jobs:
           tests/test_learning_stage.py
           tests/test_code_intelligence.py
           tests/test_code_generation.py
+          tests/test_code_evaluation.py
           tests/test_sandbox.py
