@@ -182,3 +182,31 @@ def test_failed_redo_keeps_action_undone_and_retryable():
     journal.redo(task_id="task-1")
     assert journal.history[0][3] == ActionState.APPLIED.value
     assert state["value"] == "after"
+
+
+
+def test_failed_undo_keeps_action_applied_and_retryable():
+    state = {"value": "after"}
+    attempts = {"count": 0}
+    journal = ActionJournal()
+
+    def undo():
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise OSError("resource temporarily unavailable")
+        state["value"] = "before"
+
+    journal.record_success(
+        "task-1", "Edit value", Reversibility.REVERSIBLE,
+        undo=undo,
+        redo=lambda: state.update(value="after"),
+    )
+
+    with pytest.raises(OSError, match="resource temporarily unavailable"):
+        journal.undo(task_id="task-1")
+    assert journal.history[0][3] == ActionState.APPLIED.value
+    assert state["value"] == "after"
+
+    journal.undo(task_id="task-1")
+    assert journal.history[0][3] == ActionState.UNDONE.value
+    assert state["value"] == "before"
