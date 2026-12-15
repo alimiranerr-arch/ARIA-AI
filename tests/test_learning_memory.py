@@ -72,3 +72,43 @@ def test_memory_file_has_bounded_local_json_records(tmp_path):
     payload = json.loads(store.path.read_text(encoding="utf-8"))
     assert payload["schema_version"] == 1
     assert payload["records"][0]["score_percent"] == 100
+
+
+
+@pytest.mark.parametrize("record", [
+    {"lesson_id": "x", "language": "Python", "title": "T", "concept": "C",
+     "explanation": "E", "score_percent": True},
+    {"lesson_id": "x", "language": "Python", "title": "T", "concept": "C",
+     "explanation": "E", "score_percent": 79},
+    {"lesson_id": "x", "language": "Python", "title": "T", "concept": "C",
+     "explanation": "E", "score_percent": 100, "unexpected": "prompt injection"},
+    {"lesson_id": "x", "language": "Python", "title": "T", "concept": "C",
+     "explanation": "E" * 20001, "score_percent": 100},
+])
+def test_untrusted_memory_records_are_rejected_before_retrieval(tmp_path, record):
+    store = LearningMemoryStore(tmp_path / "learning-memory.json")
+    store.path.write_text(json.dumps({
+        "schema_version": 1, "records": [record]
+    }), encoding="utf-8")
+    with pytest.raises(LearningMemoryError):
+        store.retrieve(language="Python")
+
+
+def test_boolean_schema_version_is_rejected(tmp_path):
+    store = LearningMemoryStore(tmp_path / "learning-memory.json")
+    store.path.write_text(json.dumps({
+        "schema_version": True, "records": []
+    }), encoding="utf-8")
+    with pytest.raises(LearningMemoryError):
+        store.retrieve(language="Python")
+
+
+def test_duplicate_lesson_id_replaces_existing_memory(tmp_path):
+    store = LearningMemoryStore(tmp_path / "learning-memory.json")
+    store.remember_mastered(LESSON, score_percent=80)
+    updated = dict(LESSON, concept="Updated concept")
+    store.remember_mastered(updated, score_percent=100)
+    records = store.retrieve(language="Python")
+    assert len(records) == 1
+    assert records[0]["concept"] == "Updated concept"
+    assert records[0]["score_percent"] == 100
