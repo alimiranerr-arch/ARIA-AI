@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "desktop/**"
+      - "tests/test_desktop_video_learning_page.py"
       - ".github/workflows/aria-desktop-windows.yml"
   pull_request:
     paths:
