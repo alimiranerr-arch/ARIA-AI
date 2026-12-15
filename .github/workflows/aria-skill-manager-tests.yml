@@ -16,6 +16,7 @@ on:
       - "aria/learning_engine.py"
       - "aria/learning_stage.py"
       - "aria/code_intelligence.py"
+      - "aria/code_generation.py"
       - "tests/test_agent_*.py"
       - "tests/test_skill_manager.py"
       - "tests/test_agent_verification.py"
@@ -26,6 +27,7 @@ on:
       - "tests/test_learning_engine.py"
       - "tests/test_learning_stage.py"
       - "tests/test_code_intelligence.py"
+      - "tests/test_code_generation.py"
       - ".github/workflows/aria-skill-manager-tests.yml"
   pull_request:
     branches: [main]
@@ -80,3 +82,4 @@ jobs:
           tests/test_learning_engine.py
           tests/test_learning_stage.py
           tests/test_code_intelligence.py
+          tests/test_code_generation.py
