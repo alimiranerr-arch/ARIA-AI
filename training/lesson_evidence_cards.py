@@ -34,12 +34,17 @@ def build_lesson_evidence_cards(artifact: dict[str, Any]) -> dict[str, Any]:
     audits = artifact.get("review_audit")
     if not isinstance(audits, list) or not audits:
         raise LessonEvidenceError("human review audit is required")
+    reviewed_hashes = set()
     for audit in audits:
         if not isinstance(audit, dict) or any(
             not isinstance(audit.get(key), str) or not audit[key].strip()
             for key in ("record_sha256", "reviewer", "reviewed_at")
         ):
             raise LessonEvidenceError("review audit entry is incomplete")
+        digest = audit["record_sha256"]
+        if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+            raise LessonEvidenceError("review audit contains an invalid SHA-256 digest")
+        reviewed_hashes.add(digest)
     segments = artifact.get("segments")
     if not isinstance(segments, list) or not segments or len(segments) > MAX_CARDS:
         raise LessonEvidenceError("segments must be a non-empty bounded list")
@@ -61,6 +66,8 @@ def build_lesson_evidence_cards(artifact: dict[str, Any]) -> dict[str, Any]:
             raise LessonEvidenceError(f"segment {index} has invalid audio provenance")
         if not isinstance(visual_ids, list) or not all(isinstance(x, str) and x for x in visual_ids):
             raise LessonEvidenceError(f"segment {index} has invalid visual provenance")
+        if not set(audio_ids + visual_ids).issubset(reviewed_hashes):
+            raise LessonEvidenceError(f"segment {index} references records absent from the review audit")
         if segment.get("alignment_status") not in {"aligned", "audio_only_no_visual_match"}:
             raise LessonEvidenceError(f"segment {index} has invalid alignment status")
         cards.append({
