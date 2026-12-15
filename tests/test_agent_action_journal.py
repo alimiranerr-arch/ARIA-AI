@@ -279,6 +279,33 @@ def test_audit_history_is_a_read_only_snapshot_and_is_bounded():
 
 
 
+
+def test_audit_history_can_be_filtered_by_task_and_action():
+    journal = ActionJournal()
+    first_id = journal.record_success("task-a", "First", Reversibility.IRREVERSIBLE)
+    second_id = journal.record_success("task-b", "Second", Reversibility.IRREVERSIBLE)
+    journal.record_success("task-a", "Third", Reversibility.IRREVERSIBLE)
+
+    assert [event.action_id for event in journal.get_audit_history(task_id="task-a")] == [
+        first_id, journal.audit_history[2].action_id
+    ]
+    assert [event.action_id for event in journal.get_audit_history(action_id=second_id)] == [
+        second_id
+    ]
+    assert [event.task_id for event in journal.get_audit_history(
+        task_id="task-a", action_id=first_id
+    )] == ["task-a"]
+    assert journal.get_audit_history(task_id="missing") == ()
+
+
+def test_audit_history_filter_rejects_empty_identifiers():
+    journal = ActionJournal()
+    with pytest.raises(ValueError, match="task_id"):
+        journal.get_audit_history(task_id="")
+    with pytest.raises(ValueError, match="action_id"):
+        journal.get_audit_history(action_id="   ")
+
+
 def test_audit_sequence_remains_monotonic_after_old_events_are_trimmed():
     journal = ActionJournal(max_actions=1)
     for number in range(10):
