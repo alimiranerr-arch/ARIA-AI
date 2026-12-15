@@ -48,15 +48,15 @@ def detect_language(source: str, filename: Optional[str] = None,
             return spec.name
 
     text = source[:12000]
-    if re.search(r"^\\s*(from\\s+\\w+\\s+import|import\\s+\\w+|def\\s+\\w+\\s*\\()", text, re.M):
+    if re.search(r"^\s*(from\s+\w+\s+import|import\s+\w+|def\s+\w+\s*\()", text, re.M):
         return "Python"
-    if re.search(r"\\b(interface|type)\\s+\\w+|:\\s*(string|number|boolean)\\b", text):
+    if re.search(r"\b(interface|type)\s+\w+|:\s*(string|number|boolean)\b", text):
         return "TypeScript"
-    if re.search(r"\\b(public\\s+)?class\\s+\\w+\\s*\\{|\\bSystem\\.out\\.println", text):
+    if re.search(r"\b(public\s+)?class\s+\w+\s*\{|\bSystem\.out\.println", text):
         return "Java"
-    if re.search(r"\\b(func|guard|let|var)\\s+\\w+|\\bimport\\s+SwiftUI", text):
+    if re.search(r"\b(func|guard|let|var)\s+\w+|\bimport\s+SwiftUI", text):
         return "Swift"
-    if re.search(r"\\b(const|let|function)\\s+\\w+|console\\.log\\s*\\(", text):
+    if re.search(r"\b(const|let|function)\s+\w+|console\.log\s*\(", text):
         return "JavaScript"
     return None
 
@@ -82,11 +82,11 @@ def analyze_code(source: str, filename: Optional[str] = None,
         return result
 
     patterns = {
-        "Python": (r"^\\s*(?:async\\s+)?def\\s+\\w+", r"^\\s*class\\s+\\w+", r"^\\s*(?:from\\s+\\S+\\s+import|import\\s+\\S+)"),
-        "JavaScript": (r"\\bfunction\\s+\\w+|\\b(?:const|let|var)\\s+\\w+\\s*=\\s*(?:async\\s*)?\\([^)]*\\)\\s*=>", r"\\bclass\\s+\\w+", r"^\\s*import\\b"),
-        "TypeScript": (r"\\bfunction\\s+\\w+|\\b(?:const|let)\\s+\\w+\\s*=\\s*(?:async\\s*)?\\([^)]*\\)\\s*=>", r"\\bclass\\s+\\w+|\\binterface\\s+\\w+", r"^\\s*import\\b"),
-        "Java": (r"\\b(?:public|private|protected)?\\s*(?:static\\s+)?[\\w<>\\[\\]]+\\s+\\w+\\s*\\([^;]*\\)\\s*\\{", r"\\bclass\\s+\\w+", r"^\\s*import\\s+"),
-        "Swift": (r"^\\s*(?:public\\s+|private\\s+)?func\\s+\\w+", r"^\\s*(?:class|struct|enum)\\s+\\w+", r"^\\s*import\\s+"),
+        "Python": (r"^\s*(?:async\s+)?def\s+\w+", r"^\s*class\s+\w+", r"^\s*(?:from\s+\S+\s+import|import\s+\S+)"),
+        "JavaScript": (r"\bfunction\s+\w+|\b(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?\([^)]*\)\s*=>", r"\bclass\s+\w+", r"^\s*import\b"),
+        "TypeScript": (r"\bfunction\s+\w+|\b(?:const|let)\s+\w+\s*=\s*(?:async\s*)?\([^)]*\)\s*=>", r"\bclass\s+\w+|\binterface\s+\w+", r"^\s*import\b"),
+        "Java": (r"\b(?:public|private|protected)?\s*(?:static\s+)?[\w<>\[\]]+\s+\w+\s*\([^;]*\)\s*\{", r"\bclass\s+\w+", r"^\s*import\s+"),
+        "Swift": (r"^\s*(?:public\s+|private\s+)?func\s+\w+", r"^\s*(?:class|struct|enum)\s+\w+", r"^\s*import\s+"),
     }
     function_re, class_re, import_re = patterns[language]
     result["function_count"] = sum(bool(re.search(function_re, line)) for line in lines)
