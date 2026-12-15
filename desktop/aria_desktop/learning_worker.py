@@ -7,6 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import QThread, Signal
 
 from aria.lesson_runtime import LessonSession, OllamaLessonLearner
+from aria.learning_memory import LearningMemoryStore
 
 
 class LearningWorker(QThread):
@@ -24,7 +25,8 @@ class LearningWorker(QThread):
     def run(self) -> None:
         try:
             learner = OllamaLessonLearner(self.model_name, endpoint=self.endpoint)
-            session = LessonSession(learner)
+            memory = LearningMemoryStore(self.report_path.parent / "learning-memory.json")
+            session = LessonSession(learner, memory_store=memory)
             results = session.run_pack(self.pack_path, model_name=self.model_name)
             report = {
                 "schema_version": 1,
