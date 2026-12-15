@@ -14,8 +14,10 @@ def _artifact():
         "schema_version": 1,
         "artifact_type": "approved_audio_visual_alignment",
         "source_id": "course-1",
-        "review_audit": [{"record_sha256": "a" * 64, "reviewer": "reviewer",
-                          "reviewed_at": "2026-12-15T10:00:00Z"}],
+        "review_audit": [
+            {"record_sha256": "a" * 64, "reviewer": "reviewer", "reviewed_at": "2026-12-15T10:00:00Z"},
+            {"record_sha256": "b" * 64, "reviewer": "reviewer", "reviewed_at": "2026-12-15T10:00:00Z"},
+        ],
         "segments": [{
             "source_id": "course-1", "start_ms": 100, "end_ms": 900,
             "transcript": "A variable stores a value.",
@@ -72,3 +74,17 @@ def test_rejects_symlink_input(tmp_path):
     link.symlink_to(source)
     with pytest.raises(LessonEvidenceError, match="regular file"):
         export_lesson_evidence_cards(link, tmp_path / "out.json")
+
+
+def test_rejects_segment_record_not_covered_by_review_audit():
+    artifact = _artifact()
+    artifact["segments"][0]["visual_record_ids"] = ["c" * 64]
+    with pytest.raises(LessonEvidenceError, match="absent from the review audit"):
+        build_lesson_evidence_cards(artifact)
+
+
+def test_rejects_malformed_review_digest():
+    artifact = _artifact()
+    artifact["review_audit"][0]["record_sha256"] = "not-a-digest"
+    with pytest.raises(LessonEvidenceError, match="invalid SHA-256"):
+        build_lesson_evidence_cards(artifact)
