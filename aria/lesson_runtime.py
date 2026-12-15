@@ -133,19 +133,41 @@ class LessonSessionResult:
 
 
 class LessonSession:
-    """Load authored lessons, teach a model, assess it, and record evidence."""
+    """Load authored lessons, teach a model, assess it, and retain mastered knowledge."""
 
-    def __init__(self, learner: LessonLearner, *, pass_percent: int = 80,\n                 memory_store: LearningMemoryStore | None = None) -> None:
+    def __init__(
+        self,
+        learner: LessonLearner,
+        *,
+        pass_percent: int = 80,
+        memory_store: LearningMemoryStore | None = None,
+    ) -> None:
         if not hasattr(learner, "answer_lesson"):
             raise TypeError("learner must implement answer_lesson")
         self.learner = learner
-        self.engine = LearningEngine(pass_percent=pass_percent)\n        self.memory_store = memory_store
+        self.engine = LearningEngine(pass_percent=pass_percent)
+        self.memory_store = memory_store
 
     def run_lesson(self, lesson_data: dict[str, Any], *, model_name: str) -> LessonSessionResult:
         lesson = self.engine.add_lesson(lesson_data)
         public_lesson = self.engine.teach(lesson.lesson_id)
+        if self.memory_store is not None:
+            public_lesson["previously_mastered_knowledge"] = self.memory_store.retrieve(
+                language=lesson.language
+            )
         answers = self.learner.answer_lesson(public_lesson)
         assessment: Assessment = self.engine.assess(lesson.lesson_id, answers)
+        if assessment.passed and self.memory_store is not None:
+            self.memory_store.remember_mastered(
+                {
+                    "lesson_id": lesson.lesson_id,
+                    "language": lesson.language,
+                    "title": lesson.title,
+                    "concept": lesson.concept,
+                    "explanation": lesson.explanation,
+                },
+                score_percent=assessment.score_percent,
+            )
         return LessonSessionResult(
             lesson_id=lesson.lesson_id,
             language=lesson.language,
