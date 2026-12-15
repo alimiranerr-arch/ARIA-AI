@@ -130,3 +130,31 @@ def test_explicitly_rejected_records_are_excluded_after_review(tmp_path):
     result = build_approved_alignment(path)
     assert len(result["segments"]) == 1
     assert result["segments"][0]["transcript"] == "Approved transcript."
+
+
+def test_rejects_report_not_marked_human_review_complete(tmp_path):
+    path = tmp_path / "review.json"
+    _write(path, [_approved(_record("audio", "Transcript.", 0, 1000))])
+    report = json.loads(path.read_text(encoding="utf-8"))
+    report["status"] = "pending_human_review"
+    path.write_text(json.dumps(report), encoding="utf-8")
+    with pytest.raises(ApprovedAlignmentError, match="full report"):
+        build_approved_alignment(path)
+
+
+def test_rejects_audit_without_rationale_or_timestamp(tmp_path):
+    path = tmp_path / "review.json"
+    item = _approved(_record("audio", "Transcript.", 0, 1000))
+    item["review_audit"].pop("rationale")
+    _write(path, [item])
+    with pytest.raises(ApprovedAlignmentError, match="review rationale"):
+        build_approved_alignment(path)
+
+
+def test_rejects_non_boolean_review_checks(tmp_path):
+    path = tmp_path / "review.json"
+    item = _approved(_record("audio", "Transcript.", 0, 1000))
+    item["review_audit"]["rights_verified"] = 1
+    _write(path, [item])
+    with pytest.raises(ApprovedAlignmentError, match="check values"):
+        build_approved_alignment(path)
