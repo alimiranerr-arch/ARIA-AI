@@ -28,7 +28,7 @@ jobs:
       - name: Test safe desktop message rendering
         run: |
           python -m pip install pytest
-          python -m pytest -q tests/test_desktop_message_rendering.py
+          python -m pytest -q tests/test_desktop_message_rendering.py tests/test_desktop_learning_page.py
       - name: Build application
         run: pyinstaller --noconfirm --clean --windowed --name ARIA --paths desktop desktop/aria_desktop/main.py
       - name: Install Inno Setup
