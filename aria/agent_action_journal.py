@@ -62,6 +62,7 @@ class ActionJournal:
         self._max_actions = max_actions
         self._records: list[ActionRecord] = []
         self._events: list[AuditEvent] = []
+        self._next_event_sequence = 1
         self._lock = RLock()
         self._busy = False
 
@@ -151,26 +152,19 @@ class ActionJournal:
         self, record: ActionRecord, event: str, *, detail: str | None = None
     ) -> None:
         self._events.append(AuditEvent(
-            sequence=len(self._events) + 1,
+            sequence=self._next_event_sequence,
             action_id=record.action_id,
             task_id=record.task_id,
             event=event,
             state=record.state.value,
             detail=detail,
         ))
-        # Keep audit storage bounded just like action storage. This is process-local
-        # diagnostic history, not a durable or tamper-proof security log.
+        self._next_event_sequence += 1
+        # Keep audit storage bounded just like action storage. Sequence numbers
+        # remain monotonic even after older diagnostic events are discarded.
         limit = self._max_actions * 8
         if len(self._events) > limit:
             self._events.pop(0)
-            self._events = [
-                AuditEvent(
-                    sequence=index + 1, action_id=item.action_id,
-                    task_id=item.task_id, event=item.event,
-                    state=item.state, detail=item.detail,
-                )
-                for index, item in enumerate(self._events)
-            ]
 
     @property
     def audit_history(self) -> tuple[AuditEvent, ...]:
