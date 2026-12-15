@@ -61,7 +61,7 @@ def test_builds_alignment_only_from_fully_approved_records(tmp_path):
 def test_rejects_pending_or_missing_audit_record(tmp_path):
     path = tmp_path / "review.json"
     _write(path, [_record("audio", "Transcript.", 0, 1000)])
-    with pytest.raises(ApprovedAlignmentError, match="not approved"):
+    with pytest.raises(ApprovedAlignmentError, match="not been reviewed"):
         build_approved_alignment(path)
 
 
