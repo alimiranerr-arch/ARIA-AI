@@ -22,8 +22,8 @@ def qapp():
 
 def test_desktop_exposes_programming_learning_page(qapp):
     window = MainWindow()
-    assert window.pages.count() == 4
-    assert len(window.nav_buttons) == 4
+    assert window.pages.count() == 5
+    assert len(window.nav_buttons) == 5
     window.navigate(2)
     assert window.pages.currentIndex() == 2
     assert window.learning_model.text() == "qwen2.5-coder:7b"
