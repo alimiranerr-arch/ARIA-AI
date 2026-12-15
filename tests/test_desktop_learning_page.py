@@ -12,6 +12,7 @@ import pytest
 from PySide6.QtWidgets import QApplication, QLabel
 
 from aria_desktop.main import MainWindow
+from aria_desktop.video_learning_page import VideoLearningPage
 
 
 @pytest.fixture(scope="session")
@@ -24,6 +25,9 @@ def test_desktop_exposes_programming_learning_page(qapp):
     window = MainWindow()
     assert window.pages.count() == 5
     assert len(window.nav_buttons) == 5
+    assert isinstance(window.pages.widget(3), VideoLearningPage)
+    window.navigate(3)
+    assert window.pages.currentIndex() == 3
     window.navigate(2)
     assert window.pages.currentIndex() == 2
     assert window.learning_model.text() == "qwen2.5-coder:7b"
