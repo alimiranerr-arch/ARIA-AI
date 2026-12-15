@@ -60,6 +60,7 @@ def validate_curriculum(data: Any) -> None:
     if not isinstance(courses, list):
         raise CurriculumError("courses must be a list")
     seen_urls: set[str] = set()
+    course_by_url: dict[str, dict[str, Any]] = {}
     verified_urls: set[str] = set()
     verified_language_counts: dict[str, int] = {}
     for index, course in enumerate(courses):
@@ -74,6 +75,7 @@ def validate_curriculum(data: Any) -> None:
         if url in seen_urls:
             raise CurriculumError("Duplicate tutorial URLs are not allowed")
         seen_urls.add(url)
+        course_by_url[url] = course
         if course.get("source_metadata_verified") is True:
             verified_urls.add(url)
             verified_language_counts[language] = verified_language_counts.get(language, 0) + 1
@@ -111,6 +113,12 @@ def validate_curriculum(data: Any) -> None:
                 raise CurriculumError("Each language must have exactly 4 videos per batch")
             if any(url not in seen_urls for url in urls):
                 raise CurriculumError("Batch videos must reference registered course URLs")
+            for url in urls:
+                course = course_by_url[url]
+                if course.get("source_metadata_verified") is not True:
+                    raise CurriculumError("Batch videos require verified source metadata")
+                if course.get("language") != name:
+                    raise CurriculumError("Batch video language must match its registered course language")
             if len(set(urls)) != 4 or batch_urls.intersection(urls):
                 raise CurriculumError("Batch videos must be distinct")
             batch_urls.update(urls)
