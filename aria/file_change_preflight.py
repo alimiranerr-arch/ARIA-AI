@@ -10,9 +10,9 @@ from typing import Any
 
 
 def _validate_relative_path(path: str) -> None:
-    if not isinstance(path, str) or not path or path != path.strip() or "\\x00" in path:
+    if not isinstance(path, str) or not path or path != path.strip() or "\x00" in path:
         raise ValueError("Paths must be non-empty relative paths")
-    normalized = path.replace("\\\\", "/")
+    normalized = path.replace("\\", "/")
     if normalized.startswith("/") or (len(normalized) > 1 and normalized[1] == ":"):
         raise ValueError("Absolute paths are not allowed")
     if any(part in ("", ".", "..") for part in normalized.split("/")):
@@ -30,11 +30,7 @@ def build_file_change_preflight(
     proposed_changes: dict[str, str],
     expected_sha256: dict[str, str | None],
 ) -> dict[str, Any]:
-    """Return conflicts and a write plan without mutating any input.
-
-    For each changed path, expected_sha256 must contain the observed baseline
-    digest, or None when the file is expected not to exist.
-    """
+    """Return conflicts and a write plan without mutating any input."""
     if not isinstance(current_files, dict) or not isinstance(proposed_changes, dict):
         raise TypeError("current_files and proposed_changes must be dictionaries")
     if not isinstance(expected_sha256, dict):
