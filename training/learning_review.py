@@ -35,7 +35,7 @@ def review_learning_record(
         raise ValueError("reviewer is required")
     if not isinstance(rationale, str) or not rationale.strip():
         raise ValueError("review rationale is required")
-    if decision not in {"approved", "rejected"}:
+    if not isinstance(decision, str) or decision not in {"approved", "rejected"}:
         raise ValueError("decision must be approved or rejected")
     if type(rights_verified) is not bool or type(content_verified) is not bool:
         raise ValueError("review checks must be explicit booleans")
