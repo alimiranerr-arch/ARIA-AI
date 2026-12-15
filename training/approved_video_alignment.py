@@ -34,17 +34,21 @@ def build_approved_alignment(report_path: str | Path, *, tolerance_ms: int = 750
     for index, item in enumerate(report["records"]):
         data = item.get("record", item) if isinstance(item, dict) else item
         record = _record_from_dict(data)
-        if record.decision != "approved" or not record.approved_for_training:
-            raise ApprovedAlignmentError(f"record {index} is not approved")
+        if record.decision not in {"approved", "rejected"}:
+            raise ApprovedAlignmentError(f"record {index} has not been reviewed")
+        if record.approved_for_training != (record.decision == "approved"):
+            raise ApprovedAlignmentError(f"record {index} has inconsistent approval state")
         if not record.upstream_sources_reviewed:
             raise ApprovedAlignmentError(f"record {index} lacks reviewed provenance")
         audit = item.get("review_audit") if isinstance(item, dict) else None
         if not isinstance(audit, dict):
             raise ApprovedAlignmentError(f"record {index} has no human review audit")
-        if audit.get("rights_verified") is not True or audit.get("content_verified") is not True:
-            raise ApprovedAlignmentError(f"record {index} lacks complete review checks")
         if not isinstance(audit.get("reviewer"), str) or not audit["reviewer"].strip():
             raise ApprovedAlignmentError(f"record {index} has no reviewer identity")
+        if record.decision == "rejected":
+            continue
+        if audit.get("rights_verified") is not True or audit.get("content_verified") is not True:
+            raise ApprovedAlignmentError(f"record {index} lacks complete review checks")
         audits.append({
             "record_sha256": record.content_sha256,
             "reviewer": audit["reviewer"],
