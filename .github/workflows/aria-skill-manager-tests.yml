@@ -16,6 +16,7 @@ on:
       - "aria/code_task_pack.py"
       - "aria/learning_engine.py"
       - "aria/lesson_runtime.py"
+      - "training/run_lesson_session.py"
       - "aria/learning_stage.py"
       - "docs/learning/foundations_stage_001.json"
       - "aria/code_intelligence.py"
@@ -31,6 +32,7 @@ on:
       - "tests/test_learning_curriculum.py"
       - "tests/test_learning_engine.py"
       - "tests/test_lesson_runtime.py"
+      - "tests/test_run_lesson_session.py"
       - "tests/test_foundation_lesson_pack.py"
       - "tests/test_learning_stage.py"
       - "tests/test_code_intelligence.py"
@@ -105,6 +107,7 @@ jobs:
           tests/test_code_task_pack.py
           tests/test_learning_engine.py
           tests/test_lesson_runtime.py
+          tests/test_run_lesson_session.py
           tests/test_foundation_lesson_pack.py
           tests/test_learning_stage.py
           tests/test_code_intelligence.py
