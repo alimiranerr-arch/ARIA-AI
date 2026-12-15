@@ -6,10 +6,10 @@ from aria.test_suggestions import suggest_python_tests
 class TestSuggestionTests(unittest.TestCase):
     def test_suggests_cases_from_function_structure(self):
         source = (
-            "def calculate(value, limit=10):\\n"
-            "    if value > limit:\\n"
-            "        raise ValueError('too large')\\n"
-            "    return value\\n"
+            "def calculate(value, limit=10):\n"
+            "    if value > limit:\n"
+            "        raise ValueError('too large')\n"
+            "    return value\n"
         )
         result = suggest_python_tests(source)
         self.assertTrue(result["valid_syntax"])
@@ -24,7 +24,7 @@ class TestSuggestionTests(unittest.TestCase):
         self.assertIn("error_behavior", names)
 
     def test_async_function_is_detected(self):
-        result = suggest_python_tests("async def fetch(url):\\n    return url")
+        result = suggest_python_tests("async def fetch(url):\n    return url")
         self.assertTrue(result["suggestions"][0]["async"])
 
     def test_syntax_error_is_reported(self):
