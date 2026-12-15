@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from hashlib import sha256
 import os
 import tempfile
 from dataclasses import fields
@@ -36,8 +37,9 @@ def _record_from_dict(value: Any) -> LearningRecord:
         raise VideoReviewStoreError("learning record is malformed") from exc
     if not isinstance(record.content, str) or not record.content.strip():
         raise VideoReviewStoreError("record content is invalid")
-    if not isinstance(record.content_sha256, str) or len(record.content_sha256) != 64:
-        raise VideoReviewStoreError("record content hash is invalid")
+    if (not isinstance(record.content_sha256, str)
+        or record.content_sha256 != sha256(record.content.strip().encode("utf-8")).hexdigest()):
+        raise VideoReviewStoreError("record content hash does not match its content")
     return record
 
 
