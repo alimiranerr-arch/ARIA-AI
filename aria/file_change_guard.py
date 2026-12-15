@@ -37,9 +37,9 @@ class FileChangeGuard:
 
     @staticmethod
     def _validate_path(path: str) -> None:
-        if not isinstance(path, str) or not path or path != path.strip() or "\\x00" in path:
+        if not isinstance(path, str) or not path or path != path.strip() or "\x00" in path:
             raise ValueError("File paths must be non-empty relative paths")
-        normalized = path.replace("\\\\", "/")
+        normalized = path.replace("\\", "/")
         if normalized.startswith("/") or (len(normalized) >= 2 and normalized[1] == ":"):
             raise ValueError("Absolute paths are not allowed")
         parts = normalized.split("/")
