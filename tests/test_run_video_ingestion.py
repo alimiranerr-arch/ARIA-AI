@@ -24,9 +24,10 @@ def test_cli_requires_explicit_authorization(tmp_path):
     video = tmp_path / "sample.mp4"
     video.write_bytes(b"video")
     with pytest.raises(SystemExit) as exc:
-        run_video_ingestion.main(_args(video, tmp_path / "out.json", tmp_path / "frames")[0:2]
-                                 + _args(video, tmp_path / "out.json", tmp_path / "frames")[2:3]
-                                 + _args(video, tmp_path / "out.json", tmp_path / "frames")[3:])
+        run_video_ingestion.main([
+            item for item in _args(video, tmp_path / "out.json", tmp_path / "frames")
+            if item != "--authorized"
+        ])
     assert exc.value.code == 2
 
 
