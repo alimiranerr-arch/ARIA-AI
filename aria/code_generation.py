@@ -101,11 +101,11 @@ class CodeGenerationService:
                 diagnostics=tuple(blockers),
                 requirements=requirements,
             )
+            attempts += 1
             if repaired == source:
                 blockers.append("Repair adapter returned unchanged source.")
                 break
             source = repaired
-            attempts += 1
 
         return GenerationResult(
             language=normalized,
