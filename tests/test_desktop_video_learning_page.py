@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "desktop"))
 from PySide6.QtWidgets import QApplication
 
 from aria.learning_records import create_learning_record
+from aria_desktop import video_learning_page
 from aria_desktop.video_learning_page import VideoLearningPage, VideoReviewPanel
 
 
@@ -138,3 +139,51 @@ def test_review_panel_requires_reviewer_and_rationale(tmp_path):
     panel.load_report(path)
     panel.review_selected("rejected")
     assert "zorunludur" in panel.review_status.text()
+
+
+def test_review_panel_exports_alignment_without_training(tmp_path, monkeypatch):
+    _app()
+    path = tmp_path / "review.json"
+    audio = create_learning_record(
+        source_type="audio", source_id="course-01", title="Python lesson",
+        content="Explains variables.", source_url="https://example.org/course",
+        license_name="Permission granted", language="en",
+        start_ms=1000, end_ms=2500, processing_provenance=["stt:test:v1"],
+    ).to_dict()
+    visual = create_learning_record(
+        source_type="video", source_id="course-01", title="Python lesson",
+        content="Editor displays a variable.", source_url="https://example.org/course",
+        license_name="Permission granted", language="en",
+        start_ms=1500, end_ms=1500, processing_provenance=["vision:test:v1"],
+    ).to_dict()
+    def approved(record):
+        record.update({
+            "decision": "approved", "approved_for_training": True,
+            "upstream_sources_reviewed": True,
+        })
+        return {
+            "record": record,
+            "review_audit": {
+                "reviewer": "Human reviewer",
+                "reviewed_at": "2026-12-15T10:00:00+00:00",
+                "rationale": "Verified.",
+                "rights_verified": True, "content_verified": True,
+            },
+        }
+    path.write_text(json.dumps({
+        "schema_version": 1, "status": "human_review_complete",
+        "training_performed": False,
+        "records": [approved(audio), approved(visual)], "frames": [],
+    }), encoding="utf-8")
+    output = tmp_path / "aligned.json"
+    monkeypatch.setattr(
+        video_learning_page.QFileDialog, "getSaveFileName",
+        lambda *args, **kwargs: (str(output), "ARIA alignment reports (*.json)"),
+    )
+    panel = VideoReviewPanel()
+    panel.load_report(path)
+    panel.export_alignment()
+    saved = json.loads(output.read_text(encoding="utf-8"))
+    assert saved["segments"][0]["alignment_status"] == "aligned"
+    assert saved["training_performed"] is False
+    assert "model eğitimi yapılmadı" in panel.review_status.text()
