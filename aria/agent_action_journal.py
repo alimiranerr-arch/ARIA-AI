@@ -107,7 +107,9 @@ class ActionJournal:
             if not candidates:
                 error = UndoUnavailable if target is ActionState.UNDONE else RedoUnavailable
                 raise error("No matching action is available")
-            record = candidates[-1]
+            # Undo walks newest-to-oldest; redo must replay oldest-to-newest
+            # so dependent changes are restored in their original order.
+            record = candidates[-1] if target is ActionState.UNDONE else candidates[0]
             if target is ActionState.UNDONE:
                 if record.reversibility is not Reversibility.REVERSIBLE or record.undo is None:
                     raise UndoUnavailable("The latest action is not safely reversible")
