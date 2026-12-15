@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -10,7 +11,8 @@ sys.path.insert(0, str(ROOT / "desktop"))
 
 from PySide6.QtWidgets import QApplication
 
-from aria_desktop.video_learning_page import VideoLearningPage
+from aria.learning_records import create_learning_record
+from aria_desktop.video_learning_page import VideoLearningPage, VideoReviewPanel
 
 
 def _app():
@@ -27,6 +29,22 @@ def _valid_form(page, video):
     page.duration.setText("120")
     page.whisper_model.setText("small")
     page.vision_model.setText("llava")
+
+
+def _report(path):
+    record = create_learning_record(
+        source_type="audio", source_id="course-01", title="Python lesson",
+        content="A transcript segment.", source_url="https://example.org/course",
+        license_name="Permission granted", language="en",
+        start_ms=1000, end_ms=2000, processing_provenance=["stt:test:1"],
+    )
+    path.write_text(json.dumps({
+        "schema_version": 1,
+        "status": "pending_human_review",
+        "training_performed": False,
+        "records": [record.to_dict()],
+        "frames": [],
+    }), encoding="utf-8")
 
 
 def test_video_page_requires_explicit_permission(tmp_path):
@@ -77,3 +95,46 @@ def test_video_page_rejects_invalid_duration(tmp_path):
     page._start()
     assert "1–600" in page.status.toPlainText()
     assert page.worker is None
+
+
+def test_review_panel_loads_and_approves_a_record(tmp_path):
+    _app()
+    path = tmp_path / "review.json"
+    _report(path)
+    panel = VideoReviewPanel()
+    panel.load_report(path)
+    panel.reviewer.setText("Human reviewer")
+    panel.rationale.setText("Rights and transcript checked.")
+    panel.rights_verified.setChecked(True)
+    panel.content_verified.setChecked(True)
+    panel.review_selected("approved")
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["records"][0]["record"]["decision"] == "approved"
+    assert saved["records"][0]["review_audit"]["reviewer"] == "Human reviewer"
+    assert saved["training_performed"] is False
+    assert "Kalıcı model eğitimi başlatılmadı" in panel.review_status.text()
+
+
+def test_review_panel_blocks_approval_without_both_checks(tmp_path):
+    _app()
+    path = tmp_path / "review.json"
+    _report(path)
+    panel = VideoReviewPanel()
+    panel.load_report(path)
+    panel.reviewer.setText("Human reviewer")
+    panel.rationale.setText("Checked.")
+    panel.rights_verified.setChecked(True)
+    panel.review_selected("approved")
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["records"][0]["decision"] == "pending"
+    assert "verified usage rights" in panel.review_status.text()
+
+
+def test_review_panel_requires_reviewer_and_rationale(tmp_path):
+    _app()
+    path = tmp_path / "review.json"
+    _report(path)
+    panel = VideoReviewPanel()
+    panel.load_report(path)
+    panel.review_selected("rejected")
+    assert "zorunludur" in panel.review_status.text()
