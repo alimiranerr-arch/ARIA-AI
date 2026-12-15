@@ -48,6 +48,22 @@ def test_missing_task_prompt_is_rejected():
         validate_task_pack(data)
 
 
+@pytest.mark.parametrize("bad_language", [None, 7, [], {}])
+def test_non_string_language_is_rejected_cleanly(bad_language):
+    data = sample()
+    data["languages"][0]["language"] = bad_language
+    with pytest.raises(TaskPackError, match="Language name must be a string"):
+        validate_task_pack(data)
+
+
+@pytest.mark.parametrize("bad_group", [None, [], "Python"])
+def test_non_object_language_group_is_rejected(bad_group):
+    data = sample()
+    data["languages"][0] = bad_group
+    with pytest.raises(TaskPackError, match="language group must be an object"):
+        validate_task_pack(data)
+
+
 def test_real_stage_one_task_pack_is_valid():
     data = load_task_pack("docs/learning/code_tasks_stage_001.json")
     assert validate_task_pack(data) == {"Python": 4, "JavaScript": 4}
