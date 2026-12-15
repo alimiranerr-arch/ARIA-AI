@@ -48,6 +48,15 @@ class CodeGenerationTests(unittest.TestCase):
         self.assertFalse(result.ready_for_review)
         self.assertIsNone(result.analysis.valid_syntax)
 
+
+    def test_dynamic_python_code_blocks_review_readiness(self):
+        service = CodeGenerationService(FakeAdapter("value = eval(user_input)"))
+        result = service.generate(
+            language="Python", task="Parse input", requirements=("Avoid unsafe dynamic execution",)
+        )
+        self.assertFalse(result.ready_for_review)
+        self.assertTrue(any("Dynamic code" in item for item in result.blockers))
+
     def test_unsupported_language_is_rejected_before_adapter(self):
         with self.assertRaises(GenerationError):
             CodeGenerationService(FakeAdapter("x")).generate(
