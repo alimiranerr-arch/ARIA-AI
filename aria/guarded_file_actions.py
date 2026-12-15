@@ -55,16 +55,34 @@ def apply_approved_file_change(
         guard.record_adapter_result(transaction_id, success=False)
         raise
 
-    guard.record_adapter_result(
-        transaction_id, success=True, observed_digest=payload_digest
-    )
-    action_id = journal.record_success(
-        task_id,
-        description,
-        Reversibility.REVERSIBLE,
-        undo=callbacks[0],
-        redo=callbacks[1],
-    )
+    try:
+        guard.record_adapter_result(
+            transaction_id, success=True, observed_digest=payload_digest
+        )
+        action_id = journal.record_success(
+            task_id,
+            description,
+            Reversibility.REVERSIBLE,
+            undo=callbacks[0],
+            redo=callbacks[1],
+        )
+    except Exception as registration_error:
+        # The adapter has already changed state. If journaling fails, compensate
+        # immediately so the caller is not left with an untracked mutation.
+        try:
+            callbacks[0]()
+        except Exception as rollback_error:
+            try:
+                if guard.status(transaction_id) == "applied":
+                    guard.record_compensation(transaction_id, success=False)
+            finally:
+                raise RuntimeError(
+                    "Action registration failed and adapter rollback also failed"
+                ) from rollback_error
+        else:
+            if guard.status(transaction_id) == "applied":
+                guard.record_compensation(transaction_id, success=True)
+        raise registration_error
     return {
         "status": "applied",
         "transaction_id": transaction_id,
