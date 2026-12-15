@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "stage_id": "stage-001-foundations",
+  "status": "authored_content_not_yet_ingested_by_runtime",
+  "source_basis": "Original ARIA-authored instructional material based on language knowledge; not represented as video-derived content.",
+  "lessons": [
+    {
+      "lesson_id": "python-foundations-001",
+      "language": "Python",
+      "title": "Python foundations: values, control flow, functions, and errors",
+      "concept": "Core Python execution model and readable program structure",
+      "explanation": "Python is dynamically typed: names refer to objects, and assignment binds a name to an object. Use descriptive identifiers and consistent indentation to define blocks. Expressions produce values; statements perform actions. if/elif/else selects a branch, while and for repeat work, and functions package reusable behavior. Parameters receive inputs and return sends a result to the caller. Lists are ordered and mutable; tuples are ordered and immutable; dictionaries map hashable keys to values; sets contain unique hashable values. Handle expected failures with narrow try/except clauses, validate inputs at boundaries, and avoid catching every exception without a recovery plan. Modules organize code; the main guard prevents script-only behavior from running when a module is imported.",
+      "examples": [
+        "def convert_km_to_m(value):\n    if not isinstance(value, (int, float)) or isinstance(value, bool):\n        raise TypeError('value must be a number')\n    return value * 1000\n\nprint(convert_km_to_m(2.5))",
+        "def find_user(users, user_id):\n    for user in users:\n        if user.get('id') == user_id:\n            return user\n    return None",
+        "try:\n    amount = float('12.5')\nexcept ValueError as exc:\n    print(f'Invalid amount: {exc}')"
+      ],
+      "questions": [
+        {"question_id":"pyf-q1","prompt":"Which keyword defines a function in Python?","accepted_answers":["def"],"explanation":"def begins a function definition."},
+        {"question_id":"pyf-q2","prompt":"Which collection stores key-value mappings?","accepted_answers":["dictionary","dict"],"explanation":"A dict maps keys to values."},
+        {"question_id":"pyf-q3","prompt":"Which statement sends a result back from a function?","accepted_answers":["return"],"explanation":"return exits the function and supplies its result."},
+        {"question_id":"pyf-q4","prompt":"Which exception clause handles a specific expected error?","accepted_answers":["except"],"explanation":"Use except with the specific exception type where possible."},
+        {"question_id":"pyf-q5","prompt":"What keyword checks whether a module is being run as the main program?","accepted_answers":["__name__"],"explanation":"The common guard compares __name__ to '__main__'."}
+      ]
+    },
+    {
+      "lesson_id": "javascript-foundations-001",
+      "language": "JavaScript",
+      "title": "JavaScript foundations: bindings, functions, objects, and asynchronous work",
+      "concept": "JavaScript values, scope, functions, object data, and event-loop basics",
+      "explanation": "JavaScript is dynamically typed and uses lexical scope. Prefer const for bindings that will not be reassigned and let for bindings that will; avoid var in modern code because its function-scoping and hoisting rules can surprise readers. Primitive values include strings, numbers, booleans, null, undefined, bigint, and symbols. Objects and arrays are reference values. Functions are first-class values and can be passed to or returned from other functions. Use strict equality (===) unless coercion is deliberate. Modules expose functionality with export and import. Promises represent eventual completion; async functions return promises, and await pauses that function until a promise settles. Handle rejected asynchronous work with try/catch. Browser DOM APIs are environment-specific and are not part of the core language specification.",
+      "examples": [
+        "function convertKmToM(value) {\n  if (typeof value !== 'number' || !Number.isFinite(value)) {\n    throw new TypeError('value must be a finite number');\n  }\n  return value * 1000;\n}",
+        "const findUser = (users, userId) => users.find(user => user.id === userId) ?? null;",
+        "async function loadProfile(url) {\n  try {\n    const response = await fetch(url);\n    if (!response.ok) throw new Error('Request failed');\n    return await response.json();\n  } catch (error) {\n    throw new Error('Could not load profile', { cause: error });\n  }\n}"
+      ],
+      "questions": [
+        {"question_id":"jsf-q1","prompt":"Which declaration creates a binding that cannot be reassigned?","accepted_answers":["const"],"explanation":"const prevents reassignment of the binding, not mutation of an object it references."},
+        {"question_id":"jsf-q2","prompt":"Which operator checks strict equality without type coercion?","accepted_answers":["==="],"explanation":"=== compares without implicit type conversion."},
+        {"question_id":"jsf-q3","prompt":"What does an async function always return?","accepted_answers":["promise","a promise"],"explanation":"An async function returns a Promise."},
+        {"question_id":"jsf-q4","prompt":"Which array method returns the first element matching a predicate, or undefined?","accepted_answers":["find"],"explanation":"Array.prototype.find returns the first matching element."},
+        {"question_id":"jsf-q5","prompt":"Which syntax waits for a promise inside an async function?","accepted_answers":["await"],"explanation":"await suspends the async function until the promise settles."}
+      ]
+    }
+  ]
+}
