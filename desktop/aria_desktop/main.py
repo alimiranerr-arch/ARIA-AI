@@ -2,7 +2,7 @@
 from __future__ import annotations
 import os, sys
 from pathlib import Path
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QStandardPaths
 from aria_desktop.message_rendering import append_plain_message
 from aria_desktop.learning_worker import LearningWorker
 from PySide6.QtWidgets import QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMainWindow, QPushButton, QStackedWidget, QTextEdit, QVBoxLayout, QWidget
@@ -85,9 +85,9 @@ class MainWindow(QMainWindow):
         if not model:
             self.learning_status.setPlainText("Önce kurulu bir Ollama model adı gir.")
             return
-        root=Path(__file__).resolve().parents[2]
-        pack=root/"docs"/"learning"/"foundations_stage_001.json"
-        report=root/"data"/"learning-session-stage-001.json"
+        bundle_root=Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parents[2]))
+        pack=bundle_root/"docs"/"learning"/"foundations_stage_001.json"
+        report=Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation))/"learning-session-stage-001.json"
         if not pack.is_file():
             self.learning_status.setPlainText(f"Ders paketi bulunamadı: {pack}")
             return
