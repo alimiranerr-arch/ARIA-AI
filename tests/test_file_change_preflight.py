@@ -56,3 +56,12 @@ def test_digest_is_stable_and_requires_text():
     assert content_sha256("hello") == content_sha256("hello")
     with pytest.raises(TypeError):
         content_sha256(123)
+
+
+def test_rejects_duplicate_paths_with_different_separator_spellings():
+    with pytest.raises(ValueError, match="same file"):
+        build_file_change_preflight(
+            {"folder\\\\app.py": "old"},
+            {"folder/app.py": "new"},
+            {"folder/app.py": content_sha256("old")},
+        )
