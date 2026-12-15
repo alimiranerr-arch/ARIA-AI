@@ -153,3 +153,32 @@ def test_redo_replays_multiple_undone_actions_in_original_order():
     assert journal.redo(task_id="task-1") == first_id
     assert journal.redo(task_id="task-1") == second_id
     assert state == ["undo-second", "undo-first", "redo-first", "redo-second"]
+
+
+def test_failed_redo_keeps_action_undone_and_retryable():
+    state = {"value": "before"}
+    attempts = {"count": 0}
+    journal = ActionJournal()
+
+    def redo():
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise OSError("resource unavailable")
+        state["value"] = "after"
+
+    journal.record_success(
+        "task-1", "Edit value", Reversibility.REVERSIBLE,
+        undo=lambda: state.update(value="before"),
+        redo=redo,
+    )
+    journal.undo(task_id="task-1")
+    assert state["value"] == "before"
+
+    with pytest.raises(OSError, match="resource unavailable"):
+        journal.redo(task_id="task-1")
+    assert journal.history[0][3] == ActionState.UNDONE.value
+    assert state["value"] == "before"
+
+    journal.redo(task_id="task-1")
+    assert journal.history[0][3] == ActionState.APPLIED.value
+    assert state["value"] == "after"
