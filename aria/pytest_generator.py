@@ -13,7 +13,7 @@ from aria.test_suggestions import suggest_python_tests
 
 
 def _safe_identifier(value: str) -> str:
-    cleaned = re.sub(r"\\W+", "_", value).strip("_").lower() or "function"
+    cleaned = re.sub(r"\W+", "_", value).strip("_").lower() or "function"
     if cleaned[0].isdigit():
         cleaned = "item_" + cleaned
     if keyword.iskeyword(cleaned):
@@ -64,7 +64,7 @@ def generate_pytest_scaffold(source: str) -> dict[str, Any]:
     return {
         "valid_syntax": True,
         "syntax_error": None,
-        "generated_code": "\\n".join(lines).rstrip() + "\\n",
+        "generated_code": "\n".join(lines).rstrip() + "\n",
         "test_count": count,
         "execution_performed": False,
         "scope": "pytest scaffold only; imports, expected values, and assertions require developer review",
