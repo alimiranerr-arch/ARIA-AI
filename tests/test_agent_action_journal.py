@@ -234,3 +234,45 @@ def test_reentrant_undo_is_blocked_without_corrupting_outer_transition():
     assert action_id == journal.history[0][0]
     assert nested_errors == ["An undo/redo operation is already running"]
     assert journal.history[0][3] == ActionState.UNDONE.value
+
+
+
+def test_audit_history_records_successful_and_failed_transitions():
+    journal = ActionJournal()
+    attempts = {"count": 0}
+
+    def fail_once():
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise OSError("temporary failure")
+
+    action_id = journal.record_success(
+        "task-audit", "Audited change", Reversibility.REVERSIBLE,
+        undo=fail_once,
+        redo=lambda: None,
+    )
+
+    with pytest.raises(OSError):
+        journal.undo(task_id="task-audit")
+    journal.undo(task_id="task-audit")
+
+    events = journal.audit_history
+    assert [event.event for event in events] == [
+        "recorded", "undo_failed", "undo_succeeded"
+    ]
+    assert all(event.action_id == action_id for event in events)
+    assert [event.sequence for event in events] == [1, 2, 3]
+    assert events[1].detail == "OSError"
+    assert events[2].state == ActionState.UNDONE.value
+
+
+def test_audit_history_is_a_read_only_snapshot_and_is_bounded():
+    journal = ActionJournal(max_actions=1)
+    journal.record_success("task-audit", "First", Reversibility.IRREVERSIBLE)
+    snapshot = journal.audit_history
+    journal.record_success("task-audit", "Second", Reversibility.IRREVERSIBLE)
+
+    assert len(snapshot) == 1
+    assert snapshot[0].event == "recorded"
+    assert len(journal.audit_history) == 2
+    assert [event.sequence for event in journal.audit_history] == [1, 2]
