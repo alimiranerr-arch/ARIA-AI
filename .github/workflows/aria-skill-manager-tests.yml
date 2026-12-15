@@ -28,6 +28,7 @@ on:
       - "training/lesson_evidence_cards.py"
       - "training/lesson_authoring_scaffold.py"
       - "training/lesson_validator.py"
+      - "training/lesson_review.py"
       - "aria/learning_stage.py"
       - "docs/learning/foundations_stage_001.json"
       - "aria/code_intelligence.py"
@@ -54,6 +55,7 @@ on:
       - "tests/test_lesson_evidence_cards.py"
       - "tests/test_lesson_authoring_scaffold.py"
       - "tests/test_lesson_validator.py"
+      - "tests/test_lesson_review.py"
       - "tests/test_run_lesson_session.py"
       - "tests/test_foundation_lesson_pack.py"
       - "tests/test_learning_stage.py"
@@ -165,6 +167,8 @@ jobs:
           tests/test_approved_video_alignment.py
           tests/test_lesson_evidence_cards.py
           tests/test_lesson_authoring_scaffold.py
+          tests/test_lesson_validator.py
+          tests/test_lesson_review.py
           tests/test_run_lesson_session.py
           tests/test_foundation_lesson_pack.py
           tests/test_learning_stage.py
