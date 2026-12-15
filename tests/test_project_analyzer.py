@@ -26,6 +26,28 @@ class ProjectAnalyzerTests(unittest.TestCase):
         result = analyze_project_files(files)
         self.assertEqual(result["local_dependencies"][0]["target"], "services/mailer.py")
 
+
+    def test_detects_circular_imports(self):
+        files = {
+            "alpha.py": "import beta\\n",
+            "beta.py": "from gamma import run\\n",
+            "gamma.py": "import alpha\\ndef run():\\n    pass\\n",
+            "independent.py": "value = 1\\n",
+        }
+        result = analyze_project_files(files)
+        self.assertEqual(
+            result["circular_dependencies"],
+            [["alpha.py", "beta.py", "gamma.py"]],
+        )
+
+    def test_reports_no_cycles_for_acyclic_project(self):
+        files = {
+            "main.py": "import helpers\\n",
+            "helpers.py": "value = 1\\n",
+        }
+        result = analyze_project_files(files)
+        self.assertEqual(result["circular_dependencies"], [])
+
     def test_non_python_files_are_still_analyzed(self):
         result = analyze_project_files({"index.js": "const value = 1;"})
         self.assertEqual(result["file_count"], 1)
