@@ -53,7 +53,8 @@ def test_executor_stops_after_first_failed_step():
         make_step("one", "run"),
         make_step("two", "run", ("one",)),
     ))
-    report = AgentExecutor(AgentKernel(registry)).execute(plan, TaskContext())
+    context = TaskContext()
+    report = AgentExecutor(AgentKernel(registry)).execute(plan, context)
     assert seen == ["one"]
     assert report.status == TaskStatus.FAILED.value
     assert len(report.steps) == 1
