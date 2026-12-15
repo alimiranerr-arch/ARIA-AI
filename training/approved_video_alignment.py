@@ -28,6 +28,8 @@ class ApprovedAlignmentError(ValueError):
 
 def build_approved_alignment(report_path: str | Path, *, tolerance_ms: int = 750) -> dict[str, Any]:
     report = load_video_review_report(report_path)
+    if report.get("status") != "human_review_complete":
+        raise ApprovedAlignmentError("the full report has not completed human review")
     audio: list[LearningRecord] = []
     visual: list[LearningRecord] = []
     audits: list[dict[str, Any]] = []
@@ -45,6 +47,12 @@ def build_approved_alignment(report_path: str | Path, *, tolerance_ms: int = 750
             raise ApprovedAlignmentError(f"record {index} has no human review audit")
         if not isinstance(audit.get("reviewer"), str) or not audit["reviewer"].strip():
             raise ApprovedAlignmentError(f"record {index} has no reviewer identity")
+        if not isinstance(audit.get("rationale"), str) or not audit["rationale"].strip():
+            raise ApprovedAlignmentError(f"record {index} has no review rationale")
+        if not isinstance(audit.get("reviewed_at"), str) or not audit["reviewed_at"].strip():
+            raise ApprovedAlignmentError(f"record {index} has no review timestamp")
+        if type(audit.get("rights_verified")) is not bool or type(audit.get("content_verified")) is not bool:
+            raise ApprovedAlignmentError(f"record {index} has invalid review check values")
         if record.decision == "rejected":
             continue
         if audit.get("rights_verified") is not True or audit.get("content_verified") is not True:
