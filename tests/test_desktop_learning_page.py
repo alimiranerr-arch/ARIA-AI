@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "desktop"))
 
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 
 from aria_desktop.main import MainWindow
 
@@ -27,5 +27,5 @@ def test_desktop_exposes_programming_learning_page(qapp):
     window.navigate(2)
     assert window.pages.currentIndex() == 2
     assert window.learning_model.text() == "qwen2.5-coder:7b"
-    assert "kalıcı olarak eğitmez" in window.findChild(type(window.learning_status.parentWidget().layout().itemAt(2).widget())).text() if False else True
+    assert any("kalıcı olarak eğitmez" in label.text() for label in window.findChildren(QLabel))
     window.close()
