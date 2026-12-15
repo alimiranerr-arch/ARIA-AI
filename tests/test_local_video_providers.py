@@ -49,7 +49,12 @@ def test_vision_provider_posts_frame_and_parses_response(tmp_path, monkeypatch):
             assert payload["images"]
             return Response()
 
-    monkeypatch.setattr(urllib.request, "build_opener", lambda *args: Opener())
+    def build_opener(*handlers):
+        assert any(isinstance(h, urllib.request.ProxyHandler) for h in handlers)
+        assert any(isinstance(h, urllib.request.HTTPRedirectHandler) for h in handlers)
+        return Opener()
+
+    monkeypatch.setattr(urllib.request, "build_opener", build_opener)
     assert provider.describe_frame(frame, timestamp_ms=1200) == "A code editor is visible."
 
 
@@ -95,3 +100,42 @@ def test_whisper_provider_validates_configuration():
         FasterWhisperSpeechProvider("small", device="tpu")
     with pytest.raises(ValueError):
         FasterWhisperSpeechProvider("small", beam_size=0)
+
+
+
+def test_no_redirect_handler_blocks_redirects():
+    from training.local_video_providers import _NoRedirectHandler
+
+    handler = _NoRedirectHandler()
+    assert handler.redirect_request(
+        None, None, 302, "Found", {}, "http://example.com/steal"
+    ) is None
+
+
+def test_whisper_provider_transcribes_timestamped_segments(monkeypatch, tmp_path):
+    import sys
+    import types
+
+    class FakeSegment:
+        start = 1.25
+        end = 2.75
+        text = "  Hello ARIA. "
+
+    class FakeModel:
+        def __init__(self, model, device, compute_type):
+            assert model == "small"
+            assert device == "cpu"
+            assert compute_type == "int8"
+
+        def transcribe(self, path, **kwargs):
+            assert kwargs["language"] == "en"
+            assert kwargs["vad_filter"] is True
+            return iter([FakeSegment()]), object()
+
+    fake_module = types.SimpleNamespace(WhisperModel=FakeModel)
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_module)
+    provider = FasterWhisperSpeechProvider("small")
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"video")
+    result = provider.transcribe(video, language="en")
+    assert result == [{"start_ms": 1250, "end_ms": 2750, "text": "Hello ARIA."}]
