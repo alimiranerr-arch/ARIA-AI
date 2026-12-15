@@ -133,7 +133,8 @@ class VideoLearningPage(QWidget):
         self.license_url = QLineEdit()
         self.language = QLineEdit("en")
         self.duration = QLineEdit("600")
-        self.whisper_model = QLineEdit()\n        self.whisper_model.setPlaceholderText("C:/models/whisper-small-ct2")
+        self.whisper_model = QLineEdit()
+        self.whisper_model.setPlaceholderText("C:/models/whisper-small-ct2")
         self.vision_model = QLineEdit("llava")
         for label, field in (
             ("Kaynak kimliği", self.source_id), ("Video başlığı", self.title),
