@@ -21,8 +21,8 @@ on:
       - "training/video_audio_alignment.py"
       - "training/video_ingestion_pipeline.py"
       - "training/local_video_providers.py"
-      - "training/video_ingestion_pipeline.py"
-      - "training/local_video_providers.py"
+      - "training/run_video_ingestion.py"
+      - "training/learning_review.py"
       - "aria/learning_stage.py"
       - "docs/learning/foundations_stage_001.json"
       - "aria/code_intelligence.py"
@@ -42,8 +42,8 @@ on:
       - "tests/test_video_audio_alignment.py"
       - "tests/test_video_ingestion_pipeline.py"
       - "tests/test_local_video_providers.py"
-      - "tests/test_video_ingestion_pipeline.py"
-      - "tests/test_local_video_providers.py"
+      - "tests/test_run_video_ingestion.py"
+      - "tests/test_learning_review.py"
       - "tests/test_run_lesson_session.py"
       - "tests/test_foundation_lesson_pack.py"
       - "tests/test_learning_stage.py"
@@ -55,42 +55,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "aria/agent_*.py"
-      - "aria/skill_manager.py"
-      - "aria/verification.py"
-      - "aria/security_center.py"
-      - "aria/task_scheduler.py"
-      - "aria/resource_manager.py"
-      - "aria/power_guard.py"
-      - "aria/learning_curriculum.py"
-      - "aria/code_task_pack.py"
-      - "aria/learning_engine.py"
-      - "aria/lesson_runtime.py"
-      - "aria/learning_memory.py"
-      - "training/video_audio_alignment.py"
-      - "aria/learning_stage.py"
-      - "aria/code_intelligence.py"
-      - "aria/code_generation.py"
-      - "aria/code_evaluation.py"
-      - "aria/sandbox.py"
-      - "tests/test_learning_curriculum.py"
       - "tests/test_code_task_pack.py"
-      - "tests/test_learning_stage.py"
-      - "tests/test_learning_engine.py"
-      - "tests/test_lesson_runtime.py"
-      - "tests/test_learning_memory.py"
-      - "tests/test_video_audio_alignment.py"
-      - "tests/test_run_lesson_session.py"
-      - "training/run_lesson_session.py"
-      - "tests/test_foundation_lesson_pack.py"
-      - "tests/test_code_intelligence.py"
-      - "docs/learning/foundations_stage_001.json"
-      - "tests/test_code_generation.py"
-      - "tests/test_code_evaluation.py"
-      - "tests/test_sandbox.py"
-      - "tests/test_agent_*.py"
-      - "tests/test_skill_manager.py"
-      - ".github/workflows/aria-skill-manager-tests.yml"
 
 jobs:
   test-agent-core:
@@ -129,6 +94,8 @@ jobs:
           tests/test_video_audio_alignment.py
           tests/test_video_ingestion_pipeline.py
           tests/test_local_video_providers.py
+          tests/test_run_video_ingestion.py
+          tests/test_learning_review.py
           tests/test_run_lesson_session.py
           tests/test_foundation_lesson_pack.py
           tests/test_learning_stage.py
