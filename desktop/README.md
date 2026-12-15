@@ -65,3 +65,9 @@ change model weights or prove durable knowledge after the session. Video
 tutorial ingestion and the full eight-video stage gate remain separate and
 incomplete. The desktop worker runs the session off the UI thread so the
 window remains responsive.
+
+Mastered lesson knowledge is retained locally in
+`learning-memory.json` beside the assessment report. Only lessons scoring at
+least 80% are added; later sessions pass previously mastered concepts back to
+the local model as retrieval context. This is durable external knowledge
+memory, not a change to the model's weights.
