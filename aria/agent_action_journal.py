@@ -172,6 +172,20 @@ class ActionJournal:
         with self._lock:
             return tuple(self._events)
 
+    def get_audit_history(
+        self, *, task_id: str | None = None, action_id: str | None = None
+    ) -> tuple[AuditEvent, ...]:
+        """Return a read-only audit snapshot, optionally scoped to a task/action."""
+        for name, value in (("task_id", task_id), ("action_id", action_id)):
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValueError(f"{name} must be non-empty when provided")
+        with self._lock:
+            return tuple(
+                event for event in self._events
+                if (task_id is None or event.task_id == task_id)
+                and (action_id is None or event.action_id == action_id)
+            )
+
     @property
     def history(self) -> tuple[tuple[str, str, str, str], ...]:
         with self._lock:
