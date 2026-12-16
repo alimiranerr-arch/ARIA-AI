@@ -6,6 +6,7 @@ from typing import Any
 from aria.ast_analysis import analyze_python_ast
 from aria.code_intelligence import analyze_code
 from aria.code_review import review_code
+from aria.language_structure import analyze_language_structure
 from aria.pytest_generator import generate_pytest_scaffold
 from aria.test_suggestions import suggest_python_tests
 
@@ -32,6 +33,7 @@ def analyze_development_task(
         "supported": overview["supported"],
         "overview": overview,
         "review": review,
+        "language_structure": analyze_language_structure(source, filename=filename, language_hint=language_hint),
         "python_ast": None,
         "test_suggestions": None,
         "pytest_scaffold": None,
