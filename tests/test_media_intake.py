@@ -44,11 +44,27 @@ def test_extract_rejects_changed_source(tmp_path, monkeypatch):
     source = tmp_path / "lesson.mp4"
     source.write_bytes(b"original")
     metadata = media_intake.VideoMetadata(
-        str(source), len(b"original"), "hash", 10.0, 640, 480, "h264", None
+        str(source), len(b"original"), hashlib.sha256(b"original").hexdigest(),
+        10.0, 640, 480, "h264", None
     )
-    source.write_bytes(b"changed")
+    source.write_bytes(b"modified")
     monkeypatch.setattr(media_intake.shutil, "which", lambda _: "/usr/bin/ffmpeg")
     with pytest.raises(ValueError, match="changed"):
+        media_intake.extract_video_assets(metadata, tmp_path / "out")
+
+
+def test_extract_rejects_same_size_content_change(tmp_path, monkeypatch):
+    source = tmp_path / "lesson.mp4"
+    original = b"original"
+    source.write_bytes(original)
+    metadata = media_intake.VideoMetadata(
+        str(source), len(original), hashlib.sha256(original).hexdigest(),
+        10.0, 640, 480, "h264", None
+    )
+    source.write_bytes(b"modified")
+    assert source.stat().st_size == metadata.size_bytes
+    monkeypatch.setattr(media_intake.shutil, "which", lambda _: "/usr/bin/ffmpeg")
+    with pytest.raises(ValueError, match="content changed"):
         media_intake.extract_video_assets(metadata, tmp_path / "out")
 
 

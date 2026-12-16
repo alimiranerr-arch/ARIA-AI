@@ -30,6 +30,15 @@ class VideoMetadata:
     audio_codec: str | None
 
 
+def _sha256_file(path: Path) -> str:
+    """Hash a file incrementally so large videos are not loaded into memory."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _run(command: list[str], timeout: int) -> subprocess.CompletedProcess[str]:
     try:
         return subprocess.run(
@@ -80,12 +89,8 @@ def inspect_video(path: str | Path) -> VideoMetadata:
     if width <= 0 or height <= 0 or width * height > 33_177_600:
         raise ValueError("Video dimensions are invalid or exceed the pixel limit")
 
-    digest = hashlib.sha256()
-    with source.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
     return VideoMetadata(
-        path=str(source), size_bytes=size, sha256=digest.hexdigest(),
+        path=str(source), size_bytes=size, sha256=_sha256_file(source),
         duration_seconds=duration, width=width, height=height,
         video_codec=video.get("codec_name"),
         audio_codec=audio.get("codec_name") if audio else None,
@@ -107,6 +112,8 @@ def extract_video_assets(
     source = Path(metadata.path).resolve(strict=True)
     if not source.is_file() or source.stat().st_size != metadata.size_bytes:
         raise ValueError("Source file changed after inspection")
+    if _sha256_file(source) != metadata.sha256:
+        raise ValueError("Source file content changed after inspection")
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("ffmpeg is required; install FFmpeg first")
