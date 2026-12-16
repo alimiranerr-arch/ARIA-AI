@@ -10,7 +10,14 @@ import json
 import os
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+
+class _RejectRedirects(HTTPRedirectHandler):
+    """Prevent a loopback request from being redirected to another host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 class LocalModelAdapterError(RuntimeError):
@@ -60,7 +67,7 @@ class LocalLessonModelAdapter:
             method="POST",
         )
         try:
-            with urlopen(request, timeout=self.timeout_seconds) as response:
+            with build_opener(_RejectRedirects()).open(request, timeout=self.timeout_seconds) as response:
                 raw = response.read(1_000_001)
         except (HTTPError, URLError, TimeoutError, OSError) as exc:
             raise LocalModelAdapterError(f"Local lesson model request failed: {exc}") from exc
