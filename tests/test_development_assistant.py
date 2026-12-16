@@ -32,6 +32,22 @@ class DevelopmentAssistantTests(unittest.TestCase):
         self.assertEqual(result["language_structure"]["language"], "JavaScript")
         self.assertFalse(result["execution_performed"])
 
+
+    def test_typescript_java_and_swift_reach_integrated_structure_reader(self):
+        cases = [
+            ("interface User {}\\nfunction loadUser() {}\\n", "User.ts", "TypeScript", "loadUser"),
+            ("public class Store { public static int count() { return 1; } }", "Store.java", "Java", "count"),
+            ("struct User {}\\nfunc greet(name: String) {}", "Main.swift", "Swift", "greet"),
+        ]
+        for source, filename, language, function_name in cases:
+            with self.subTest(language=language):
+                result = analyze_development_task(source, filename=filename)
+                self.assertEqual(result["language"], language)
+                self.assertTrue(result["language_structure"]["supported"])
+                self.assertIn(function_name, result["language_structure"]["functions"])
+                self.assertFalse(result["language_structure"]["execution_performed"])
+                self.assertIsNone(result["python_ast"])
+
     def test_unknown_language_is_reported_without_python_fallback(self):
         result = analyze_development_task("plain text without code markers")
         self.assertIsNone(result["language"])
