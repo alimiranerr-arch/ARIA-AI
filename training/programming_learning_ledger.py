@@ -80,6 +80,18 @@ def record_video_review(stage: dict[str, Any], language: str, video_number: int,
         if any(not isinstance(item, str) or not item.strip() for item in evidence_ids):
             raise ValueError("evidence_ids must contain non-empty strings")
         record["evidence_ids"] = list(dict.fromkeys(evidence_ids))
+
+    # A status label alone is not evidence. Keep the ledger from recording a
+    # reviewed/understood item unless its transcript, analysis and evidence are
+    # all present in the same record.
+    if record["viewing_status"] == "reviewed" and not (
+        record["transcript_status"] == "available"
+        and record["analysis_status"] == "completed"
+        and record["evidence_ids"]
+    ):
+        raise ValueError("A reviewed video requires a transcript, completed analysis, and evidence IDs")
+    if record["understanding_score"] is not None and not record["evidence_ids"]:
+        raise ValueError("An understanding score requires evidence IDs")
     _refresh_proficiency(stage, language)
     return stage
 
