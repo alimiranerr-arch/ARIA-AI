@@ -68,3 +68,30 @@ def test_rejects_evidence_timestamp_outside_source_segment():
     response["examples"][0]["evidence"][0]["start_ms"] = 0
     with pytest.raises(ValueError, match="do not match"):
         validate_lesson_response(packet, response)
+
+
+def test_packet_preserves_fine_grained_caption_cues():
+    record = _record(
+        cues=[
+            {"start_ms": 1000, "end_ms": 1600, "text": "A function groups"},
+            {"start_ms": 1600, "end_ms": 2500, "text": "reusable code."},
+        ]
+    )
+    packet = build_analysis_packet([record])
+    assert packet["segments"][0]["cues"][1]["start_ms"] == 1600
+
+
+def test_rejects_quote_with_timestamp_from_a_different_caption_cue():
+    record = _record(
+        cues=[
+            {"start_ms": 1000, "end_ms": 1600, "text": "A function groups"},
+            {"start_ms": 1600, "end_ms": 2500, "text": "reusable code."},
+        ]
+    )
+    packet = build_analysis_packet([record])
+    response = _response()
+    response["concepts"][0]["evidence"] = [
+        {"start_ms": 1000, "end_ms": 1500, "quote": "reusable code"}
+    ]
+    with pytest.raises(ValueError, match="do not match"):
+        validate_lesson_response(packet, response)
