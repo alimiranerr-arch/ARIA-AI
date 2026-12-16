@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "stage_number": 1,
+  "stage_name": "JavaScript + Python foundations",
+  "videos_per_language": 4,
+  "learning_claim": "none",
+  "note": "These are curated references only. No video is marked watched, transcribed, analyzed, understood, or approved for training.",
+  "languages": {
+    "JavaScript": {
+      "videos": [
+        {
+          "video_number": 1,
+          "source_id": "javascript-user-source-01",
+          "title": "User-provided JavaScript learning video",
+          "source_url": "https://youtu.be/EerdGm-ehJQ?si=FzX9WUVYsqVavegH",
+          "viewing_status": "not_started",
+          "transcript_status": "missing",
+          "analysis_status": "not_run",
+          "understanding_score": null,
+          "evidence_ids": []
+        },
+        {
+          "video_number": 2,
+          "source_id": "javascript-fcc-beginners-2024",
+          "title": "JavaScript Course for Beginners",
+          "source_url": "https://youtu.be/Zi-Q0t4gMC8",
+          "viewing_status": "not_started",
+          "transcript_status": "missing",
+          "analysis_status": "not_run",
+          "understanding_score": null,
+          "evidence_ids": []
+        },
+        {
+          "video_number": 3,
+          "source_id": "javascript-dom-intro-2025",
+          "title": "What is the JavaScript DOM?",
+          "source_url": "https://youtu.be/c6IyCwAV6BY",
+          "viewing_status": "not_started",
+          "transcript_status": "missing",
+          "analysis_status": "not_run",
+          "understanding_score": null,
+          "evidence_ids": []
+        },
+        {
+          "video_number": 4,
+          "source_id": "javascript-dom-projects-2022",
+          "title": "JavaScript DOM Manipulation - Full Course for Beginners",
+          "source_url": "https://youtu.be/5fb2aPlgoys",
+          "viewing_status": "not_started",
+          "transcript_status": "missing",
+          "analysis_status": "not_run",
+          "understanding_score": null,
+          "evidence_ids": []
+        }
+      ],
+      "professional_assessment": {
+        "status": "not_tested",
+        "score": null,
+        "evidence_ids": []
+      },
+      "proficiency_status": "not_started"
+    },
+    "Python": {
+      "videos": [
+        {
+          "video_number": 1,
+          "source_id": "python-user-source-01",
+          "title": "User-provided Python learning video",
+          "source_url": "https://youtu.be/ix9cRaBkVe0?si=nfybxEGYfv138Q_J",
+          "viewing_status": "not_started",
+          "transcript_status": "missing",
+          "analysis_status": "not_run",
+          "understanding_score": null,
+          "evidence_ids": []
+        },
+        {
+          "video_number": 2,
+          "source_id": "python-fcc-beginners-2022",
+          "title": "Python for Beginners - Full Course",
+          "source_url": "https://youtu.be/eWRfhZUzrAc",
+          "viewing_status": "not_started",
+          "transcript_status": "missing",
+          "analysis_status": "not_run",
+          "understanding_score": null,
+          "evidence_ids": []
+        },
+        {
+          "video_number": 3,
+          "source_id": "python-fcc-mini-projects-2023",
+          "title": "Python Tutorial for Beginners (with mini-projects)",
+          "source_url": "https://youtu.be/qwAFL1597eM",
+          "viewing_status": "not_started",
+          "transcript_status": "missing",
+          "analysis_status": "not_run",
+          "understanding_score": null,
+          "evidence_ids": []
+        },
+        {
+          "video_number": 4,
+          "source_id": "python-oop-fcc-2025",
+          "title": "Python Object Oriented Programming (OOP) - Full Course for Beginners",
+          "source_url": "https://youtu.be/iLRZi0Gu8Go",
+          "viewing_status": "not_started",
+          "transcript_status": "missing",
+          "analysis_status": "not_run",
+          "understanding_score": null,
+          "evidence_ids": []
+        }
+      ],
+      "professional_assessment": {
+        "status": "not_tested",
+        "score": null,
+        "evidence_ids": []
+      },
+      "proficiency_status": "not_started"
+    }
+  }
+}
