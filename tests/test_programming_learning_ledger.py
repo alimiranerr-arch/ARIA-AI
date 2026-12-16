@@ -1,7 +1,11 @@
+import json
 import unittest
+from pathlib import Path
+
 from training.programming_learning_ledger import (
     build_learning_stage, record_professional_assessment, record_video_review,
 )
+
 
 class ProgrammingLearningLedgerTests(unittest.TestCase):
     def setUp(self):
@@ -40,21 +44,40 @@ class ProgrammingLearningLedgerTests(unittest.TestCase):
         record_professional_assessment(self.stage, "JavaScript", 100, ["exam:js-final"])
         self.assertEqual(self.stage["languages"]["JavaScript"]["proficiency_status"], "not_started")
         for number in range(1, 5):
-            record_video_review(self.stage, "JavaScript", number, source_url=f"https://example.test/js/{number}", viewing_status="reviewed",
-                transcript_status="available", analysis_status="completed",
-                understanding_score=100, evidence_ids=[f"video:js:{number}", f"exercise:js:{number}"])
+            record_video_review(
+                self.stage, "JavaScript", number,
+                source_url=f"https://example.test/js/{number}",
+                viewing_status="reviewed", transcript_status="available",
+                analysis_status="completed", understanding_score=100,
+                evidence_ids=[f"video:js:{number}", f"exercise:js:{number}"],
+            )
         self.assertEqual(self.stage["languages"]["JavaScript"]["proficiency_status"], "professional_100")
 
     def test_assessment_below_100_does_not_mark_professional(self):
         record_professional_assessment(self.stage, "Python", 99, ["exam:py-final"])
-        self.assertEqual(self.stage["languages"]["Python"]["professional_assessment"]["status"],
-                         "needs_improvement")
+        self.assertEqual(
+            self.stage["languages"]["Python"]["professional_assessment"]["status"],
+            "needs_improvement",
+        )
 
     def test_score_bounds_and_evidence(self):
         with self.assertRaises(ValueError):
             record_professional_assessment(self.stage, "Python", 101, ["exam"])
         with self.assertRaises(ValueError):
             record_professional_assessment(self.stage, "Python", 100, [])
+
+    def test_real_stage_one_has_four_references_per_language(self):
+        root = Path(__file__).resolve().parents[1]
+        with (root / "data" / "programming_video_sources.json").open(encoding="utf-8") as stream:
+            catalog = json.load(stream)
+        stage = build_learning_stage(catalog, ["JavaScript", "Python"])
+        self.assertEqual(list(stage["languages"]), ["JavaScript", "Python"])
+        for language in ("JavaScript", "Python"):
+            videos = stage["languages"][language]["videos"]
+            self.assertEqual(len(videos), 4)
+            self.assertTrue(all(video["source_url"] for video in videos))
+            self.assertTrue(all(video["viewing_status"] == "not_started" for video in videos))
+
 
 if __name__ == "__main__":
     unittest.main()
