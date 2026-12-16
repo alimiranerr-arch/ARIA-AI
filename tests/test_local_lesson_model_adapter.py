@@ -27,6 +27,8 @@ class FakeOpener:
         self.response = response
 
     def open(self, request, timeout):
+        self.request = request
+        self.timeout = timeout
         return self.response
 
 
@@ -60,7 +62,7 @@ class LocalLessonModelAdapterTests(unittest.TestCase):
             result = LocalLessonModelAdapter("http://127.0.0.1:8765/analyze").analyze(evidence)
 
         self.assertEqual(result, draft)
-        request = mocked.call_args.args[0]
+        request = mocked.return_value.request
         body = json.loads(request.data.decode("utf-8"))
         self.assertEqual(body["task"], "analyze_lesson_evidence")
         self.assertEqual(body["evidence"], evidence)
@@ -77,7 +79,7 @@ class LocalLessonModelAdapterTests(unittest.TestCase):
 
     def test_rejects_invalid_json_response(self):
         with patch(
-            "training.local_lesson_model_adapter.urlopen",
+            "training.local_lesson_model_adapter.build_opener",
             return_value=FakeOpener(FakeResponse(b"not-json")),
         ):
             with self.assertRaisesRegex(LocalModelAdapterError, "invalid JSON"):
