@@ -40,6 +40,24 @@ class ProgrammingLearningLedgerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             record_video_review(self.stage, "JavaScript", 1, analysis_status="completed")
 
+    def test_reviewed_video_requires_transcript_analysis_and_evidence(self):
+        with self.assertRaises(ValueError):
+            record_video_review(
+                self.stage, "JavaScript", 1,
+                source_url="https://example.test/js/1",
+                viewing_status="reviewed",
+            )
+
+    def test_understanding_score_requires_evidence_ids(self):
+        with self.assertRaises(ValueError):
+            record_video_review(
+                self.stage, "JavaScript", 1,
+                source_url="https://example.test/js/1",
+                transcript_status="available",
+                analysis_status="completed",
+                understanding_score=80,
+            )
+
     def test_professional_100_requires_all_four_video_records(self):
         record_professional_assessment(self.stage, "JavaScript", 100, ["exam:js-final"])
         self.assertEqual(self.stage["languages"]["JavaScript"]["proficiency_status"], "not_started")
