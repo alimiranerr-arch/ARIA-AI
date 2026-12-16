@@ -32,7 +32,23 @@ def build_analysis_packet(records: list[dict[str, Any]]) -> dict[str, Any]:
             raise ValueError("Invalid transcript segment timestamps")
         if not isinstance(text, str) or not text.strip():
             raise ValueError("Transcript segment text is required")
-        segments.append({"start_ms": start, "end_ms": end, "text": text})
+        segment = {"start_ms": start, "end_ms": end, "text": text}
+        cues = record.get("cues")
+        if cues is not None:
+            if not isinstance(cues, list) or not cues:
+                raise ValueError("Cue evidence must be a non-empty list")
+            clean_cues = []
+            for cue in cues:
+                if not isinstance(cue, dict):
+                    raise ValueError("Each cue must be an object")
+                cue_start, cue_end, cue_text = cue.get("start_ms"), cue.get("end_ms"), cue.get("text")
+                if (not isinstance(cue_start, int) or not isinstance(cue_end, int)
+                        or cue_start < start or cue_end > end or cue_end < cue_start
+                        or not isinstance(cue_text, str) or not cue_text.strip()):
+                    raise ValueError("Invalid cue evidence")
+                clean_cues.append({"start_ms": cue_start, "end_ms": cue_end, "text": cue_text})
+            segment["cues"] = clean_cues
+        segments.append(segment)
     segments.sort(key=lambda item: (item["start_ms"], item["end_ms"]))
     return {
         "packet_version": 1,
@@ -60,7 +76,13 @@ def validate_lesson_response(
 
     evidence_index = []
     for segment in segments:
-        evidence_index.append((segment["start_ms"], segment["end_ms"], segment["text"]))
+        cues = segment.get("cues")
+        if cues:
+            evidence_index.extend(
+                (cue["start_ms"], cue["end_ms"], cue["text"]) for cue in cues
+            )
+        else:
+            evidence_index.append((segment["start_ms"], segment["end_ms"], segment["text"]))
 
     def check_evidence(items: list[dict[str, Any]], owner: str) -> None:
         for item in items:
