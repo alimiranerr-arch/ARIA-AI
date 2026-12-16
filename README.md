@@ -1,6 +1,6 @@
 # ARIA
 
-ARIA is an experimental Turkish-English AI assistant research project. The long-term product goal is an Android and Windows assistant with conversational reasoning, coding support, voice interaction, image understanding, and language-aware personality.
+**ARIA Luna 6.5** is the working name for this experimental Turkish-English AI assistant research project. It is a project/version label, not a claim that a capable model has already been trained. The long-term product goal is an Android and Windows assistant with conversational reasoning, coding support, voice interaction, image understanding, and language-aware personality.
 
 ## Principles
 
@@ -20,15 +20,63 @@ This repository is an early research scaffold, not a finished assistant. No capa
 | Text model | Small decoder-only Transformer prototype in PyTorch |
 | Tokenizer | UTF-8 byte-level baseline; not yet an efficient Turkish-English subword tokenizer |
 | Text generation | Basic autoregressive sampler |
+| Private local PDF chat | SQLite FTS5 retrieval over the two hash-pinned rights-reviewed PDFs with an already-installed local Ollama model; no chat history or model-weight updates |
 | Text evaluation | Held-out next-byte loss; this is not a measure of assistant quality |
 | Data preparation | Reviewed text JSONL pipeline with deduplication, document-level splits, and manifest |
 | Vision | Randomly initialized image patch encoder prototype |
 | Image-text fusion | Experimental architecture that lets text positions attend to image tokens |
-| Video understanding | Roadmap documented; no video/audio pipeline or trained multimodal model yet |
+| Video understanding | Local-video client and Cloudflare inference prototype; transcribes audio and analyzes up to four sampled frames. Not deployed, not continuous video understanding, and not ARIA-weight training |
 | Image data preparation | Local image-caption metadata validation, content hashing, and splits |
 | Voice | Planned; not implemented |
 | Android / Windows apps | Planned; not implemented |
-| Cloud API and accounts | Planned; not implemented |
+| Cloud API and accounts | Prototype under `cloudflare/`; not deployed. Hosted GLM/Gemma/Whisper are separate pretrained backends, not ARIA's trained weights |
+
+The local library contains 173 PDFs. The rights audit permits two for retrieval/search and holds 171 pending clearer rights or permission; none of those audit decisions grants model-weight training rights. Detailed audit tables stay with the local library and are not committed here.
+
+## Ask ARIA about the two approved local PDFs
+
+This is local retrieval (RAG), not model training. It indexes only the two hash-pinned PDFs approved for local search, and sends the retrieved excerpts and your question to the Ollama model running on this computer. The other 171 library PDFs remain out of the index. The app keeps the SQLite index in its local `data/` folder and does not upload the PDFs or save chat history.
+
+1. Install [Ollama for Windows](https://ollama.com/download/windows), then download the default local answer model in PowerShell:
+
+   ```powershell
+   ollama pull gemma3
+   ```
+
+2. From the ARIA-AI repository folder, install the project requirements:
+
+   ```powershell
+   python -m pip install -r requirements.txt
+   ```
+
+3. Set the library folder path and add the approved Open Logic Project PDF to the local search index. Replace the example path with your library folder:
+
+   ```powershell
+   $LibraryRoot = "C:\Path\To\ARIA MEGA EĞİTİM PAKETİ"
+   python -m training.local_rag_chat --library-root $LibraryRoot --ingest open-logic-project
+   ```
+
+4. The 1891 Dixon dictionary can be added separately after confirming the file contains only the original 1891 text (no later editorial additions):
+
+   ```powershell
+   python -m training.local_rag_chat --library-root $LibraryRoot --ingest dixon-idiomatic-english-1891 --confirm-original-1891-only
+   ```
+
+5. Ask a question and inspect the printed page/source citations:
+
+   ```powershell
+   python -m training.local_rag_chat --question "What is a truth table?"
+   ```
+
+If you already created the prebuilt index in the library's `ARIA_PDF_LISANS_DENETIMI/local_rag/` folder, skip the ingestion commands above and point the chat to that database:
+
+```powershell
+$LibraryRoot = "C:\Path\To\ARIA MEGA EĞİTİM PAKETİ"
+$RagDb = Join-Path $LibraryRoot "ARIA_PDF_LISANS_DENETIMI\local_rag\aria-local-knowledge.sqlite3"
+python -m training.local_rag_chat --db $RagDb --question "What is a truth table?"
+```
+
+The local RAG helper accepts only loopback Ollama URLs. Its default answer backend is the separately pretrained `gemma3` model; it is not ARIA Luna 6.5's own weights. Ollama downloads the model separately. These two sources are cleared for retrieval/search only, not model-weight training. See [the project name and learning distinction](docs/aria-luna-6.5.md) and the local rights audit in the library folder.
 
 ## Architecture direction
 
@@ -45,7 +93,8 @@ API keys and privileged credentials must stay on the server, never inside a dist
 ## Repository layout
 
 - `aria/`: model, tokenizer, generation, vision, and multimodal prototypes
-- `training/`: text training/evaluation and reviewed dataset preparation
+- `training/`: text training/evaluation, approved-source ingestion, local-video analysis, and CLI access to the prototype API
+- `cloudflare/`: optional free-tier Worker API and D1 full-text retrieval prototype
 - `tests/`: automated correctness and data-pipeline tests
 - `data/`: local datasets and generated splits; user data is not committed
 - `.github/workflows/`: automated test workflow
@@ -59,13 +108,26 @@ python -m pytest
 
 ## Text training baseline
 
-Prepare a UTF-8 plain-text file at `data/train.txt`, then run:
+First prepare a reviewed JSONL corpus as described in `data/README.md`, then run:
 
 ```bash
-python -m training.train --data data/train.txt
+python -m training.prepare_data --input data/approved.jsonl --output-dir data/prepared
+python -m training.train --manifest data/prepared/manifest.json
+python -m training.evaluate --manifest data/prepared/manifest.json --split test
+python -m training.generate --checkpoint checkpoints/aria-small.pt --prompt "Merhaba"
 ```
 
-For curated text metadata, see `data/README.md` and `training/prepare_data.py`. The preparation script checks that records are marked as reviewed; it cannot determine whether a source's license legally permits model training. A person must verify the source terms before marking data approved.
+If training is interrupted, continue from the latest checkpoint by setting a higher total step target; keep the manifest, seed, batch size, sequence length, and learning rate the same:
+
+```bash
+python -m training.train --manifest data/prepared/manifest.json --steps 1000 --resume
+```
+
+The best validation checkpoint stays at `checkpoints/aria-small.pt`; resumable optimizer and random-generator state is saved separately at `checkpoints/aria-last.pt`.
+
+`training.generate` loads ARIA's own locally trained checkpoint and produces a raw text continuation. The current byte-level model is not instruction-tuned or retrieval-grounded; its output may be incorrect and is not equivalent to a capable chat assistant.
+
+Training now requires a valid preparation manifest and verifies the exact train, validation, and test file hashes plus each document's recorded human approval and license-review metadata. Evaluation checks the same manifest and refuses a different dataset. These checks verify the files and recorded review fields; a person still has to confirm the source terms actually permit training. Each source record also keeps its attribution. For a Tatoeba English/Turkish text candidate workflow, see [the source rights review and importer guide](docs/tatoeba-training-candidates.md); the importer never approves records automatically.
 
 ## Universal source analysis and original 3D production
 
@@ -73,11 +135,11 @@ The target architecture for broad URL/file analysis is documented in [`docs/univ
 
 ## Multimodal roadmap
 
-The target architecture for temporal video, audio, and visual-language understanding is documented in [`docs/video-understanding-roadmap.md`](docs/video-understanding-roadmap.md). This is a design roadmap, not an implemented feature.
+The target architecture for temporal video, audio, and visual-language understanding is documented in [`docs/video-understanding-roadmap.md`](docs/video-understanding-roadmap.md). A limited local-video analysis prototype is staged with the Cloudflare learning API; it transcribes speech and inspects up to four sampled frames per request. It does not continuously understand an entire video or train ARIA's model weights. See [`docs/free-hosting-video-learning.md`](docs/free-hosting-video-learning.md).
 
 ## Programming video sources and learning intake
 
-The user-provided programming video links are preserved in [`data/programming_video_sources.json`](data/programming_video_sources.json). The current first-stage caption intake tool and its limitations are documented in [`docs/video-learning-pipeline.md`](docs/video-learning-pipeline.md). Preserving a link or parsing authorized captions does not mean ARIA has watched, understood, or learned from a video.
+The user-provided programming video links are preserved in [`data/programming_video_sources.json`](data/programming_video_sources.json). The first-stage caption intake tool is documented in [`docs/video-learning-pipeline.md`](docs/video-learning-pipeline.md). A separate local-video helper sends authorized audio segments and timestamped sampled frames to a hosted model, then creates a reviewable lesson. It does not change ARIA's weights. Preserving a link or parsing captions does not mean ARIA has watched, understood, or learned from a video.
 
 ## Programming and software engineering
 
@@ -85,7 +147,7 @@ The coverage plan in [`docs/programming-language-coverage-plan.md`](docs/program
 
 ## Image data baseline
 
-See `training/prepare_image_data.py` for the image-caption metadata format and local-file checks. The vision encoder and image-text fusion module are architectural experiments only. They have not been trained to recognize images, and the repository does not yet contain a multimodal training loop.
+See `training/prepare_image_data.py` for local image validation and group-safe splits. `training.train_multimodal` provides an opt-in image-caption training loop that requires per-record rights review, trains a small model from random initialization, selects by validation loss, and evaluates the held-out test split once. `training.generate_multimodal` can sample a raw caption continuation from a trained checkpoint. No image dataset or trained vision checkpoint is included; these next-byte metrics do not prove image understanding.
 
 ## Important limitations
 

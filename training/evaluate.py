@@ -8,6 +8,7 @@ import torch
 from aria.config import ARIAConfig
 from aria.model import ARIAModel
 from aria.tokenizer import ByteTokenizer
+from training.verified_dataset import verify_prepared_dataset
 
 
 @torch.no_grad()
@@ -45,27 +46,38 @@ def evaluate_tokens(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, default=Path("data/validation.txt"))
+    parser.add_argument("--manifest", type=Path, default=Path("data/prepared/manifest.json"))
+    parser.add_argument("--split", choices=("validation", "test"), default="test")
+    parser.add_argument("--data", type=Path, help="Optional path override; must match the selected manifest split.")
     parser.add_argument(
         "--checkpoint", type=Path, default=Path("checkpoints/aria-small.pt")
     )
     args = parser.parse_args()
 
-    if not args.data.is_file():
-        raise SystemExit(f"Validation file not found: {args.data}")
+    try:
+        provenance = verify_prepared_dataset(args.manifest)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"Evaluation requires a valid prepared dataset manifest: {exc}") from exc
+    data_path = provenance["files"][args.split]
+    if args.data is not None and args.data.resolve() != data_path:
+        raise SystemExit(f"--data must match the manifest {args.split} split")
     if not args.checkpoint.is_file():
         raise SystemExit(f"Checkpoint not found: {args.checkpoint}")
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     checkpoint = torch.load(args.checkpoint, map_location=device, weights_only=True)
+    if checkpoint.get("tokenizer") != "ByteTokenizer":
+        raise SystemExit("Checkpoint tokenizer metadata is missing or unsupported.")
+    if checkpoint.get("dataset_manifest_sha256") != provenance["manifest_sha256"]:
+        raise SystemExit("Checkpoint and evaluation dataset manifests do not match.")
     config = ARIAConfig(**checkpoint["config"])
     model = ARIAModel(config).to(device)
     model.load_state_dict(checkpoint["model_state_dict"])
 
-    text = args.data.read_text(encoding="utf-8")
+    text = data_path.read_text(encoding="utf-8")
     tokens = torch.tensor(ByteTokenizer().encode(text), dtype=torch.long)
     loss = evaluate_tokens(model, tokens, config.max_seq_len)
-    print(f"Validation next-byte loss: {loss:.4f}")
+    print(f"{args.split.title()} next-byte loss: {loss:.4f}")
     print("This metric measures prediction on held-out text, not chatbot quality.")
 
 

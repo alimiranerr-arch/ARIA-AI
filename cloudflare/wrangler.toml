@@ -1,0 +1,26 @@
+name = "aria-luna-learning-api"
+main = "cloudflare/worker.js"
+compatibility_date = "2026-12-14"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "65001"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+[[d1_databases]]
+binding = "DB"
+database_name = "aria-luna-knowledge"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "cloudflare/migrations"
+
+[vars]
+# Set this only if a trusted server-side app calls the API from a browser origin.
+# CORS is not authentication; never put ARIA_API_TOKEN in browser code.
+APP_ORIGIN = ""
