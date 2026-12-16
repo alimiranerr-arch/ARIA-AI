@@ -1,14 +1,22 @@
 {
   "schema_version": 1,
-  "description": "User-provided YouTube learning sources. URLs are preserved as references; cataloging does not imply video review, permission to download, or training approval.",
+  "description": "Curated programming-video references. A catalog entry is only a source reference: it does not mean ARIA or a person has watched, reviewed, learned from, or received permission to download or train on the video.",
   "sources": [
     {
       "language": "JavaScript",
-      "url": "https://youtu.be/EerdGm-ehJQ?si=FzX9WUVYsqVavegH"
+      "url": "https://youtu.be/EerdGm-ehJQ?si=FzX9WUVYsqVavegH",
+      "source_id": "javascript-user-source-01",
+      "title": "User-provided JavaScript learning video",
+      "topic": "Foundations",
+      "curation_status": "user_provided_reference"
     },
     {
       "language": "Python",
-      "url": "https://youtu.be/ix9cRaBkVe0?si=nfybxEGYfv138Q_J"
+      "url": "https://youtu.be/ix9cRaBkVe0?si=nfybxEGYfv138Q_J",
+      "source_id": "python-user-source-01",
+      "title": "User-provided Python learning video",
+      "topic": "Foundations",
+      "curation_status": "user_provided_reference"
     },
     {
       "language": "TypeScript",
@@ -61,6 +69,60 @@
     {
       "language": "Kotlin",
       "url": "https://youtu.be/EExSSotojVI?si=gWVZgHrJ4sqMaS69"
+    },
+    {
+      "language": "JavaScript",
+      "url": "https://youtu.be/Zi-Q0t4gMC8",
+      "source_id": "javascript-fcc-beginners-2024",
+      "title": "JavaScript Course for Beginners",
+      "topic": "Language fundamentals, functions, arrays, objects and control flow",
+      "provider": "freeCodeCamp.org",
+      "curation_status": "metadata_checked"
+    },
+    {
+      "language": "JavaScript",
+      "url": "https://youtu.be/c6IyCwAV6BY",
+      "source_id": "javascript-dom-intro-2025",
+      "title": "What is the JavaScript DOM?",
+      "topic": "DOM traversal, manipulation, events and an expense-tracker project",
+      "provider": "freeCodeCamp.org",
+      "curation_status": "metadata_checked"
+    },
+    {
+      "language": "JavaScript",
+      "url": "https://youtu.be/5fb2aPlgoys",
+      "source_id": "javascript-dom-projects-2022",
+      "title": "JavaScript DOM Manipulation - Full Course for Beginners",
+      "topic": "DOM manipulation, event listeners and practical projects",
+      "provider": "freeCodeCamp.org",
+      "curation_status": "metadata_checked"
+    },
+    {
+      "language": "Python",
+      "url": "https://youtu.be/eWRfhZUzrAc",
+      "source_id": "python-fcc-beginners-2022",
+      "title": "Python for Beginners - Full Course",
+      "topic": "Python fundamentals, functions, collections, classes and projects",
+      "provider": "freeCodeCamp.org",
+      "curation_status": "metadata_checked"
+    },
+    {
+      "language": "Python",
+      "url": "https://youtu.be/qwAFL1597eM",
+      "source_id": "python-fcc-mini-projects-2023",
+      "title": "Python Tutorial for Beginners (with mini-projects)",
+      "topic": "Python fundamentals, data structures, functions, OOP and file operations",
+      "provider": "freeCodeCamp.org",
+      "curation_status": "metadata_checked"
+    },
+    {
+      "language": "Python",
+      "url": "https://youtu.be/iLRZi0Gu8Go",
+      "source_id": "python-oop-fcc-2025",
+      "title": "Python Object Oriented Programming (OOP) - Full Course for Beginners",
+      "topic": "Classes, objects, encapsulation, inheritance and polymorphism",
+      "provider": "freeCodeCamp.org",
+      "curation_status": "metadata_checked"
     }
   ]
 }
