@@ -113,8 +113,8 @@ def language_learning_status() -> dict:
     return {
         "implemented_language_count": len(profiles),
         "video_lessons_processed_language_count": sum(
-            any(profile["video_lessons_processed"] for profile in profiles.values())
-            for _ in [0]
+            1 for profile in profiles.values()
+            if profile["video_lessons_processed"]
         ),
         "model_trained_on_lessons": False,
         "languages": profiles,
