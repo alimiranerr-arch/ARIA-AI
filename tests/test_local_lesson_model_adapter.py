@@ -87,7 +87,7 @@ class LocalLessonModelAdapterTests(unittest.TestCase):
 
     def test_rejects_oversized_response(self):
         with patch(
-            "training.local_lesson_model_adapter.urlopen",
+            "training.local_lesson_model_adapter.build_opener",
             return_value=FakeOpener(FakeResponse(b"x" * 1_000_001)),
         ):
             with self.assertRaisesRegex(LocalModelAdapterError, "exceeded 1 MB"):
