@@ -1,6 +1,6 @@
 # Local video media intake milestone
 
-The new `training/media_intake.py` module adds a bounded local-media stage:
+The `training/media_intake.py` module adds a bounded local-media stage:
 
 - Inspects a caller-supplied video with `ffprobe`, recording duration, dimensions,
   codecs, file size, and SHA-256 provenance.
@@ -8,8 +8,12 @@ The new `training/media_intake.py` module adds a bounded local-media stage:
   and unreasonable dimensions.
 - Extracts timestamp-spaced JPEG frames and (when present) mono 16 kHz WAV audio
   with locally installed FFmpeg.
-- Rechecks the source file size before extraction and applies explicit frame,
-  duration, and subprocess time limits.
+- Checks both file size and SHA-256 content identity before extraction, and
+  applies explicit frame, duration, and subprocess time limits.
+
+The content hash check catches same-size file replacements that a size-only
+check would miss. It is a pre-extraction integrity check, not a guarantee
+against a file being modified concurrently while FFmpeg is reading it.
 
 This is media preparation, **not video understanding**. It does not download
 YouTube content, transcribe speech, interpret frames, generate lessons, execute
