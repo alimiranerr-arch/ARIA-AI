@@ -8,7 +8,7 @@ The first stage is stored in `data/learning_stages/stage_001.json`: exactly two 
 
 - `training/video_transcript_ingest.py`: parses user-provided SRT/WebVTT captions into timestamped JSONL.
 - `training/programming_learning_ledger.py`: tracks two languages, four videos per language, review state, evidence, and professional assessment.
-- `training/lesson_evidence.py`: builds a provenance-preserving analysis packet and validates proposed concepts, examples, and exercises against exact transcript quotes and timestamps.
+- `training/lesson_evidence.py`: builds a provenance-preserving analysis packet and validates proposed concepts, examples, and exercises against exact transcript quotes and timestamps. When caption cues are available, it preserves and checks their finer-grained timestamps rather than accepting any timestamp from the wider transcript chunk.
 - Every ingested or validated record remains `review_status=pending` and `approved_for_training=false`.
 - Unit tests cover timestamp preservation, source identity, review gates, and evidence quote validation.
 
