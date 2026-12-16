@@ -28,6 +28,8 @@ class DevelopmentAssistantTests(unittest.TestCase):
         self.assertIsNone(result["python_ast"])
         self.assertIsNone(result["test_suggestions"])
         self.assertIsNone(result["pytest_scaffold"])
+        self.assertEqual(result["language_structure"]["functions"], ["greet"])
+        self.assertEqual(result["language_structure"]["language"], "JavaScript")
         self.assertFalse(result["execution_performed"])
 
     def test_unknown_language_is_reported_without_python_fallback(self):
