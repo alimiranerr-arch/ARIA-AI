@@ -40,7 +40,7 @@ class ProgrammingLearningLedgerTests(unittest.TestCase):
         record_professional_assessment(self.stage, "JavaScript", 100, ["exam:js-final"])
         self.assertEqual(self.stage["languages"]["JavaScript"]["proficiency_status"], "not_started")
         for number in range(1, 5):
-            record_video_review(self.stage, "JavaScript", number, viewing_status="reviewed",
+            record_video_review(self.stage, "JavaScript", number, source_url=f"https://example.test/js/{number}", viewing_status="reviewed",
                 transcript_status="available", analysis_status="completed",
                 understanding_score=100, evidence_ids=[f"video:js:{number}", f"exercise:js:{number}"])
         self.assertEqual(self.stage["languages"]["JavaScript"]["proficiency_status"], "professional_100")
