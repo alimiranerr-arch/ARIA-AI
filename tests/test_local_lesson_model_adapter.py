@@ -1,4 +1,3 @@
-import io
 import json
 import unittest
 from unittest.mock import patch
@@ -21,6 +20,14 @@ class FakeResponse:
 
     def read(self, size=-1):
         return self.payload[:size]
+
+
+class FakeOpener:
+    def __init__(self, response):
+        self.response = response
+
+    def open(self, request, timeout):
+        return self.response
 
 
 class LocalLessonModelAdapterTests(unittest.TestCase):
@@ -47,8 +54,8 @@ class LocalLessonModelAdapterTests(unittest.TestCase):
             "transcript_text": "A variable stores a value.",
         }]
         with patch(
-            "training.local_lesson_model_adapter.urlopen",
-            return_value=FakeResponse(json.dumps(draft).encode("utf-8")),
+            "training.local_lesson_model_adapter.build_opener",
+            return_value=FakeOpener(FakeResponse(json.dumps(draft).encode("utf-8"))),
         ) as mocked:
             result = LocalLessonModelAdapter("http://127.0.0.1:8765/analyze").analyze(evidence)
 
@@ -59,10 +66,19 @@ class LocalLessonModelAdapterTests(unittest.TestCase):
         self.assertEqual(body["evidence"], evidence)
         self.assertEqual(request.get_method(), "POST")
 
+    def test_redirects_are_disabled(self):
+        from training.local_lesson_model_adapter import _RejectRedirects
+
+        handler = _RejectRedirects()
+        redirect = handler.redirect_request(
+            None, None, 302, "Found", {}, "http://example.com/steal"
+        )
+        self.assertIsNone(redirect)
+
     def test_rejects_invalid_json_response(self):
         with patch(
             "training.local_lesson_model_adapter.urlopen",
-            return_value=FakeResponse(b"not-json"),
+            return_value=FakeOpener(FakeResponse(b"not-json")),
         ):
             with self.assertRaisesRegex(LocalModelAdapterError, "invalid JSON"):
                 LocalLessonModelAdapter("http://localhost:8765/analyze").analyze([])
@@ -70,7 +86,7 @@ class LocalLessonModelAdapterTests(unittest.TestCase):
     def test_rejects_oversized_response(self):
         with patch(
             "training.local_lesson_model_adapter.urlopen",
-            return_value=FakeResponse(b"x" * 1_000_001),
+            return_value=FakeOpener(FakeResponse(b"x" * 1_000_001)),
         ):
             with self.assertRaisesRegex(LocalModelAdapterError, "exceeded 1 MB"):
                 LocalLessonModelAdapter("http://localhost:8765/analyze").analyze([])
