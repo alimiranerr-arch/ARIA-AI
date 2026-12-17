@@ -135,6 +135,7 @@ def test_scene_sampling_preserves_detected_timestamps(tmp_path, monkeypatch):
         output = Path(command[-1].replace("%04d", "0001"))
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(b"frame")
+        Path(str(output).replace("0001", "0002")).write_bytes(b"frame-2")
         return subprocess.CompletedProcess(
             command, 0, stdout="",
             stderr="[Parsed_showinfo] pts_time:0.000000\\n[Parsed_showinfo] pts_time:12.500000\\n"
@@ -145,7 +146,7 @@ def test_scene_sampling_preserves_detected_timestamps(tmp_path, monkeypatch):
         metadata, tmp_path / "scene-out", sampling_mode="scene", scene_threshold=0.3
     )
 
-    assert "select='eq(n,0)+gt(scene,0.3)'" in captured["command"]
+    assert any("select='eq(n,0)+gt(scene,0.3)'" in part for part in captured["command"])
     assert result["sampling_mode"] == "scene"
     assert result["scene_threshold"] == 0.3
     assert result["frame_timestamps_seconds"] == [0.0, 12.5]
