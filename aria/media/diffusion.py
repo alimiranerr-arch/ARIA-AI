@@ -162,7 +162,7 @@ class ARIADiffusionProcess(nn.Module):
 
     @staticmethod
     def _extract(values: torch.Tensor, timesteps: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
-        selected = values.gather(0, timesteps)
+        selected = values.to(device=timesteps.device).gather(0, timesteps)
         return selected.reshape(target.shape[0], *((1,) * (target.ndim - 1)))
 
     def add_noise(
