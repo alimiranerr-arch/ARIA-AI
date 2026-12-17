@@ -99,3 +99,39 @@ downloaded. Unit tests use a fake local HTTP response and verify that frame
 pixels are included; they do not prove real visual inference. The analyzer
 contract still validates evidence IDs and leaves lesson drafts pending review
 and unapproved for training.
+
+
+## Native local Ollama vision runtime
+
+For an existing local Ollama installation, ARIA now includes
+`training.ollama_vision_lesson_adapter.OllamaVisionLessonAdapter`. It uses
+Ollama's local `/api/chat` endpoint and sends extracted frame bytes in the
+`images` field, with timestamped transcript and evidence-ID mapping in the
+message content.
+
+Example:
+
+```python
+from training.ollama_vision_lesson_adapter import OllamaVisionLessonAdapter
+from training.video_learning_pipeline import analyze_video_assets
+
+vision = OllamaVisionLessonAdapter(
+    model="YOUR_INSTALLED_VISION_MODEL",
+    endpoint="http://127.0.0.1:11434",
+)
+result = analyze_video_assets(
+    media_assets,
+    source_sha256=source_sha256,
+    transcription=transcription,
+    analyzer=vision,
+)
+```
+
+Replace the model placeholder with the exact vision-capable model tag already
+installed in Ollama. The adapter does not pull models or start Ollama. It only
+accepts a loopback HTTP origin, disables proxies and redirects, and enforces
+frame, request, response, and timeout limits. The mock-based tests verify the
+Ollama request shape and image-byte transfer, not compatibility with every
+vision model or actual lesson understanding. Run the test suite locally and
+perform a short, authorized sample-video inference before treating this as
+operational.
