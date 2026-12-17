@@ -52,6 +52,8 @@ def _frame_records(media_assets: dict[str, Any]) -> list[dict[str, Any]]:
 def _transcript_segments(transcription: dict[str, Any] | None) -> list[dict[str, Any]]:
     if transcription is None:
         return []
+    if not isinstance(transcription, dict):
+        raise VideoPipelineError("transcription must be an object")
     raw_segments = transcription.get("segments")
     if not isinstance(raw_segments, list):
         raise VideoPipelineError("transcription.segments must be a list")
@@ -99,8 +101,11 @@ def analyze_video_assets(
         raise VideoPipelineError("source_sha256 is required")
     if recorded_hash != source_sha256:
         raise VideoPipelineError("source hash does not match extracted media provenance")
-    if transcription is not None and transcription.get("approved_for_training") is not False:
-        raise VideoPipelineError("transcription must remain unapproved for training")
+    if transcription is not None:
+        if not isinstance(transcription, dict):
+            raise VideoPipelineError("transcription must be an object")
+        if transcription.get("approved_for_training") is not False:
+            raise VideoPipelineError("transcription must remain unapproved for training")
 
     timeline = align_media_timeline(
         _transcript_segments(transcription),
