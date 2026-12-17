@@ -41,3 +41,18 @@ Install FFmpeg separately and run tests with:
 ```bash
 python -m pytest tests/test_media_intake.py
 ```
+
+
+## Frame sampling modes
+
+- `uniform` (default) takes frames at the configured fixed interval.
+- `scene` uses FFmpeg's scene-change score, always includes the opening frame,
+  then keeps frames whose score exceeds `scene_threshold` (default 0.25).
+  The `max_frames` cap still applies. Detected frame timestamps are returned
+  in `frame_timestamps_seconds`.
+
+Scene sampling is a visual-change heuristic, not semantic understanding. It may
+miss subtle code edits, cursor movement, narration-only teaching moments, or
+small changes in a Blender interface. It must be evaluated against representative
+tutorials before being treated as a replacement for uniform sampling. For
+instructional videos, compare both modes and retain transcript/timeline evidence.
