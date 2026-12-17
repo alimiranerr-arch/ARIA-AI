@@ -72,3 +72,37 @@ def test_ollama_adapter_rejects_remote_endpoint():
 def test_ollama_adapter_requires_model_name():
     with pytest.raises(LocalVisionAdapterError, match="model name"):
         OllamaVisionLessonAdapter(" ")
+
+
+
+@pytest.mark.parametrize("timestamp", [-0.1, float("nan"), float("inf"), 10**1000])
+def test_ollama_adapter_rejects_invalid_timestamps(tmp_path, timestamp):
+    frame = tmp_path / "frame.jpg"
+    frame.write_bytes(b"\\xff\\xd8\\xff" + b"image")
+    adapter = OllamaVisionLessonAdapter("vision-model", opener=FakeOpener(FakeResponse(b"{}")))
+    with pytest.raises(LocalVisionAdapterError, match="timestamp"):
+        adapter.analyze([
+            {"evidence_id": "e000000", "timestamp_seconds": timestamp,
+             "kind": "frame_reference", "reference": str(frame)}
+        ])
+
+
+def test_ollama_adapter_bounds_evidence_count():
+    adapter = OllamaVisionLessonAdapter("vision-model", opener=FakeOpener(FakeResponse(b"{}")))
+    evidence = [
+        {"evidence_id": f"e{i}", "timestamp_seconds": i,
+         "kind": "transcript", "transcript_text": "x"}
+        for i in range(513)
+    ]
+    with pytest.raises(LocalVisionAdapterError, match="evidence items"):
+        adapter.analyze(evidence)
+
+
+def test_ollama_adapter_bounds_total_transcript_size():
+    adapter = OllamaVisionLessonAdapter("vision-model", opener=FakeOpener(FakeResponse(b"{}")))
+    evidence = [
+        {"evidence_id": "e000000", "timestamp_seconds": 0,
+         "kind": "transcript", "transcript_text": "x" * 500_001}
+    ]
+    with pytest.raises(LocalVisionAdapterError, match="transcript text"):
+        adapter.analyze(evidence)
