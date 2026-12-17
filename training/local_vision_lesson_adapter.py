@@ -98,7 +98,10 @@ class LocalVisionLessonAdapter:
                         raise LocalVisionAdapterError("frame reference is not a regular file")
                     if path.stat().st_size > MAX_FRAME_BYTES:
                         raise LocalVisionAdapterError("frame image exceeds the 2 MB limit")
-                    raw = path.read_bytes()
+                    with path.open("rb") as image_file:
+                        raw = image_file.read(MAX_FRAME_BYTES + 1)
+                    if len(raw) > MAX_FRAME_BYTES:
+                        raise LocalVisionAdapterError("frame image exceeds the 2 MB limit")
                 except OSError as exc:
                     raise LocalVisionAdapterError(f"cannot read frame image: {exc}") from exc
                 if not raw:
