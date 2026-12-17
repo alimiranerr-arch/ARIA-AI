@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -17,6 +18,7 @@ from pathlib import Path
 SUPPORTED_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm", ".avi"}
 MAX_FILE_BYTES = 1_000_000_000
 MAX_DURATION_SECONDS = 2 * 60 * 60
+SCENE_TIMESTAMP_PATTERN = re.compile(r"pts_time:([0-9]+(?:\\.[0-9]+)?)")
 
 
 @dataclass(frozen=True)
@@ -105,11 +107,13 @@ def extract_video_assets(
     frame_interval_seconds: int = 10,
     max_frames: int = 120,
     extraction_mode: str = "normal",
+    sampling_mode: str = "uniform",
+    scene_threshold: float = 0.25,
 ) -> dict[str, object]:
-    """Extract bounded frames/audio; turbo overlaps the independent FFmpeg jobs.
+    """Extract bounded frames/audio; Turbo overlaps independent FFmpeg jobs.
 
-    Turbo parallelizes media extraction only. It does not accelerate speech
-    recognition or visual reasoning and does not promise an end-to-end speedup.
+    Scene sampling uses FFmpeg's scene-change score as a heuristic. It is not
+    semantic understanding and can miss subtle instructional changes.
     """
     if not 1 <= frame_interval_seconds <= 300:
         raise ValueError("frame_interval_seconds must be between 1 and 300")
@@ -117,6 +121,10 @@ def extract_video_assets(
         raise ValueError("max_frames must be between 1 and 120")
     if extraction_mode not in {"normal", "turbo"}:
         raise ValueError("extraction_mode must be 'normal' or 'turbo'")
+    if sampling_mode not in {"uniform", "scene"}:
+        raise ValueError("sampling_mode must be 'uniform' or 'scene'")
+    if not 0.05 <= scene_threshold <= 0.95:
+        raise ValueError("scene_threshold must be between 0.05 and 0.95")
     source = Path(metadata.path).resolve(strict=True)
     if not source.is_file() or source.stat().st_size != metadata.size_bytes:
         raise ValueError("Source file changed after inspection")
@@ -134,15 +142,28 @@ def extract_video_assets(
     audio_path: Path | None = None
     candidate = destination / "audio_16khz_mono.wav"
 
-    def extract_frames() -> None:
-        _run(
-            [
-                ffmpeg, "-nostdin", "-v", "error", "-i", str(source),
-                "-vf", f"fps=1/{frame_interval_seconds},scale=640:-2",
-                "-frames:v", str(max_frames), "-q:v", "4", "-y", str(frame_pattern),
-            ],
-            timeout=300,
+    if sampling_mode == "scene":
+        video_filter = (
+            f"select='eq(n,0)+gt(scene,{scene_threshold})',"
+            "showinfo,scale=640:-2"
         )
+        frame_command = [
+            ffmpeg, "-nostdin", "-v", "info", "-i", str(source),
+            "-vf", video_filter, "-fps_mode", "vfr",
+            "-frames:v", str(max_frames), "-q:v", "4", "-y", str(frame_pattern),
+        ]
+    else:
+        frame_command = [
+            ffmpeg, "-nostdin", "-v", "error", "-i", str(source),
+            "-vf", f"fps=1/{frame_interval_seconds},scale=640:-2",
+            "-frames:v", str(max_frames), "-q:v", "4", "-y", str(frame_pattern),
+        ]
+
+    frame_result: subprocess.CompletedProcess[str] | None = None
+
+    def extract_frames() -> None:
+        nonlocal frame_result
+        frame_result = _run(frame_command, timeout=300)
 
     def extract_audio() -> None:
         _run(
@@ -172,10 +193,21 @@ def extract_video_assets(
     if metadata.audio_codec and candidate.is_file():
         audio_path = candidate
 
+    scene_timestamps: list[float] = []
+    if sampling_mode == "scene" and frame_result is not None:
+        scene_timestamps = [
+            float(value) for value in SCENE_TIMESTAMP_PATTERN.findall(frame_result.stderr)
+        ]
+        if len(scene_timestamps) > len(frames):
+            scene_timestamps = scene_timestamps[:len(frames)]
+
     return {
         "source_sha256": metadata.sha256,
         "frame_interval_seconds": frame_interval_seconds,
         "extraction_mode": extraction_mode,
+        "sampling_mode": sampling_mode,
+        "scene_threshold": scene_threshold if sampling_mode == "scene" else None,
+        "frame_timestamps_seconds": scene_timestamps if sampling_mode == "scene" else [],
         "parallel_jobs": 2 if metadata.audio_codec and extraction_mode == "turbo" else 1,
         "frames": [str(item) for item in frames],
         "audio_wav": str(audio_path) if audio_path else None,
