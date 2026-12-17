@@ -78,7 +78,7 @@ def test_ollama_adapter_requires_model_name():
 @pytest.mark.parametrize("timestamp", [-0.1, float("nan"), float("inf"), 10**1000])
 def test_ollama_adapter_rejects_invalid_timestamps(tmp_path, timestamp):
     frame = tmp_path / "frame.jpg"
-    frame.write_bytes(b"\\xff\\xd8\\xff" + b"image")
+    frame.write_bytes(b"\xff\xd8\xff" + b"image")
     adapter = OllamaVisionLessonAdapter("vision-model", opener=FakeOpener(FakeResponse(b"{}")))
     with pytest.raises(LocalVisionAdapterError, match="timestamp"):
         adapter.analyze([
