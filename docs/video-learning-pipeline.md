@@ -77,3 +77,25 @@ This is orchestration only. Without an injected analyzer adapter, the result
 stays `not_configured`. A real adapter must load frame pixels with its
 configured vision-language runtime and cite supplied evidence IDs. No bundled
 visual model, lesson understanding, or model training is added by this bridge.
+
+
+## Local vision frame adapter
+
+`training.local_vision_lesson_adapter.LocalVisionLessonAdapter` is an opt-in
+bridge for a vision-language model service already running on the same machine.
+Set `ARIA_VISION_MODEL_URL=http://127.0.0.1:8765/analyze` (adjust to the
+local service's actual port and route), construct the adapter, and pass it to
+`analyze_video_assets(..., analyzer=adapter)`.
+
+Unlike a transcript/reference-only adapter, this bridge reads actual local
+extracted frame files and sends their image bytes as base64 alongside timestamped
+transcript evidence. It accepts JPEG, PNG, and WebP signatures; limits each
+frame to 2 MB, each request to 24 frames / 32 MB of image data, the full JSON
+request to 40 MB, and model responses to 1 MB. It permits only HTTP loopback
+endpoints and rejects redirects.
+
+The model service is not included or started by ARIA. No model weights are
+downloaded. Unit tests use a fake local HTTP response and verify that frame
+pixels are included; they do not prove real visual inference. The analyzer
+contract still validates evidence IDs and leaves lesson drafts pending review
+and unapproved for training.
