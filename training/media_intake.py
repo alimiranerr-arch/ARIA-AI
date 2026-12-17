@@ -10,6 +10,7 @@ import hashlib
 import json
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -103,12 +104,19 @@ def extract_video_assets(
     *,
     frame_interval_seconds: int = 10,
     max_frames: int = 120,
+    extraction_mode: str = "normal",
 ) -> dict[str, object]:
-    """Extract bounded timestamp-spaced JPEG frames and optional mono WAV audio."""
+    """Extract bounded frames/audio; turbo overlaps the independent FFmpeg jobs.
+
+    Turbo parallelizes media extraction only. It does not accelerate speech
+    recognition or visual reasoning and does not promise an end-to-end speedup.
+    """
     if not 1 <= frame_interval_seconds <= 300:
         raise ValueError("frame_interval_seconds must be between 1 and 300")
     if not 1 <= max_frames <= 120:
         raise ValueError("max_frames must be between 1 and 120")
+    if extraction_mode not in {"normal", "turbo"}:
+        raise ValueError("extraction_mode must be 'normal' or 'turbo'")
     source = Path(metadata.path).resolve(strict=True)
     if not source.is_file() or source.stat().st_size != metadata.size_bytes:
         raise ValueError("Source file changed after inspection")
@@ -123,21 +131,20 @@ def extract_video_assets(
     frames_dir = destination / "frames"
     frames_dir.mkdir(exist_ok=True)
     frame_pattern = frames_dir / "frame_%04d.jpg"
-    _run(
-        [
-            ffmpeg, "-nostdin", "-v", "error", "-i", str(source),
-            "-vf", f"fps=1/{frame_interval_seconds},scale=640:-2",
-            "-frames:v", str(max_frames), "-q:v", "4", "-y", str(frame_pattern),
-        ],
-        timeout=300,
-    )
-    frames = sorted(frames_dir.glob("frame_*.jpg"))
-    if len(frames) > max_frames:
-        raise RuntimeError("Frame extractor exceeded the configured frame limit")
-
     audio_path: Path | None = None
-    if metadata.audio_codec:
-        candidate = destination / "audio_16khz_mono.wav"
+    candidate = destination / "audio_16khz_mono.wav"
+
+    def extract_frames() -> None:
+        _run(
+            [
+                ffmpeg, "-nostdin", "-v", "error", "-i", str(source),
+                "-vf", f"fps=1/{frame_interval_seconds},scale=640:-2",
+                "-frames:v", str(max_frames), "-q:v", "4", "-y", str(frame_pattern),
+            ],
+            timeout=300,
+        )
+
+    def extract_audio() -> None:
         _run(
             [
                 ffmpeg, "-nostdin", "-v", "error", "-i", str(source),
@@ -146,12 +153,30 @@ def extract_video_assets(
             ],
             timeout=300,
         )
-        if candidate.is_file():
-            audio_path = candidate
+
+    if metadata.audio_codec and extraction_mode == "turbo":
+        # Two workers are a fixed, bounded limit: one video and one audio job.
+        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="aria-media") as pool:
+            frame_future = pool.submit(extract_frames)
+            audio_future = pool.submit(extract_audio)
+            frame_future.result()
+            audio_future.result()
+    else:
+        extract_frames()
+        if metadata.audio_codec:
+            extract_audio()
+
+    frames = sorted(frames_dir.glob("frame_*.jpg"))
+    if len(frames) > max_frames:
+        raise RuntimeError("Frame extractor exceeded the configured frame limit")
+    if metadata.audio_codec and candidate.is_file():
+        audio_path = candidate
 
     return {
         "source_sha256": metadata.sha256,
         "frame_interval_seconds": frame_interval_seconds,
+        "extraction_mode": extraction_mode,
+        "parallel_jobs": 2 if metadata.audio_codec and extraction_mode == "turbo" else 1,
         "frames": [str(item) for item in frames],
         "audio_wav": str(audio_path) if audio_path else None,
         "speech_recognition": "not_run",
