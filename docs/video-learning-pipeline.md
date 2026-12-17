@@ -60,3 +60,20 @@ understand these lessons.
 ARIA may be described as analyzing a video only after a supported end-to-end
 pipeline actually runs. It may be described as learning a programming concept
 only after its generated explanation and code pass independent held-out tests.
+
+
+## Integrated local media pipeline bridge
+
+A separate integration module now connects the existing media intake,
+optional timestamped offline transcription, timeline alignment, and analyzer
+contract through `training.video_learning_pipeline.analyze_video_assets`.
+
+The bridge verifies source-hash consistency, converts transcript milliseconds
+to seconds, associates frame references with timestamps, and rejects scene-mode
+data unless every extracted frame has exactly one timestamp. Transcription
+must remain explicitly unapproved for training.
+
+This is orchestration only. Without an injected analyzer adapter, the result
+stays `not_configured`. A real adapter must load frame pixels with its
+configured vision-language runtime and cite supplied evidence IDs. No bundled
+visual model, lesson understanding, or model training is added by this bridge.
