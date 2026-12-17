@@ -94,3 +94,10 @@ def test_pipeline_rejects_transcript_already_approved_for_training(tmp_path):
         analyze_video_assets(
             media_assets(tmp_path), source_sha256=HASH, transcription=item
         )
+
+
+def test_pipeline_rejects_non_object_transcription(tmp_path):
+    with pytest.raises(VideoPipelineError, match="transcription must be an object"):
+        analyze_video_assets(
+            media_assets(tmp_path), source_sha256=HASH, transcription=[]
+        )
