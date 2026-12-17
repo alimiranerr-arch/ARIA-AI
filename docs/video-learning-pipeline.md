@@ -130,7 +130,8 @@ result = analyze_video_assets(
 Replace the model placeholder with the exact vision-capable model tag already
 installed in Ollama. The adapter does not pull models or start Ollama. It only
 accepts a loopback HTTP origin, disables proxies and redirects, and enforces
-frame, request, response, and timeout limits. The mock-based tests verify the
+frame, evidence-count (512), total transcript (500,000 characters), finite/non-negative
+timestamp, request, response, and timeout limits. The mock-based tests verify the
 Ollama request shape and image-byte transfer, not compatibility with every
 vision model or actual lesson understanding. Run the test suite locally and
 perform a short, authorized sample-video inference before treating this as
