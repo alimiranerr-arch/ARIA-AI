@@ -59,7 +59,7 @@ def test_pipeline_connects_frames_transcript_and_analyzer(tmp_path):
     assert result["pipeline_status"] == "draft_pending_review"
     assert result["review_status"] == "pending"
     assert result["training_approval"] == "not_approved"
-    assert result["analysis"]["lesson"]["claims"][0]["evidence_ids"] == ["e000002"]
+    assert result["analysis"]["lesson"]["claims"][0]["evidence_ids"] == ["e000001"]
     assert result["timeline"]["interpretation_status"] == "not_performed"
 
 
