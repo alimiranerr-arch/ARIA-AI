@@ -18,7 +18,7 @@ from pathlib import Path
 SUPPORTED_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm", ".avi"}
 MAX_FILE_BYTES = 1_000_000_000
 MAX_DURATION_SECONDS = 2 * 60 * 60
-SCENE_TIMESTAMP_PATTERN = re.compile(r"pts_time:([0-9]+(?:\\.[0-9]+)?)")
+SCENE_TIMESTAMP_PATTERN = re.compile(r"pts_time:([0-9]+(?:\.[0-9]+)?)")
 
 
 @dataclass(frozen=True)
