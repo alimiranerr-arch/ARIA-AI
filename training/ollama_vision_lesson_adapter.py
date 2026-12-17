@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import os
 import urllib.error
 import urllib.request
@@ -25,6 +26,8 @@ from training.local_vision_lesson_adapter import (
 
 MAX_TIMEOUT_SECONDS = 180
 MAX_REQUEST_BYTES = 40 * 1024 * 1024
+MAX_EVIDENCE_ITEMS = 512
+MAX_TOTAL_TRANSCRIPT_CHARS = 500_000
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -94,6 +97,11 @@ class OllamaVisionLessonAdapter:
         descriptions: list[str] = []
         seen_ids: set[str] = set()
         total_bytes = 0
+        total_transcript_chars = 0
+        if len(evidence) > MAX_EVIDENCE_ITEMS:
+            raise LocalVisionAdapterError(
+                f"at most {MAX_EVIDENCE_ITEMS} evidence items can be sent per request"
+            )
         for item in evidence:
             if not isinstance(item, dict):
                 raise LocalVisionAdapterError("each evidence item must be an object")
@@ -104,6 +112,12 @@ class OllamaVisionLessonAdapter:
             timestamp = item.get("timestamp_seconds")
             if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)):
                 raise LocalVisionAdapterError("evidence timestamp must be numeric")
+            try:
+                timestamp_value = float(timestamp)
+            except (OverflowError, ValueError) as exc:
+                raise LocalVisionAdapterError("evidence timestamp is out of range") from exc
+            if not math.isfinite(timestamp_value) or timestamp_value < 0:
+                raise LocalVisionAdapterError("evidence timestamp must be finite and non-negative")
             if item.get("kind") == "frame_reference":
                 if len(images) >= MAX_FRAME_COUNT:
                     raise LocalVisionAdapterError(
@@ -128,15 +142,20 @@ class OllamaVisionLessonAdapter:
                     raise LocalVisionAdapterError("total frame image data exceeds the 32 MB limit")
                 images.append(base64.b64encode(raw).decode("ascii"))
                 descriptions.append(
-                    f"{evidence_id}: frame at {float(timestamp):.3f} seconds "
+                    f"{evidence_id}: frame at {timestamp_value:.3f} seconds "
                     f"(image {len(images)} in the attached image list)"
                 )
             elif item.get("kind") == "transcript":
                 transcript = item.get("transcript_text")
                 if not isinstance(transcript, str) or not transcript.strip():
                     raise LocalVisionAdapterError("transcript evidence needs non-empty text")
+                total_transcript_chars += len(transcript)
+                if total_transcript_chars > MAX_TOTAL_TRANSCRIPT_CHARS:
+                    raise LocalVisionAdapterError(
+                        "total transcript text exceeds the 500,000 character limit"
+                    )
                 descriptions.append(
-                    f"{evidence_id}: transcript at {float(timestamp):.3f} seconds: "
+                    f"{evidence_id}: transcript at {timestamp_value:.3f} seconds: "
                     f"{transcript.strip()}"
                 )
             else:
