@@ -47,7 +47,7 @@ def test_pipeline_connects_frames_transcript_and_analyzer(tmp_path):
                 "summary": "A short lesson draft.",
                 "claims": [{
                     "statement": "The speaker introduces a variable.",
-                    "evidence_ids": ["e000002"],
+                    "evidence_ids": ["e000001"],
                 }],
             }
 
