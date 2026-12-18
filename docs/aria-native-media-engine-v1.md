@@ -64,3 +64,24 @@ loss.backward()
 The example demonstrates a training step on synthetic tensors only. It does
 not train a useful model or generate meaningful images. Real training must use
 reviewed local image data and a reproducible experiment configuration.
+
+
+## Local training pipeline
+
+The next increment adds `training.image_dataset.ARIALocalImageDataset` and
+`python -m training.train_image_diffusion`. The loader reads only a local,
+reviewed JSONL split, prevents paths escaping the dataset folder, and verifies
+recorded SHA-256 hashes. The CLI trains the unconditional baseline and writes
+resumable checkpoints containing model, diffusion, optimizer, configuration,
+manifest hash, and random-state data.
+
+Example:
+
+```bash
+python -m training.prepare_image_data --metadata ./images/approved.jsonl --dataset-root ./images --output-dir ./images/splits
+python -m training.train_image_diffusion --metadata ./images/splits/train.jsonl --dataset-root ./images --output-dir ./runs/aria-image --epochs 10
+```
+
+Captions remain provenance metadata only. They are not text-conditioning input,
+so this increment does not create text-to-image capability. Training quality
+has not been established by adding a training command or software tests.
