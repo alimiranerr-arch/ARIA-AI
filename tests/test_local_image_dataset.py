@@ -58,3 +58,36 @@ def test_local_dataset_rejects_empty_manifest(tmp_path):
     metadata.write_text("", encoding="utf-8")
     with pytest.raises(ValueError, match="no image records"):
         ARIALocalImageDataset(metadata, tmp_path)
+
+
+def test_local_training_cli_writes_resumable_checkpoint(tmp_path):
+    from argparse import Namespace
+
+    from training.train_image_diffusion import train
+
+    metadata = write_record(tmp_path)
+    output = tmp_path / "run"
+    args = Namespace(
+        metadata=metadata,
+        dataset_root=tmp_path,
+        output_dir=output,
+        image_size=8,
+        batch_size=1,
+        epochs=1,
+        learning_rate=1e-4,
+        timesteps=2,
+        base_channels=8,
+        workers=0,
+        seed=7,
+        checkpoint_every=1,
+        device="cpu",
+        resume=None,
+    )
+    checkpoint_path = train(args)
+    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    assert checkpoint["global_step"] == 1
+    assert checkpoint["epoch"] == 0
+    assert checkpoint["model_config"]["image_size"] == 8
+    assert "optimizer" in checkpoint
+    assert "manifest_sha256" in checkpoint
+    assert "unconditional" in checkpoint["note"].lower()
