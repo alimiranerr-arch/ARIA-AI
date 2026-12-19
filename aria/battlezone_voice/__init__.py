@@ -50,9 +50,9 @@ class DialogueEvent:
             raise VoiceContractError("text exceeds the 2000-character event limit.")
         if any(ord(char) < 32 and char not in "\\t\\n\\r" for char in self.text):
             raise VoiceContractError("text contains unsupported control characters.")
-        if self.emotion not in EMOTIONS:
+        if not isinstance(self.emotion, str) or self.emotion not in EMOTIONS:
             raise VoiceContractError(f"unsupported emotion: {self.emotion!r}")
-        if self.delivery not in DELIVERIES:
+        if not isinstance(self.delivery, str) or self.delivery not in DELIVERIES:
             raise VoiceContractError(f"unsupported delivery: {self.delivery!r}")
         if isinstance(self.intensity, bool) or not isinstance(self.intensity, (int, float)):
             raise VoiceContractError("intensity must be a number from 0.0 to 1.0.")
@@ -74,11 +74,11 @@ class VoiceProfile:
     description: str = ""
 
     def validate(self) -> "VoiceProfile":
-        if not _IDENTIFIER.fullmatch(self.character_id):
+        if not isinstance(self.character_id, str) or not _IDENTIFIER.fullmatch(self.character_id):
             raise VoiceContractError("profile character_id must be a stable identifier.")
-        if not _IDENTIFIER.fullmatch(self.profile_id):
+        if not isinstance(self.profile_id, str) or not _IDENTIFIER.fullmatch(self.profile_id):
             raise VoiceContractError("profile_id must be a stable identifier.")
-        if not self.languages:
+        if not isinstance(self.languages, tuple) or not self.languages:
             raise VoiceContractError("a voice profile must declare at least one language.")
         if any(not isinstance(tag, str) or not _LANGUAGE_TAG.fullmatch(tag) for tag in self.languages):
             raise VoiceContractError("all profile languages must be valid language tags.")
