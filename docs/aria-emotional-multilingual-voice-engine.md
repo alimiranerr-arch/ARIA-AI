@@ -1,12 +1,12 @@
-# ARIA Emotional Multilingual Voice Engine — BattleZ0ne Specification
+# BattleZ0ne Exclusive Emotional Multilingual Voice Engine
 
 Status: architecture specification only. No speech model has been trained and no generated voice capability is claimed yet.
 
 ## Product goal
 
-Build an ARIA-owned, locally runnable voice system for BattleZ0ne that can synthesize original character voices, expressive dialogue, short reactions, laughter, and radio-filtered speech. The long-term target is extremely large output variety (the user's target is 100,000,000 distinct outputs), not 100 million separately stored recordings.
+Build a dedicated voice system exclusively for BattleZ0ne. It is a separate module in the ARIA-AI development repository, but it is not a general-purpose ARIA voice feature and is not intended for DIGI-CAT or other projects. It synthesizes original character voices, expressive dialogue, short reactions, laughter, and radio-filtered speech. The long-term target is extremely large output variety (the user's target is 100,000,000 distinct outputs), not 100 million separately stored recordings.
 
-The engine must not depend on a hosted speech-generation API. Training, inference, voice assets, and caching should be self-hostable. Frameworks and open research implementations may be used as development tools, but the production voice model and serving path should remain under ARIA/BattleZ0ne control.
+The engine is BattleZ0ne-exclusive and separately packaged from ARIA's general assistant voice. It must not depend on a hosted speech-generation API. Training, inference, voice assets, and caching should be self-hostable. Frameworks and open research implementations may be used as development tools, but the production voice model and serving path should remain under the project's control.
 
 ## Core architecture
 
@@ -67,7 +67,9 @@ The number of possible combinations is not the same as 100 million verified high
 - Review each language with native speakers and a repeatable listening rubric.
 - Do not train on scraped voice recordings with unclear rights or use voice cloning to impersonate real people.
 
-## BattleZ0ne integration contract
+## BattleZ0ne-only integration contract
+
+This module serves BattleZ0ne only. Other ARIA projects must not silently reuse its character registry, voice profiles, model checkpoints, or game-specific dialogue assets. Any future cross-project reuse would require a separate explicit product decision.
 
 Suggested event shape:
 
