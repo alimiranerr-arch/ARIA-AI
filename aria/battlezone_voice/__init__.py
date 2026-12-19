@@ -48,7 +48,7 @@ class DialogueEvent:
             raise VoiceContractError("text must be a non-empty string.")
         if len(self.text) > 2000:
             raise VoiceContractError("text exceeds the 2000-character event limit.")
-        if any(ord(char) < 32 and char not in "\\t\\n\\r" for char in self.text):
+        if any(ord(char) < 32 and char not in ("\\t", "\\n", "\\r") for char in self.text):
             raise VoiceContractError("text contains unsupported control characters.")
         if not isinstance(self.emotion, str) or self.emotion not in EMOTIONS:
             raise VoiceContractError(f"unsupported emotion: {self.emotion!r}")
