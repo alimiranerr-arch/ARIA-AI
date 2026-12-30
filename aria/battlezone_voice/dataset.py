@@ -6,6 +6,7 @@ against disk, synthesize speech, or train a model.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 import re
 from typing import Iterable
 
@@ -61,11 +62,11 @@ class VoiceDatasetRecord:
             raise VoiceDatasetError("language must be a valid language tag.")
         if isinstance(self.duration_seconds, bool) or not isinstance(self.duration_seconds, (int, float)):
             raise VoiceDatasetError("duration_seconds must be a positive number.")
-        if not 0 < float(self.duration_seconds) <= 1200:
+        if not math.isfinite(float(self.duration_seconds)) or not 0 < float(self.duration_seconds) <= 1200:
             raise VoiceDatasetError("duration_seconds must be greater than 0 and at most 1200.")
         if isinstance(self.sample_rate_hz, bool) or not isinstance(self.sample_rate_hz, int) or self.sample_rate_hz < 8000:
             raise VoiceDatasetError("sample_rate_hz must be an integer of at least 8000.")
-        if isinstance(self.channels, bool) or self.channels not in (1, 2):
+        if isinstance(self.channels, bool) or not isinstance(self.channels, int) or self.channels not in (1, 2):
             raise VoiceDatasetError("channels must be 1 or 2.")
         if not isinstance(self.audio_format, str) or self.audio_format.lower() not in _ALLOWED_FORMATS:
             raise VoiceDatasetError("audio_format must be wav, flac, or ogg.")
