@@ -35,9 +35,9 @@ class DevelopmentAssistantTests(unittest.TestCase):
 
     def test_typescript_java_and_swift_reach_integrated_structure_reader(self):
         cases = [
-            ("interface User {}\\nfunction loadUser() {}\\n", "User.ts", "TypeScript", "loadUser"),
+            ("interface User {}\nfunction loadUser() {}\n", "User.ts", "TypeScript", "loadUser"),
             ("public class Store { public static int count() { return 1; } }", "Store.java", "Java", "count"),
-            ("struct User {}\\nfunc greet(name: String) {}", "Main.swift", "Swift", "greet"),
+            ("struct User {}\nfunc greet(name: String) {}", "Main.swift", "Swift", "greet"),
         ]
         for source, filename, language, function_name in cases:
             with self.subTest(language=language):
