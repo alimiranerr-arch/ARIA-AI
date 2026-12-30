@@ -55,8 +55,9 @@ class VoiceDatasetRecordTests(unittest.TestCase):
             valid_record(relative_path="/tmp/voice.wav").validate()
 
     def test_invalid_audio_metadata_is_rejected(self):
-        with self.assertRaises(VoiceDatasetError):
-            valid_record(sample_rate_hz=4000).validate()
+        for changes in ({"sample_rate_hz": 4000}, {"channels": True}, {"duration_seconds": float("inf")}):
+            with self.subTest(changes=changes), self.assertRaises(VoiceDatasetError):
+                valid_record(**changes).validate()
 
 
 class VoiceDatasetManifestTests(unittest.TestCase):
